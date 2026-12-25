@@ -58,7 +58,12 @@ func _test_dead_ends() -> void:
 	check(p.building_panel.close_button.is_visible_in_tree(), tag + "the machine panel has a Close button")
 	# drones: the hub and the machine explain where output goes
 	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", sm.cell + Vector2i(3, 2)))
-	check(hub.use_hint(p).contains("crate or the pod"), tag + "the hub says output goes to a crate or the pod")
+	var stores := world.buildings.values().filter(func(b: Building) -> bool: return b.is_storage())
+	for b: Building in stores:
+		b.filters = ["glass"] as Array[String]
+	check(hub.status_line() == DroneHub.FULL, tag + "the hub says why the output stays when no storage takes it (%s)" % hub.status_line())
+	for b: Building in stores:
+		b.filters.clear()
 	sm.storage.clear()
 	sm.inputs["iron_ore"] = 6
 	page.refresh()

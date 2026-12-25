@@ -201,12 +201,12 @@ func _test_card_gone() -> void:
 	var cards: UpgradeCards = _main.hud.upgrade_cards
 	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
 	var over_drill := cards.card(0)
-	var hub := _place("drone_hub")
-	_player.target_cell = hub.cell
+	var home := _place("cottage")
+	_player.target_cell = home.cell
 	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
 	check(over_drill == null and cards.card(0) != null,
 		"card gone: the upgrade card no longer appears over a drill, and another building keeps it")
-	_world.remove_building(hub.cell)
+	_world.remove_building(home.cell)
 
 
 func _test_drill_inputs() -> void:

@@ -1,8 +1,8 @@
 class_name DroneHub
 extends Building
 ## Sends drones to collect from drills (and smelter output) within RADIUS tiles
-## and bring it to the nearest crate in range. Without a crate, drones bring it
-## to the hub's own small storage. The Mk2 tier (Buildings `drone_hub_mk2`) has a bigger fleet and
+## and bring it to the nearest crate or silo in range. It holds no items itself: a drone with
+## cargo nothing takes waits at home with it. The Mk2 tier (Buildings `drone_hub_mk2`) has a bigger fleet and
 ## auto-restock: its drones keep every recipe machine in range stocked (see Logistics).
 
 static var RADIUS: int:  # tiles
@@ -11,21 +11,24 @@ static var RADIUS: int:  # tiles
 const DRONES := 3  # of the first tier; a tier with a `drones` field in Buildings has that many
 const HOME_COLUMNS := 3  # drones hovering side by side before the next row starts
 const HOME_GAP := 28  # px between two hovering drones
-const RESTOCK_BATCHES: Array[int] = [1, 2, 3]  # batches kept ready on top of the buffer; Q steps through them
 const SEARCH_INTERVAL := 0.25  # game seconds an auto-restocking hub waits after finding no job, so a big idle fleet costs little
 const NO_JOB := {}
-const REASON_BLOCKED := "No storage accepts "  # the idle reason when a producer holds an item nothing takes
-const REASON_IDLE := "Nothing to carry"  # the idle reason when no job and nothing is stuck
+const WORKING := "%d drone%s working"
+const FULL := "Nothing to do, storage nearby is full"
+const NO_STORE := "Nothing to do, no crate or silo nearby"
+const IDLE := "Nothing to carry right now"
+const WAITING := "Jobs waiting for a free drone"
+const NO_POWER := "No power"
+const HOME_REACH := 2.0  # px from its home a co-op client's drone still counts as resting there
 const RANK_PENALTY := 100000.0  # px added per storage rank, so machines beat silos and silos beat crates
 
 var drones: Array = []
-var restock_batches := RESTOCK_BATCHES[0]  # how far ahead a Mk2 hub stocks the machines
 var nothing_to_do := false  # a drone found no job this frame and none has acted since, so the others need not look
 var _search_wait := 0.0  # game seconds until idle drones may look for work again
+var _old_storage: Array = []  # what a save from before #1123 had in the hub, until `move_old_storage`
 
 
 func _on_setup() -> void:
-	storage = Inventory.new(4)
 	_fill_fleet()
 
 
@@ -66,12 +69,17 @@ func auto_restocks() -> bool:
 	return Buildings.def(id).get("auto_restock", false)
 
 
-func _save_fields() -> Dictionary:
-	return {"restock_batches": restock_batches}
-
-
 func _load_fields(d: Dictionary) -> void:
-	restock_batches = clampi(int(d.get("restock_batches", RESTOCK_BATCHES[0])), RESTOCK_BATCHES[0], RESTOCK_BATCHES[-1])
+	_old_storage = d.get("storage", [])
+
+
+## Hands what an old save kept in the hub to the storages in range; what none takes lies beside the hub.
+## World calls it once the whole save is loaded, when those storages are there and filled.
+func move_old_storage() -> void:
+	for stack: Variant in _old_storage:
+		if stack != null and Items.ITEMS.has(str(stack.id)):
+			world.stow_items(str(stack.id), int(stack.count), global_position + Vector2(0, World.TILE), in_range)
+	_old_storage = []
 
 
 ## Runs before its drones on every frame.
@@ -101,88 +109,63 @@ func request_job() -> Dictionary:
 	return job
 
 
-## Where a drone that holds cargo without a job (its target vanished) takes it: storage first, else here.
+## Where a drone that holds cargo without a job (its target vanished) takes it: a storage, else null and it waits.
 func find_destination(item: String, from: Vector2) -> Building:
 	var best: Building = null
 	var best_score := INF
 	for b in world.buildings.values():
-		if b == self or not in_range(b) or not b.accepts_delivery(item):
+		if not in_range(b) or not b.accepts_delivery(item):
 			continue
 		var score: float = from.distance_to(b.global_position) + (0.0 if b.all_wants().has(item) else (Building.PRIORITY_HIGH - b.delivery_priority()) * Logistics.PRIORITY_PENALTY + b.storage_rank() * RANK_PENALTY)
 		if score < best_score:
 			best_score = score
 			best = b
-	return best if best else (self if storage.can_add(item) else null)
-
-
-func storage_rank() -> int:
-	return RANK_HUB
-
-
-func accepts_delivery(item: String) -> bool:
-	return storage.can_add(item)
-
-
-func deliver(item: String, amount: int) -> int:
-	return storage.add(item, amount)
+	return best
 
 
 func has_output() -> bool:
 	return false
 
 
-## Drones that are flying a job or carrying cargo right now.
+## Does `d` hold cargo that nothing in range takes?
+func is_stuck(d: Drone) -> bool:
+	if d.cargo <= 0 or (is_instance_valid(d.dest) and d.dest.accepts_delivery(d.cargo_id)):
+		return false
+	return find_destination(d.cargo_id, d.global_position) == null
+
+
+## Drones flying a job or carrying cargo that has somewhere to go. A co-op client's copies have no job, so there a
+## drone away from home counts.
 func active_drones() -> int:
 	var n := 0
 	for d: Drone in drones:
-		if d.cargo > 0 or not d.job.is_empty():
+		if d.cargo > 0:
+			n += 0 if is_stuck(d) else 1
+		elif not d.job.is_empty() or (world.mirror_mode and d.global_position.distance_to(d.home) > HOME_REACH):
 			n += 1
 	return n
 
 
-## Why idle drones idle ("" when every drone is busy), for the hub card and the HUD hint.
-func idle_reason() -> String:
-	return world.logistics.idle_reason(self, carry(), fleet_size() - active_drones())
+## What the drones do, the one line of its panel.
+func status_line() -> String:
+	if power_ratio() <= 0.0:
+		return NO_POWER
+	var working := active_drones()
+	if working > 0:
+		return WORKING % [working, "" if working == 1 else "s"]
+	return world.logistics.idle_reason(self)
 
 
-## The hub card: drones active, jobs waiting and the top blocking reason.
-func card_text() -> String:
-	var jobs: int = world.logistics.status(self, carry()).jobs.size()
-	var text := "%s: %d/%d drones active, %d job%s waiting" % [display_name(), active_drones(), fleet_size(), jobs, "" if jobs == 1 else "s"]
-	var why := idle_reason()
-	return text + ("\n" + why if why != "" else "")
+## The atlas picture of the warning sign over the hub: a crate while the drones have nowhere to deliver, else "".
+func warning_sign() -> String:
+	return StatusLamps.NO_ROOM if status_line() in [FULL, NO_STORE] else ""
 
 
-func interact(player: Player) -> String:
-	var moved := storage.transfer_all_to(player.inventory)
-	return "Took %d items" % moved if moved > 0 else "%s: %d drones, range %d tiles. Output lands in a crate or the pod" % [display_name(), fleet_size(), RADIUS]
-
-
-## What Space takes or why drones idle, then what Q does: the upgrade with its cost, or on a Mk2 the stock level.
-func use_hint(player: Player) -> String:
-	var up := Buildings.upgrade_of(id)
-	var second := "{prev}: Upgrade, %s" % Buildings.list_text(Buildings.price(up.cost)) if not up.is_empty() \
-			else "{prev}: Stock level, %s" % _stock_level_text()
-	return InputSetup.with_keys(_status_hint() + HINT_SEPARATOR + second)
-
-
-func _status_hint() -> String:
-	if storage_text() != "empty":
-		return "{use}: take  (%s)" % storage_text()
-	var why := idle_reason()
-	return why if why.begins_with(REASON_BLOCKED) else "Drones carry output to a crate or the pod"
-
-
-func _stock_level_text() -> String:
-	return "%d batch%s and the buffer" % [restock_batches, "" if restock_batches == 1 else "es"]
-
-
-## Q: upgrade a first tier hub, or step how far ahead a Mk2 stocks its machines.
+## Q: upgrade a first tier hub.
 func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if up.is_empty():
-		restock_batches = RESTOCK_BATCHES[(RESTOCK_BATCHES.find(restock_batches) + 1) % RESTOCK_BATCHES.size()]
-		return "Machines are kept stocked for %s" % _stock_level_text()
+		return ""
 	var short := player.payment.pay_for(self, up.cost)
 	if short != "":
 		return short
@@ -192,4 +175,4 @@ func prev_interact(player: Player) -> String:
 
 
 func info_text() -> String:
-	return card_text() + "  (" + storage_text() + ")"
+	return "%s: %s" % [display_name(), status_line()]

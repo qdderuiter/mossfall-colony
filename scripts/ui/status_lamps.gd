@@ -5,7 +5,7 @@ extends Node3D
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
 ## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
-## A stopped machine or drill has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
+## A stopped machine or drill, and a drone hub with nowhere to deliver, has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
 ## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
 
 const MAX_RADIUS_CELLS := 18.0
@@ -37,6 +37,7 @@ const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so 
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
 const SPARKLE := "sparkle"  # the atlas tile a machine waiting for a tap shows instead of its output (#878)
 const ENVELOPE := "envelope"  # the atlas tile the mailbox floats for unread mail (#969)
+const NO_ROOM := "no_room"  # the crate on a drone hub's warning sign: its drones have nowhere to deliver (#1123)
 const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
 
 const STATE_COLORS := {
@@ -503,6 +504,12 @@ func refresh() -> void:
 			var warning := (b as Drill).warning_sign()
 			if warning != "":
 				count = _add_sign(count, b, warning)
+		elif b is DroneHub:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as DroneHub).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
 		elif b.is_storage():
 			if b.global_position.distance_squared_to(focus) > STORAGE_MAX_RADIUS_SQ:
 				continue
@@ -545,7 +552,7 @@ func refresh() -> void:
 ## next free lamp number.
 func _add_sign(index: int, b: Building, warning: String) -> int:
 	var id := b.get_instance_id()
-	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill is only ever full
+	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill and a hub stop for want of room
 	_last_states[id] = Building.State.NO_POWER if warning == Building.BOLT_SIGN else stopped
 	_last_progress[id] = 0.0
 	if b in _tagged:
@@ -830,7 +837,7 @@ static func output_item(recipe_id: String) -> String:
 	return "" if outs.is_empty() else String(outs.keys()[0])
 
 
-## Every item in item table order, then the icons of the base gear, the sparkle and the envelope, which are not items. Index in this list is the atlas tile.
+## Every item in item table order, then the icons of the base gear, the sparkle, the envelope and the crate, which are not items. Index in this list is the atlas tile.
 static func icon_items() -> Array[String]:
 	var items: Array[String] = []
 	items.assign(Items.ITEMS.keys())
@@ -838,6 +845,7 @@ static func icon_items() -> Array[String]:
 		items.append(Gear.icon(slot, 0))
 	items.append(SPARKLE)
 	items.append(ENVELOPE)
+	items.append(NO_ROOM)
 	return items
 
 
@@ -1038,6 +1046,12 @@ static func _glyph_layers(item: String) -> Array:
 			return [["l", -0.12, 0.08, 0.76, 0.2, 90.0, gold], ["l", -0.12, 0.08, 0.6, 0.18, 0.0, gold],
 				["c", -0.12, 0.08, 0.15, Color.WHITE],
 				["l", 0.5, -0.5, 0.34, 0.1, 90.0, Color.WHITE], ["l", 0.5, -0.5, 0.28, 0.1, 0.0, Color.WHITE]]
+		NO_ROOM:
+			var band := Color(0.20, 0.26, 0.34)
+			return [["b", 0.0, -0.08, 0.6, 0.68, 0.14, Color(0.93, 0.91, 0.85)],
+				["b", 0.0, 0.42, 0.6, 0.2, 0.06, Color(0.66, 0.42, 0.20)],
+				["b", -0.34, 0.0, 0.07, 0.72, 0.02, band], ["b", 0.34, 0.0, 0.07, 0.72, 0.02, band],
+				["b", 0.0, 0.16, 0.66, 0.07, 0.02, band]]
 		ENVELOPE:
 			var fold := Color(0.56, 0.45, 0.30)
 			return [["b", 0.0, 0.0, 0.76, 0.52, 0.07, Color(0.96, 0.92, 0.83)],

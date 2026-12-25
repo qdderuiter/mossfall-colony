@@ -84,7 +84,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Open or close the colony stats (items made and used per minute, power and settler graphs; does not pause) | G |
 | Take a drill's ore; with none ready, or again within 3 s, open its panel | Space or E |
 | Upgrade a drill you face (Drill to Mk2 to Mk3) | Q |
-| Upgrade a drone hub you face to Mk2 (or pick the Mk2 card in the build menu and point at the hub); on a Mk2, step how far ahead it stocks machines | Q |
+| Upgrade a drone hub you face to Mk2 (or pick the Mk2 card in the build menu and point at the hub) | Q |
 | Switch auto-restock off or on for a machine you face, when a Mk2 hub reaches it | Q |
 
 ### Gamepad layout
@@ -241,10 +241,12 @@ upgrade keeps the stored ore, takes parts from you and then storage, and removin
 returns them.
 
 **Drone hub Mk2:** upgrade a placed hub (12 iron plates, 3 circuits). Its build card shows once
-you have made a circuit. It flies 5 drones that carry 15 each, draws 4
+you have made a circuit. Use on a hub opens its panel: what its drones are doing and the upgrade. It flies 5 drones that carry 15 each, draws 4
 power, and keeps every machine with a recipe within 10 tiles stocked from crates, silos and the pod: one batch on top of a
-half-full buffer (Q on the hub: 1, 2 or 3 batches). Scarce inputs are split evenly between machines, and low priority storage
-is emptied first. Face a machine or the hub to read what is missing.
+half-full buffer. Scarce inputs are split evenly between machines, and low priority storage
+is emptied first. A machine's panel or the hub's says what is missing.
+
+A hub holds no items. While its drones have nowhere to deliver, a crate with a warning sign hangs above it.
 
 `tools/blender/resource_sprites.py` builds them procedurally (fractured boulders, mineral crusts,
 crystal clusters, leaf-by-leaf trees) and renders them with the colonist's camera and lights:

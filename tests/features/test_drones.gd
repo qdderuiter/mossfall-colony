@@ -212,21 +212,14 @@ func _test_drone_controls() -> void:
 	silo_b.priority = Building.PRIORITY_NORMAL
 	crate_a.priority = Building.PRIORITY_NORMAL
 
-	# Hub card: blocked reason with no valid storage, and the idle reason is always a sentence.
+	# Status line: full storage nearby, and nothing to carry once the output is gone.
 	for b in [crate_a, crate_b, silo_a, silo_b]:
 		b.filters = ["glass"] as Array[String]
-	hub.storage.add("copper_ore", 4)
-	hub.storage.add("iron_ore", 4)
-	hub.storage.add("coal", 4)
-	hub.storage.add("regolith", 4)
 	var plan: Dictionary = lg.status(hub, carry)
 	check(plan.jobs.is_empty() and plan.blocked.has("iron_plate"), "with no storage taking iron plates the plan holds no job and names the item")
-	check(hub.idle_reason() == "No storage accepts Iron plate", "the hub card names the blocking item")
-	check(hub.card_text().contains("0/3 drones active") and hub.card_text().contains("0 jobs waiting"), "the hub card shows drones active and jobs waiting")
-	check(hub.use_hint(null) .contains("No storage accepts") or hub.storage_text() != "empty", "the HUD hint carries the reason")
-	hub.storage.slots.fill(null)
+	check(hub.status_line() == DroneHub.FULL, "the hub says storage nearby is full (%s)" % hub.status_line())
 	var empty_sm := sm.storage.remove("iron_plate", 4)
-	check(empty_sm == 4 and hub.idle_reason() == "Nothing to carry", "idle drones with nothing to do still show a reason")
+	check(empty_sm == 4 and hub.status_line() == DroneHub.IDLE, "idle drones with nothing to do still show a reason")
 	for b in [crate_a, crate_b, silo_a, silo_b]:
 		b.filters.clear()
 	pod.filters = ["glass"] as Array[String]
@@ -264,7 +257,6 @@ func _test_drone_controls() -> void:
 	# Determinism: the same state gives the same job order twice.
 	crate_a.storage.add("iron_plate", 3)
 	sm.storage.add("iron_plate", 4)
-	hub.storage.add("coal", 1)
 	var first: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
 	var second: Array = lg.status(hub, carry).jobs.map(func(j): return [j.source.cell, j.dest.cell, j.item, j.count])
 	check(first.size() > 0 and first == second, "job selection gives the same order twice for the same state")

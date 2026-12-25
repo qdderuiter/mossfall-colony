@@ -1079,6 +1079,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 			if b is Drill:
 				DrillScreen.use(self, b as Drill)
 				return
+			if b is DroneHub:
+				HubScreen.open(self, b as DroneHub)
+				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)
 				return

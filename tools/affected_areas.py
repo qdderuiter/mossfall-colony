@@ -31,7 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel hud labels machine_queue requests storage storage_panel upgrade_card",
+    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel hub_panel hud labels machine_queue requests storage storage_panel upgrade_card",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
@@ -56,8 +56,8 @@ AREAS_BY_PATH = {
         "script_errors sim spire validation"),
     "scripts/buildings/drone_hub.gd": (
         "building building_stream cables colony daily_tasks dead_ends depots drone_restock drone_rotors drones "
-        "first_minutes goals machine_queue mirror models mover_stream palms paused_world photo_mode place_stroke "
-        "power save scenery script_errors settlers sim spire validation"),
+        "first_minutes goals hub_panel machine_queue mirror models mover_stream palms paused_world photo_mode place_stroke "
+        "power requests save scenery script_errors settlers sim spire validation"),
     "scripts/buildings/fabricator.gd": "building building_stream gear mover_stream place_stroke rover scanner",
     "scripts/buildings/garden_plot.gd": "creative garden models perks power save script_errors",
     "scripts/buildings/geothermal_tap.gd": "geothermal models power save script_errors",
@@ -430,6 +430,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/drill_page.gd",
     "scripts/features/building_panel/drill_screen.gd",
     "scripts/features/building_panel/flow_arrow.gd",
+    "scripts/features/building_panel/hub_page.gd",
+    "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
     "scripts/features/building_panel/machine_page.gd",
     "scripts/features/building_panel/panel_button.gd",
