@@ -6,11 +6,14 @@ extends RefCounted
 const WORKSHOP := "workshop"
 const GARDEN := "garden"
 const SURVEY := "survey"
-## `rate` multiplies the speed of what `bonus` names.
+## `rate` multiplies the speed of what `affects` names; `bonus` says both in one line.
 const CHOICES := {
-	WORKSHOP: {"name": "Workshop", "bonus": "Smelters and fabricators 10% faster", "rate": 1.1},
-	GARDEN: {"name": "Garden", "bonus": "Grow domes and garden plots 15% faster", "rate": 1.15},
-	SURVEY: {"name": "Survey", "bonus": "Walking and the rover 10% faster", "rate": 1.1},
+	WORKSHOP: {"name": "Workshop", "affects": "Smelters and fabricators",
+		"bonus": "Smelters and fabricators 10% faster", "rate": 1.1},
+	GARDEN: {"name": "Garden", "affects": "Grow domes and garden plots",
+		"bonus": "Grow domes and garden plots 15% faster", "rate": 1.15},
+	SURVEY: {"name": "Survey", "affects": "Walking and the rover",
+		"bonus": "Walking and the rover 10% faster", "rate": 1.1},
 }
 const HOME := "habitat"  # one standing, at any tier, opens the choice
 

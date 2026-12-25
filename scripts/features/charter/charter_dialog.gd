@@ -10,17 +10,20 @@ const HUD_PANEL := {"name": "CharterDialog", "when": "start", "order": 1800, "an
 const WIDTH := 500.0
 const TITLE_SIZE := 22
 const BODY_SIZE := 16
+const NAME_SIZE := 19
+const AFFECTS_SIZE := 15
+const PERCENT_SIZE := 26
 const GAP := UiSpace.M
 const TITLE := "Choose your colony's charter"
 const BODY := "Your first habitat stands. What will this colony be? The choice is permanent."
-const LATER_TEXT := "DECIDE LATER"
+const LATER_TEXT := "Decide later"
 const CHECK_SECONDS := 0.25  # between looks for a habitat
 const CLICK_GUARD_MS := 600  # a click already on its way as the dialog opens must pick nothing
 
 var event_dialog: EventDialog
 var world: World
-var buttons := {}  # charter id -> NeonButton
-var later_button: NeonButton
+var buttons := {}  # charter id -> Button
+var later_button: Button
 var _since := CHECK_SECONDS
 var _clicks_from := 0  # Time.get_ticks_msec() when the options start taking the mouse
 var _holds_clock := false
@@ -42,27 +45,39 @@ func _init() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size.x = WIDTH - UiSpace.L * 2
 	box.add_child(body)
-	var indent := int(NeonButton.HEIGHT * 0.5 + MenuTheme.BADGE_RADIUS + NeonButton.LABEL_GAP)  # where a button's name starts
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", UiSpace.S)
+	box.add_child(rows)
 	for id: String in Charter.CHOICES:
-		var row: Dictionary = Charter.CHOICES[id]
-		var option := VBoxContainer.new()
-		option.add_theme_constant_override("separation", 0)
-		var button := NeonButton.new(str(row.name).to_upper())
-		button.badge_color = MenuTheme.BADGE_COLORS[buttons.size() % MenuTheme.BADGE_COLORS.size()]
+		var tint: Color = MenuTheme.BADGE_COLORS[buttons.size() % MenuTheme.BADGE_COLORS.size()]
+		var button := MenuTheme.row_button(_row_content(Charter.CHOICES[id], tint))
 		button.pressed.connect(choose.bind(id))
-		option.add_child(button)
-		var bonus := MenuTheme.label(row.bonus, BODY_SIZE, MenuTheme.TEXT, 1)
-		var under_name := MarginContainer.new()
-		under_name.add_theme_constant_override("margin_left", indent)
-		under_name.add_child(bonus)
-		option.add_child(under_name)
-		box.add_child(option)
+		rows.add_child(button)
 		buttons[id] = button
-	later_button = NeonButton.new(LATER_TEXT)
-	later_button.fit_width()
+	later_button = MenuTheme.quiet_button(LATER_TEXT)
 	later_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	later_button.pressed.connect(close)
-	box.add_child(later_button)
+	var foot := MarginContainer.new()
+	foot.add_theme_constant_override("margin_top", UiSpace.S)
+	foot.add_child(later_button)
+	box.add_child(foot)
+
+
+## A planet badge, the name over what it affects, and the bonus large on the right.
+func _row_content(choice: Dictionary, tint: Color) -> HBoxContainer:
+	var content := MenuTheme.stack(HBoxContainer.new(), UiSpace.MID) as HBoxContainer
+	content.add_child(BadgeIcon.new(tint, MenuTheme.BADGE_RADIUS))
+	var words := MenuTheme.stack(VBoxContainer.new(), UiSpace.TIGHT)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_child(MenuTheme.label(str(choice.name), NAME_SIZE, MenuTheme.TEXT, 3, 0.4))
+	words.add_child(MenuTheme.label(str(choice.affects), AFFECTS_SIZE, MenuTheme.TEXT, 1))
+	content.add_child(words)
+	var percent := "+%d%%" % roundi((float(choice.rate) - 1.0) * 100.0)
+	var bonus := MenuTheme.label(percent, PERCENT_SIZE, tint, 0, 0.6)
+	bonus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	content.add_child(bonus)
+	return content
 
 
 ## Keeps the arrows, the D-pad and the stick on the dialog's own buttons.
@@ -169,7 +184,7 @@ func _sync_clock_hold() -> void:
 
 
 func _set_clickable(on: bool) -> void:
-	for button: NeonButton in buttons.values():
+	for button: Button in buttons.values():
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 
 

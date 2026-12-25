@@ -17,6 +17,12 @@ const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
 const BLOCK := Color(0.88, 0.95, 1.0, 0.055)  # a section of a building panel, on the glass
 const BUTTON := Color(0.88, 0.95, 1.0, 0.13)  # a plain button on the glass
 const BUTTON_QUIET := Color(0.88, 0.95, 1.0, 0.05)  # one that steps back: Remove, Back, or anything unavailable
+const LIT_ALPHA := 0.18  # the warm fill of a focused row or quiet button
+const LIT_BORDER := 2
+## Button type variations: a row that is pressed as a whole, and a small button that steps back.
+const ROW_BUTTON := "RowButton"
+const QUIET_BUTTON := "QuietButton"
+const QUIET_SIZE := 14
 const ON_SUN := Color(0.11, 0.08, 0.03)  # text on an amber button
 const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
@@ -71,6 +77,22 @@ static func make() -> Theme:
 	t.set_font_size("font_size", "Button", 24)
 
 	t.set_color("font_color", "Label", TEXT)
+
+	# Unlike NeonButton these have boxes. The focus box lies over the resting one; `focus_on_hover` lets the mouse move it.
+	var lit := flat_box(Color(SUN, LIT_ALPHA), UiSpace.RADIUS_CONTROL)
+	lit.border_color = SUN
+	lit.set_border_width_all(LIT_BORDER)
+	for variation: String in [ROW_BUTTON, QUIET_BUTTON]:
+		t.set_type_variation(variation, "Button")
+		var rest := flat_box(BUTTON, UiSpace.RADIUS_CONTROL) if variation == ROW_BUTTON \
+			else flat_box(BUTTON_QUIET, UiSpace.RADIUS_CONTROL, UiSpace.L)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			t.set_stylebox(state, variation, rest)
+		t.set_stylebox("focus", variation, lit)
+	for color in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(color, QUIET_BUTTON, DIM)
+	t.set_font("font", QUIET_BUTTON, font(2, 0.3))
+	t.set_font_size("font_size", QUIET_BUTTON, QUIET_SIZE)
 
 	# GlassPanel paints the panel (gradient, rim, sweep); the box only carries the margins.
 	var panel := StyleBoxEmpty.new()
@@ -128,6 +150,42 @@ static func flat_box(fill: Color, radius: int, side := 0.0, above := 0.0) -> Sty
 	box.content_margin_top = above
 	box.content_margin_bottom = above
 	return box
+
+
+## The mouse takes the focus it passes over, so only one button is lit.
+static func focus_on_hover(button: Button) -> void:
+	button.mouse_entered.connect(button.grab_focus)
+
+
+## A full-width button holding `content`, which the mouse passes through: a click anywhere in the row presses it.
+static func row_button(content: Control) -> Button:
+	var row := Button.new()
+	row.theme_type_variation = ROW_BUTTON
+	focus_on_hover(row)
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("margin_left", UiSpace.L)
+	pad.add_theme_constant_override("margin_right", UiSpace.L)
+	pad.add_theme_constant_override("margin_top", UiSpace.MID)
+	pad.add_theme_constant_override("margin_bottom", UiSpace.MID)
+	pad.add_child(content)
+	row.add_child(pad)
+	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# A Button does not grow with its children.
+	var fit := func() -> void: row.custom_minimum_size.y = pad.get_combined_minimum_size().y
+	pad.minimum_size_changed.connect(fit)
+	fit.call()
+	return row
+
+
+## A small dim button for putting something off.
+static func quiet_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.theme_type_variation = QUIET_BUTTON
+	button.custom_minimum_size.y = UiSpace.CONTROL_H
+	focus_on_hover(button)
+	return button
 
 
 ## The key or gamepad button named `key`, as a light cap.
