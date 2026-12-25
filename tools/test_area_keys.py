@@ -291,17 +291,15 @@ class PassStoreTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(results(log), ({"smoke", "gear"}, set()))
 
-    def test_script_error_that_the_runner_did_not_count_proves_nothing(self):
+    def test_script_error_in_a_failed_run_proves_nothing(self):
         error = "[stderr] SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[int]')\n"
         counted = "[stderr]   FAIL script error at res://tests/features/test_gear.gd:9 Out of bounds get index '0'\n"
         verdict = "FAILED AREAS: gear"
         failed = run_log(["smoke", "gear", "poi"], failed=["gear"])
-        in_gear = failed.replace(verdict, error + counted + verdict)
-        self.assertEqual(results(in_gear)[1], {"smoke", "poi"})
         for name, log in {
-                "while the tree is freed": failed.replace("=== [", error + "=== ["),
-                "the same, written before the verdict by local-compute.ps1": failed.replace(verdict, error + verdict),
-                "after one that the runner counted": in_gear.replace("=== [", error + "=== [")}.items():
+                # A timer of an earlier area can fail while a later one runs, and the runner charges it to the later one.
+                "one that the runner counted": failed.replace(verdict, error + counted + verdict),
+                "while the tree is freed": failed.replace("=== [", error + "=== [")}.items():
             with self.subTest(name):
                 self.assertEqual(results(log), ({"smoke", "gear", "poi"}, set()))
 

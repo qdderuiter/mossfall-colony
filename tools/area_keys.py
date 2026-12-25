@@ -34,7 +34,6 @@ ALL_PASSED = re.compile(r"^ALL PASSED$", re.MULTILINE)
 FAILED_AREAS = re.compile(r"^FAILED AREAS: (\S+)$", re.MULTILINE)
 EXIT = re.compile(r"^=== \[\S+\] EXIT (-?\d+) ===\s*\Z", re.MULTILINE)
 SCRIPT_ERROR = "SCRIPT ERROR"
-COUNTED_SCRIPT_ERROR = "FAIL script error at "  # the runner's line for each one it saw before its verdict
 
 
 def _git(root, *args, stdin=None):
@@ -136,12 +135,15 @@ def results(log):
     started = set(STARTED.findall(log))
     end = EXIT.search(log)
     code = end.group(1) if end else ""
-    if code == "0" and ALL_PASSED.search(log) and SCRIPT_ERROR not in log:
+    # The runner charges a script error to the area that is running, not to the area whose code failed, and one after its
+    # verdict is of no area at all. So a log with any script error proves nothing.
+    if SCRIPT_ERROR in log:
+        return started, set()
+    if code == "0" and ALL_PASSED.search(log):
         return started, started
-    # The runner names the failed areas only when it finished and nothing failed outside an area. A script error after that
-    # is of an unknown area. It is counted, not placed: tools/local-compute.ps1 can log it above the runner's verdict.
+    # The runner names the failed areas only when it finished and nothing failed outside an area.
     failed = FAILED_AREAS.search(log)
-    if code == "1" and failed and log.count(SCRIPT_ERROR) <= log.count(COUNTED_SCRIPT_ERROR):
+    if code == "1" and failed:
         return started, started - set(failed.group(1).split(","))
     return started, set()
 
