@@ -344,10 +344,9 @@ EXTENDS = re.compile(r'^extends "res://(tests/[\w/]+\.gd)"', re.MULTILINE)
 
 
 def runner_areas(root=ROOT):
-    """The area names tests/test_runner.gd knows."""
-    text = (root / "tests/test_runner.gd").read_text(encoding="utf-8")
-    block = re.search(r"const AREAS := \{(.*?)\n\}", text, re.DOTALL).group(1)
-    return {name for line in re.findall(r"\[(.*?)\]", block) for name in re.findall(r'"(\w+)"', line)}
+    """The area names in the tests/<tier>/ folders, which tests/test_runner.gd runs."""
+    files = (file.relative_to(root).as_posix() for file in root.glob("tests/*/test_*.gd"))
+    return {match.group(1) for match in map(TEST_FILE.match, files) if match}
 
 
 def _seconds(areas, root):
