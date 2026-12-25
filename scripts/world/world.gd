@@ -48,6 +48,10 @@ signal colony_identity_changed
 enum Phase { BEFORE_BUILDINGS, AFTER_BUILDINGS }
 ## When `build` calls a part's `setup`: before the map is filled, or in `_fill_map`, which may run on a worker thread.
 enum Setup { BEFORE_MAP, ON_WORKER }
+## Where a part's `update` runs each frame: in every world, before the power, or not in a client mirror, after the power.
+enum Tick { EVERYWHERE, ON_HOST }
+## The seconds that `update` gets: real ones, or game ones, which follow the game speed and stop with a pause.
+enum Clock { REAL, GAME }
 
 const TILE := 64
 const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
@@ -89,6 +93,7 @@ const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3),
 ## - key: its name for `part`, and its key in the save
 ## - setup (optional): [a Setup, its place in that group]; without it nothing calls the part's `setup`. A part ON_WORKER
 ##   must not touch the scene tree
+## - tick (optional): [a Tick, its place in that group, a Clock]; without it nothing calls the part's `update(delta)`
 ## A row with a phase puts the part in the save through `to_save` and `from_save`; `snapshot` and `restore` name the colony
 ## and the sky drops themselves. The rest of such a row is for `snapshot`, `restore` and SnapshotShape:
 ## - phase (optional): a Phase
@@ -131,6 +136,7 @@ var _meteors := {}  # cell -> true for the meteor deposits that fell this run (s
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
 var _parts := _make_parts()  # key -> the world part; above the fields that read it
+var _ticking := {Tick.EVERYWHERE: _parts_in(Tick.EVERYWHERE), Tick.ON_HOST: _parts_in(Tick.ON_HOST)}
 var colony: Colony = part("colony")
 var sky_drops: SkyDrops = part("sky_drops")  # what fell from the sky and is still there to collect (saved)
 var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
@@ -402,18 +408,11 @@ func remove_tree(cell: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	_track_fall(delta)
-	sky_drops.update(delta)
+	_tick_parts(Tick.EVERYWHERE, delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
-		haul.update(GameClock.scaled(delta))
 		machine_sparkle.update(GameClock.scaled(delta))
-		trade.update()
-		colony.update()
-		forage.update()
-		forestry.update(GameClock.scaled(delta))
-		fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
-		daily.update()
-		letters.update()
+		_tick_parts(Tick.ON_HOST, delta)
 		_track_weather()
 		_track_rain()
 	_see_sites()
@@ -421,6 +420,19 @@ func _process(delta: float) -> void:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
 		terrain_view.set_season_tint(Seasons.tint_now())
+
+
+func _tick_parts(group: Tick, delta: float) -> void:
+	for ticking: RefCounted in _ticking[group]:
+		var clock: Clock = ticking.WORLD_PART.tick[2]
+		ticking.update(GameClock.scaled(delta) if clock == Clock.GAME else delta)  # a part before it may change the speed
+
+
+## The parts that tick in `group`, first to last.
+func _parts_in(group: Tick) -> Array[RefCounted]:
+	var ticking: Array[RefCounted] = []
+	ticking.assign(tick_keys(group).map(part))
+	return ticking
 
 
 ## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
@@ -582,11 +594,21 @@ static func _part_scripts() -> Array[Script]:
 
 ## The keys of the parts that are set up in `group`, first to last.
 static func setup_keys(group: Setup) -> Array[String]:
+	return _keys_in("setup", group)
+
+
+## The keys of the parts that tick in `group`, first to last.
+static func tick_keys(group: Tick) -> Array[String]:
+	return _keys_in("tick", group)
+
+
+## The keys of the parts whose row has a `field` of [group, place, ...] in `group`, by place.
+static func _keys_in(field: String, group: int) -> Array[String]:
 	var places: Array[Array] = []
 	for script in _part_scripts():
 		var row: Dictionary = script.WORLD_PART
-		if row.has("setup") and row.setup[0] == group:
-			places.append([row.setup[1], row.key])
+		if row.has(field) and row[field][0] == group:
+			places.append([row[field][1], row.key])
 	places.sort()
 	var keys: Array[String] = []
 	keys.assign(places.map(func(place: Array) -> String: return place[1]))

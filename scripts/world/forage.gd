@@ -8,6 +8,7 @@ extends RefCounted
 signal changed(cell: Vector2i)
 
 const WORLD_PART := {"key": "forage", "setup": [World.Setup.ON_WORKER, 10],
+	"tick": [World.Tick.ON_HOST, 40, World.Clock.REAL],
 	"phase": World.Phase.BEFORE_BUILDINGS, "order": 10, "default": [],
 	"shape": [SnapshotShape.TIMED_CELL]}
 
@@ -129,7 +130,7 @@ func pick(cell: Vector2i) -> String:
 
 
 ## Grows back the plants whose time has come.
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	for cell: Vector2i in _regrow_at.keys():
 		if GameClock.elapsed >= float(_regrow_at[cell]):
 			_regrow_at.erase(cell)

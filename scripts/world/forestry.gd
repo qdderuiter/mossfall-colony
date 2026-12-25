@@ -7,6 +7,7 @@ extends RefCounted
 signal changed(cell: Vector2i)
 
 const WORLD_PART := {"key": "forestry", "setup": [World.Setup.ON_WORKER, 50],
+	"tick": [World.Tick.ON_HOST, 50, World.Clock.GAME],
 	"phase": World.Phase.BEFORE_BUILDINGS, "order": 40, "default": {},
 	"shape": {"trees?": [[SnapshotShape.NUMBER, SnapshotShape.NUMBER, SnapshotShape.TEXT, SnapshotShape.NUMBER]],
 		"saplings?": [SnapshotShape.TIMED_CELL], "stumps?": [SnapshotShape.TIMED_CELL]}}

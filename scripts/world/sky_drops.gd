@@ -12,7 +12,8 @@ signal landed(kind: String, cell: Vector2i)
 signal gone(kind: String, cell: Vector2i, opened: bool)
 signal announced(text: String)  # one line for the HUD
 
-const WORLD_PART := {"key": "sky_drops", "setup": [World.Setup.BEFORE_MAP, 70]}
+const WORLD_PART := {"key": "sky_drops", "setup": [World.Setup.BEFORE_MAP, 70],
+	"tick": [World.Tick.EVERYWHERE, 10, World.Clock.REAL]}
 const COLLECT_CELLS := 1.2  # a player this close opens a crate or shard
 const STAGGER_SECONDS := 0.8  # real seconds between two shards of one shower
 const BLOCKED_HINT := "Collect what fell from the sky first"
