@@ -8,9 +8,11 @@ func run() -> bool:
 	_bind_stub_action()
 	for stub: Script in [StubPanel, StubGoalsPanel, StubPlayerPanel, StubUpperPanel, StubLowerPanel]:  # before the boot, for the tests of the rows
 		main.get_node("HUD").add_panel(stub)
+	main.get_node("HUD").panel_roots += PackedStringArray(["res://tests/fixtures/hud_panels"])
 	add_child(main)
 	await get_tree().process_frame
 	_test_panel_rows(main)
+	_test_found_panels(main)
 	_test_waiting_panels(main)
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
@@ -127,6 +129,48 @@ func _test_panel_rows(main: Node) -> void:
 	check(hud.pinned_panel.deposit_list == hud.deposit_list and shown.size() == 1 and shown[0].cell == cell,
 		"the rows link the panels: the pinned panel has the HUD's deposit list and a pin set on the world map shows on the minimap")
 	hud.world_map.remove_pin(0)
+
+
+const FOUND_PANEL := preload("res://tests/fixtures/hud_panels/found_panel.gd")
+const TIED_PANEL := preload("res://tests/fixtures/hud_panels/sub/tied_panel.gd")
+## The named children of a one-player HUD at 12456bcb, the last commit whose hud.gd listed its panels.
+const CHILDREN: Array[String] = [
+	"ModelIcons", "PauseBackdrop", "Hotbar", "TopBar", "PauseBanner", "EventDialog", "RecipeBook", "LastEventChip",
+	"WeatherForecastChip", "SpeedChip", "AlertStrip", "SettlerCard", "NameDialog", "DepositList", "PinnedPanel",
+	"WorkPanel", "FishingHud", "Minimap", "WorldMap", "InventoryBar1", "RemoveDialog1", "BuildMenu1", "Sfx",
+	"GoalOverlay", "ColonyLog", "MailboxDialog", "TradeDialog", "StatsPanel"
+]
+
+
+## #1063: the HUD finds the panel scripts below its roots, so hud.gd lists none.
+func _test_found_panels(main: Node) -> void:
+	print("HUD panels found by their rows")
+	var hud = main.hud
+	var found: Control = FOUND_PANEL.of(hud)
+	check(found != null and found.get_script() == FOUND_PANEL,
+		"a stub panel in a folder the HUD got as one more root is built, and its own script gives the way to reach it")
+
+	var classes: Array = hud._rows.keys().map(func(script: Script) -> String: return script.get_global_name()).filter(
+		func(id: String) -> bool: return id != "")
+	var code := "\n".join(Array(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").split("\n")).map(
+		func(line: String) -> String: return line.get_slice("#", 0)))
+	# A class may stand there as a type or before the dot of one of its constants or functions.
+	var listed := RegEx.create_from_string("(?<!: )(?<!Array\\[)\\b(%s)\\b(?!\\.)" % "|".join(classes)).search_all(code).map(
+		func(hit: RegExMatch) -> String: return hit.get_string())
+	check(classes.size() >= 21 and code != "" and listed.is_empty(), "hud.gd lists none of its %d panel classes (%s)" % [classes.size(), ", ".join(listed)])
+
+	var names: Array = hud.get_children().map(func(child: Node) -> String: return str(child.name)).filter(
+		func(id: String) -> bool: return id in CHILDREN)
+	check(names == Array(CHILDREN), "the HUD's children have the names and the order they had with the list (%s)" % ", ".join(names))
+
+	var tied: Control = hud.get_node("StubTiedPanel")
+	found.visible = true
+	tied.visible = true
+	_press_key(KEY_ESCAPE)
+	var top_first := found.visible and not tied.visible
+	_press_key(KEY_ESCAPE)
+	check(tied.get_script() == TIED_PANEL and tied.get_index() == found.get_index() + 1 and top_first and not found.visible,
+		"two rows with the same order are drawn in the order of their paths, and a cancel closes the one on top first")
 
 
 ## What is wrong with the panels `reads` lists as [how the HUD's users read it, its script]: one that is not the built
