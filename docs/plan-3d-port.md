@@ -43,4 +43,4 @@ Acceptance on seed 42 pairs (jungle, shore, plains, highlands; day and dusk): cr
 About 17-23 sessions. From phase C on, Quinten checks Forward+ on Windows each PR.
 
 ## Risks
-Art gate fails (fallback is fixing 2D); Compatibility vs Forward+ drift; shadows dominate cost (2 splits, 40 m, LOD trees skip shadows); Y/Z orientation (lock with `Space` tests); co-op split screen later needs a SubViewport per player; baking is slow (one asset per run).
+Art gate fails (fallback is fixing 2D); Compatibility vs Forward+ drift; shadows dominate cost (2 splits, 40 m, LOD trees skip shadows); Y/Z orientation (lock with `Space` tests); baking is slow (one asset per run).

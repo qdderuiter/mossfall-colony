@@ -1,6 +1,6 @@
 class_name BuildMenu
 extends Control
-## The build bar one player opens with B. It stands where their bag bar was (player 2: on the right): group buttons,
+## The build bar the player opens with B. It stands where their bag bar was: group buttons,
 ## then the open group's buildings in the same slots the bag uses, or the paint swatches in the Paint group. A card
 ## over the bar tells about the selected slot. The bar stays while painting and while placing what was picked in it. The control's rect is the
 ## bar; the card is drawn above it and takes the mouse too. Drawn in code like the rest of the HUD. It never pauses the game.
@@ -56,11 +56,8 @@ const GROUP_ICONS := {
 const BOLT: Array[Vector2] = [Vector2(13, 2), Vector2(5, 13), Vector2(11, 13), Vector2(10, 22), Vector2(19, 10), Vector2(12, 10)]
 const BOLT_SIZE := 15.0
 
-## Keys that pick the nth building: the number row for player 1, the keypad for player 2.
-const DIGIT_KEYS := {
-	1: [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9],
-	2: [KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8, KEY_KP_9],
-}
+## Keys that pick the nth building.
+const DIGIT_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]
 
 var player: Player
 var icons: ModelIcons  # set by the HUD; swatches are drawn without it
@@ -127,11 +124,11 @@ func _follow_player() -> void:
 				paint_focus = i
 
 
-## Stands the bar on the bottom edge of `view`, at the left of its room; player 2's at the right.
+## Stands the bar on the bottom edge of `view`, at the left of its room.
 func _place_dock(view := get_viewport_rect().size) -> void:
 	size = _layout(view).size
 	var span := _span(view)
-	position = Vector2(span.y - size.x if player.player_index == 2 else span.x, view.y - MARGIN - size.y)
+	position = Vector2(span.x, view.y - MARGIN - size.y)
 
 
 func _span(view: Vector2) -> Vector2:
@@ -358,7 +355,7 @@ func pick_nth(n: int) -> String:
 
 func _poll_digits() -> Array[bool]:
 	var out: Array[bool] = []
-	for key: Key in DIGIT_KEYS[clampi(player.controls_index(), 1, 2)]:
+	for key: Key in DIGIT_KEYS:
 		out.append(Input.is_physical_key_pressed(key))
 	return out
 
@@ -441,13 +438,13 @@ func _get_tooltip(at_position: Vector2) -> String:
 	if group == PAINT:
 		return "Paint building accent (Shift: all of type, Reset: default)"
 	if group != "":
-		return InputSetup.with_keys("{prev}/{next} switches group", player)
+		return InputSetup.with_keys("{prev}/{next} switches group")
 	var slot := slot_at(at_position)
 	if slot < 0:
 		return ""
 	if paint_open:
 		return ModelLoader.paint_name("" if slot >= ModelLoader.PAINT_PALETTE.size() else String(ModelLoader.PAINT_PALETTE[slot]["hex"]))
-	return InputSetup.with_keys("1-9 picks a building · {demolish} removes buildings", player)
+	return InputSetup.with_keys("1-9 picks a building · {demolish} removes buildings")
 
 
 # --- Layout ----------------------------------------------------------------
@@ -598,8 +595,8 @@ func hints() -> Array[Dictionary]:
 	return out
 
 
-## The hints split into rows that fit `width`, each {key, verb, key_w, verb_w, w}. A second player's
-## longer key names ("PageUp PageDown") need two rows.
+## The hints split into rows that fit `width`, each {key, verb, key_w, verb_w, w}. Longer key names after a
+## rebind ("PageUp PageDown") need two rows.
 func hint_rows(width: float) -> Array[Array]:
 	var font := ThemeDB.fallback_font
 	var rows: Array[Array] = []

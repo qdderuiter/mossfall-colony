@@ -93,7 +93,7 @@ func use_hint(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if not up.is_empty():
 		parts.append("{prev}: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(Buildings.price(up.cost))])
-	return InputSetup.with_keys("   ".join(parts), player)
+	return InputSetup.with_keys("   ".join(parts))
 
 
 ## Q: upgrade to the next tier. The footprint stays one cell, so there is no room to check.

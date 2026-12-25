@@ -34,8 +34,7 @@ func _test_log_column() -> void:
 	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
+	_join_friend(main)
 	var hud = main.hud
 	var chip: Button = hud._event_chip
 	var hidden_before := not chip.visible
@@ -66,7 +65,7 @@ func _test_log_column() -> void:
 		for other: String in others:
 			if at.intersects(others[other]):
 				misses.append("meets %s at %s" % [other, size])
-	check(hud.players.size() == 2 and misses.is_empty(),
+	check(main.coop.players().size() == 2 and misses.is_empty(),
 		"co-op: the chip shares the Log badge's right edge, HUD_GAP below it, clear of other controls at 1280x720 and 1600x900 %s" % [misses])
 
 	chip.pressed.emit()
@@ -646,7 +645,7 @@ func _test_walk_up_hints(main: Node) -> void:
 	p.build_state = Player.BuildState.PLACING
 	var placing: String = hud.remove_hint(world, crate.cell)
 	p.build_state = Player.BuildState.NONE
-	var remove_key := InputSetup.with_keys("{demolish}", p)
+	var remove_key := InputSetup.with_keys("{demolish}")
 	check(facing == "[%s] Remove" % remove_key and placing == "",
 		"facing a building while not placing shows a hint with the bound remove key (%s)" % facing)
 	world.remove_building(crate.cell)
@@ -660,7 +659,7 @@ func _test_walk_up_hints(main: Node) -> void:
 	var no_rod: String = hud.cast_hint(world, p)
 	p.inventory.add(Fishing.ROD, 1)
 	var with_rod: String = hud.cast_hint(world, p)
-	var use_key := InputSetup.with_keys("{use}", p)
+	var use_key := InputSetup.with_keys("{use}")
 	check(no_rod == "" and with_rod == "Tap %s to cast" % use_key,
 		"facing water at the shore with a rod shows the cast hint (%s)" % with_rod)
 	p.inventory.remove(Fishing.ROD, 1)
@@ -771,26 +770,22 @@ func _test_bars_clear_minimap(main: Node) -> void:
 	print("Bars clear of the minimap")
 	var hud = main.hud
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
-	var p2: Player = hud.players[1]
 	var minimap: Minimap = hud.minimap
-	var bad: Array[String] = _bar_layouts(hud, [p, p2])
+	var bad: Array[String] = []
 
 	var view := Vector2(1600, 900)
 	var bar: InventoryBar = hud.bars[0]
-	var bar2: InventoryBar = hud.bars[1]
 	p.wear("backpack", 2)
-	p2.wear("backpack", 2)
 	var home := minimap.position
+	var menu: BuildMenu = hud.menus[0]
 	hud._fit_bars(view)
-	var right_by_map: float = bar2.get_rect().end.x
+	var right_by_map: float = menu.room.y
 	minimap.position.x -= MAP_SHIFT
 	hud._fit_bars(view)
-	var right_moved: float = bar2.get_rect().end.x
+	var right_moved: float = menu.room.y
 	minimap.visible = false
 	hud._fit_bars(view)
-	var right_hidden: float = bar2.get_rect().end.x
+	var right_hidden: float = menu.room.y
 	minimap.visible = true
 	minimap.position = home
 	hud._fit_bars(view)
@@ -798,6 +793,7 @@ func _test_bars_clear_minimap(main: Node) -> void:
 		"the bars' room follows the minimap when it moves (%.0f to %.0f) or hides (%.0f)" % [right_by_map, right_moved, right_hidden])
 
 	var last := p.inventory.slots.size() - 1
+	bar.fit(view.y, 0.0, bar.narrowest_width())  # room for no more than the second row
 	p.inventory.clear()
 	p.inventory.slots[last] = {"id": "boots_1", "count": 1}
 	var hovered := bar.hover_text(bar.slot_rect(last).get_center())
@@ -813,9 +809,8 @@ func _test_bars_clear_minimap(main: Node) -> void:
 		and p.inventory.slots[0] == {"id": "regolith", "count": 2},
 		"on a wrapped bar, second-row equip and sort clicks land on what is drawn")
 
-	hud.remove_player(p2)
 	bad.append_array(_bar_layouts(hud, [p]))
-	check(bad.is_empty(), "8, 12 and 16 slots at 1280x720 and 1600x900, solo and co-op: frames and hotbar never meet the minimap or each other %s" % [bad])
+	check(bad.is_empty(), "8, 12 and 16 slots at 1280x720 and 1600x900: frames and hotbar never meet the minimap or each other %s" % [bad])
 	p.wear("backpack", 0)
 	p.wear("boots", 0)
 	p.inventory.clear()
@@ -970,8 +965,7 @@ func _test_online_own_colonist() -> void:
 	host_p2.global_position += PARTNER_AWAY * World.TILE
 	for i in 3:
 		await get_tree().process_frame
-	var host_follows: bool = host.camera.player == host_p1 and host.camera.needed_zoom_out() == 1.0 \
-		and host.camera.far_player == null
+	var host_follows: bool = host.camera.player == host_p1
 	var host_hides: bool = host.hud.bars.size() == 1 and host.hud.bars[0].player == host_p1 \
 		and host.coop.overlay.arrow_player == host_p2
 	host_p2.global_position = host_p1.global_position
@@ -1005,10 +999,9 @@ func _test_online_own_colonist() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 		await get_tree().process_frame
-	check(host_follows and main.camera.player == p2 and main.camera.needed_zoom_out() == 1.0
-		and main.camera.far_player == null and p1.global_position == partner_at
+	check(host_follows and main.camera.player == p2 and p1.global_position == partner_at
 		and main.camera.focus_px().distance_to(p2.global_position) < main.camera.focus_px().distance_to(partner_at),
-		"each screen's camera follows its own colonist, without zooming out or pulling the other back")
+		"each screen's camera follows its own colonist, without pulling the other back")
 	check(host_hides and hud.bars.size() == 1 and hud.bars[0].player == p2 and main.coop.players().size() == 2
 		and main.coop.overlay.arrow_player == p1 and main.coop.overlay.arrow_tip().is_finite(),
 		"the other player's bar is hidden; they keep their name tag and get an edge arrow")

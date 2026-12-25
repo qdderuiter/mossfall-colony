@@ -43,7 +43,7 @@ var photo_mode: PhotoMode
 var creative_panel: CreativePanel
 var goals: GoalTracker
 var stats: Stats
-var coop: Coop  # local co-op: devices, joining and leaving
+var coop: Coop  # this screen's devices and the seats of players on other machines
 var tutorial: Tutorial  # set in the tutorial level only, which is never saved
 var playtime := 0.0  # real seconds this run has been played unpaused, over all its sessions
 var seat := 0  # joined online: the slot of this screen's own colonist; 0 = the host or local play
@@ -80,9 +80,6 @@ func _ready() -> void:
 		tutorial = Tutorial.new()
 		tutorial.main = self
 		add_child(tutorial)  # sets the rules the world is made with
-	var same_screen := GameSession.same_screen and tutorial == null
-	if tutorial == null:  # the new game after the tutorial still wants it
-		GameSession.same_screen = false
 	GameSession.menu_open = false
 	InputSetup.set_menu_pad(false)
 	GameClock.elapsed = 0.0
@@ -258,13 +255,10 @@ func _ready() -> void:
 	add_child(pause_menu)
 	coop = Coop.new()
 	coop.name = "Coop"
-	coop.same_screen = same_screen
 	add_child(coop)
 	coop.setup(self)
 	world.sleep.coop = coop
-	coop.left_from_save(save.get("left_players", {}))  # an old save has none
-	coop.away_from_save(save.get("away_players", {}))  # likewise
-	coop.set_aside_player_2()
+	coop.away_from_save(save.get("away_players", {}))  # an old save has none
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -345,12 +339,9 @@ func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 	var session := NetSession.of(get_tree())
 	var text := "Could not open port %d, so nobody can join this run" % port
 	if session.host_run(self, port, bind_ip) == OK:
-		# A loaded save may already hold a local player 2; a friend would then be refused as full.
 		var note := "The colony is full, so a friend can't join" if coop.free_index() == 0 \
 				else "A friend can join from Multiplayer"
 		text = "Hosting on port %d. %s" % [session.bound_port(), note]
-	if coop.aside_note != "":  # there is one toast, and this one replaces it
-		text += "\n" + coop.aside_note
 	hud.show_message(text, HOST_TOAST_SECONDS)
 
 
@@ -433,14 +424,14 @@ func _on_settler_bark(s: Settler, text: String) -> void:
 
 # --- Saving and loading -------------------------------------------------------
 
-## The whole run as JSON-safe data: the world, every player (present or left) and the line the slot list shows.
+## The whole run as JSON-safe data: the world, every player and the line the slot list shows.
 func save_data() -> Dictionary:
 	var list: Array[Dictionary] = []
 	var players := get_tree().get_nodes_in_group("players")
 	players.sort_custom(func(a: Player, b: Player) -> bool: return a.player_index < b.player_index)
 	for p: Player in players:
 		list.append(p.to_save())
-	return {"world": world.snapshot(), "playtime": playtime, "players": list, "left_players": coop.left_to_save(), "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
+	return {"world": world.snapshot(), "playtime": playtime, "players": list, "map_pins": hud.world_map.pins_to_save() if hud != null and hud.world_map != null else [],
 		"summary": {"day": GameClock.day_number(),
 		"minutes": GameClock.minutes_of_day(), "buildings": world.buildings.size(),
 		"settlers": world.colony.settlers.size(),
@@ -468,7 +459,6 @@ func autosave() -> bool:
 ## Starts over from `d` (a SaveSystem.read result) by reloading the scene.
 func load_data(d: Dictionary) -> void:
 	GameSession.pending_load = d
-	GameSession.same_screen = coop.same_screen  # the two at this screen load it together
 	get_tree().reload_current_scene()
 
 

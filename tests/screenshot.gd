@@ -59,15 +59,13 @@ extends Node
 ## that building; frames=230 catches the first loads in the air. restock=upgrade keeps the plain hub and aims the Mk2 card at it. On a revision without the Mk2 it places the plain hub.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the toast of goal n finishing.
 ## stats=<items|power|colony> opens the G stats panel after a made-up day and a half of production (item=<id> selects an item).
-## build_menu=1 opens the build bar, one per player (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
+## build_menu=1 opens the build bar (tab=<gather|make|power|base> focuses that group, focus=<building id> one card; build_all=1 lists every building).
 ## build_paint=1 (with build_menu=1) opens the Paint group of the build bar; build_place=<id> picks that building in it and holds the ghost.
 ## paint=1 (with demo=1) applies a different swatch to each demo machine before opening the dock.
 ## handoff=1 (with demo=1) adds a full drill, a smelter and a crate in a row, and a smelter ghost beside the crate.
 ## paste=1 (with demo=1) Shift-drags over part of the demo base and pastes it beside the player with Ctrl+V, with
 ## materials for some of the pieces; on a revision without copy and paste only the base shows.
 ## xray=0 turns the see-through colonist outline off.
-## coop=toast shows the local co-op join toast for a gamepad; coop=far (with players=2) stands player 2 out of the
-## shared camera's reach, so the view is at its widest and the edge arrow points to them. A revision without co-op ignores it.
 ## remove=<building id> stands the player next to a fresh one, facing it, and presses the remove key; on a revision
 ## without the confirm question the building is simply gone.
 ## ghost_short=1 (with ghost) empties the bag, so the ghost says what is missing.
@@ -173,7 +171,6 @@ const HART_FLEE_TICKS := 25  # 0.1 s fauna steps: past the alert, a few strides 
 const HART_POSE_TIME := {"graze": 4.0, "flee": 0.3, "rest": 3.0}  # seconds into the clip that shows the pose
 const SPLIT_PLATES := 3  # output waiting in the split=1 smelter
 const SPLIT_ORE := 4  # ore carried beside it
-const COOP_FAR_SPAN := 1.3  # coop=far: player 2 stands this many times the camera's widest span from player 1
 var args := {}
 var lineup: Array[Node3D] = []
 var _demo_battery: Building
@@ -218,11 +215,6 @@ func _ready() -> void:
 	cam.base_zoom = float(args.get("zoom", "1.25"))
 	if args.has("cam_yaw"):
 		cam.target_yaw_deg = float(args.cam_yaw)
-	if args.get("players", "1") == "2":  # players=2 adds a second colonist, for the co-op HUD
-		var second := GameSession.character_for(2)
-		main.spawn_player(2, second.suit, second.accent)
-	if args.has("coop"):
-		_demo_coop(main, str(args.coop))
 	var colony: bool = args.get("colony", "0") == "1"
 	GameSettings.always_names = args.get("names", "0") == "1"
 	GameSettings.drill_deposit_name = args.get("drill_name", "1") == "1"
@@ -676,9 +668,8 @@ func _demo_forestry(main: Node) -> void:
 func _demo_gear(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	if args.has("gear") and p.has_method("wear"):
-		for wearer: Player in main.hud.players:  # players=2: both colonists, so co-op bars are at their longest
-			for slot: String in ["tool", "backpack", "boots"]:
-				wearer.call("wear", slot, int(args.gear))
+		for slot: String in ["tool", "backpack", "boots"]:
+			p.call("wear", slot, int(args.gear))
 	if args.get("bag", "0") != "1":
 		return
 	var items := ["regolith", "iron_ore", "iron_plate", "copper_wire", "glass", "wood", "biomass"]
@@ -1696,9 +1687,6 @@ func _open_build_menu(main: Node) -> void:
 		for item in Items.ITEMS:
 			main.world.note_item(item)
 	p.open_menu()
-	for other: Player in main.hud.players:  # players=2: both docks, to check the co-op layout
-		if other != p:
-			other.open_menu()
 	if args.has("focus"):
 		p.menu.focus = maxi(0, p.menu.card_ids().find(args.focus))
 	elif args.has("tab"):
@@ -1975,22 +1963,6 @@ func _spawn_test_pickups(main: Node, count: int) -> void:
 		pk.settle()
 		main.objects.add_child(pk)
 		pk.global_position = p.global_position + Vector2.from_angle(angle) * (ring * float(World.TILE))
-
-
-## coop=toast: the join toast for a gamepad. coop=far: player 2 beyond the widest shared view, right of player 1.
-func _demo_coop(main: Node, mode: String) -> void:
-	var coop: Coop = main.get("coop")
-	if coop == null:
-		return
-	if mode == "toast":
-		coop.same_screen = true
-		coop.show_toast(InputSetup.pad_device(0))
-	elif mode == "far" and coop.player(2) != null:
-		var p1 := coop.player(1)
-		var cam: CameraRig = main.camera
-		var world: World = main.world
-		var cell := world.cell_of(p1.global_position + Vector2(cam.max_span_px().x * COOP_FAR_SPAN, 0.0))
-		coop.player(2).global_position = world.center_of(Coop.spawn_cell(world, cell))
 
 
 ## Clicks the Controls button of `action` and presses Z, which the Zones action already uses.

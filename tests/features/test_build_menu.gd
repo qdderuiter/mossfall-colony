@@ -68,7 +68,7 @@ func _test_build_menu_model() -> void:
 
 ## Build costs use the same map-wide storages for the menu and placement.
 func _test_storage_costs() -> void:
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	p.inventory = Inventory.new(8)
@@ -98,26 +98,23 @@ func _test_storage_costs() -> void:
 	crate.storage.add("regolith", 8)
 	check(p.menu.entries()[index].affordable, "crate stock also brightens the card")
 	crate.storage.remove("regolith", 8)
-	main.coop.join(InputSetup.KEYS_RIGHT)
-	main.coop.finish_join(main.coop.overlay.picker_choice())
-	var p2: Player = main.coop.player(2)
-	p2.inventory = Inventory.new(8)
+	var friend := _join_friend(main)
+	friend.inventory = Inventory.new(8)
+	friend.start_placing("crate")
 	p.inventory.add("regolith", 8)
-	check(p.menu.entries()[index].affordable and not p2.menu.entries()[index].affordable, "co-op menus count only their own player bag")
+	check(p.menu.entries()[index].affordable and friend._cost_error() != "", "each player's cost check counts only their own bag")
 	silo.storage.add("regolith", 8)
-	check(p2.menu.entries()[index].affordable, "shared silo stock contributes to the second player's menu")
+	check(friend._cost_error() == "", "shared silo stock counts for a friend's cost too")
 	main.queue_free()
 	await get_tree().process_frame
 
 
 ## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
 func _test_hud_storage_costs() -> void:
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	main.coop.join(InputSetup.KEYS_RIGHT)
-	main.coop.finish_join(main.coop.overlay.picker_choice())
-	var p2: Player = main.coop.player(2)
+	var p2 := _join_friend(main)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 1)
 	p2.inventory = Inventory.new(8)
@@ -182,15 +179,6 @@ func _test_quick_hotbar() -> void:
 	_press_key(KEY_1, true)
 	await get_tree().process_frame
 	check(p.build_state == Player.BuildState.NONE, "Ctrl+1 leaves the hotbar alone")
-	var co_op_clash := false
-	for slot in Player.HOTBAR_SIZE:
-		for key: Key in BuildMenu.DIGIT_KEYS[2]:
-			var event := InputEventKey.new()
-			event.physical_keycode = key
-			event.pressed = true
-			event.ctrl_pressed = true
-			co_op_clash = co_op_clash or event.is_action("hotbar_%d" % (slot + 1))
-	check(not co_op_clash, "player 2's keypad does not drive the hotbar")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_save()))
 	var kept := p.recent_buildings.duplicate()
 	p.recent_buildings.clear()
@@ -307,19 +295,17 @@ func _test_build_bar_layout(menu: BuildMenu) -> void:
 		"jump_group switches to Make and key 1 picks its first card")
 	var p := menu.player
 	p.build_state = Player.BuildState.MENU
-	var own_index := p.player_index
 	var hints := _hint_text(menu)
-	p.player_index = 2
-	var p2_hints := _hint_text(menu)
-	InputSetup.bind_player(2, [InputSetup.pad_device(1)])  # pad only: proves the names follow the input map
+	InputSetup.bind_player(1, [InputSetup.pad_device(1)])  # pad only: proves the names follow the input map
 	var pad_hints := _hint_text(menu)
 	InputSetup.reset_bindings()
-	p.player_index = own_index
 	p.build_state = Player.BuildState.NONE
-	check(hints == "Q E group, Space pick, Esc close" and p2_hints.contains("Enter pick") and p2_hints.ends_with("Backspace close")
-		and pad_hints == "LB RB group, A pick, B close",
-		"each player's card names their own group, pick and close keys (%s / %s / %s)" % [hints, p2_hints, pad_hints])
-	p.player_index = 2  # the longest key names
+	check(hints == "Q E group, Space pick, Esc close" and pad_hints == "LB RB group, A pick, B close",
+		"the card names the bound group, pick and close keys (%s / %s)" % [hints, pad_hints])
+	var saved_bindings := GameSettings.key_bindings.duplicate()
+	var long_keys := {"p1_prev": KEY_PAGEUP, "p1_next": KEY_PAGEDOWN, "p1_use": KEY_ENTER, "p1_cancel": KEY_BACKSPACE}
+	for action: String in long_keys:
+		InputSetup.rebind(action, long_keys[action])
 	p.build_state = Player.BuildState.MENU
 	var inner := menu.card_rect().size.x - 2.0 * BuildMenu.CARD_PAD.x
 	var rows := menu.hint_rows(inner)
@@ -329,9 +315,11 @@ func _test_build_bar_layout(menu: BuildMenu) -> void:
 		for hint: Dictionary in row:
 			row_w += float(hint.w) + UiSpace.M
 		fits = fits and row_w <= inner
-	p.player_index = own_index
 	p.build_state = Player.BuildState.NONE
-	check(fits, "player 2's longer key hints wrap to a second row inside the card")
+	InputSetup.reset_key_bindings()
+	GameSettings.key_bindings = saved_bindings
+	InputSetup.apply_key_bindings()
+	check(fits, "longer key hints wrap to a second row inside the card")
 
 
 func _hint_text(menu: BuildMenu) -> String:
@@ -377,13 +365,8 @@ func _test_build_bar() -> void:
 	menu._process(0.0)
 	var views: Array[Vector2] = [Vector2(1280, 720), Vector2(1600, 900)]
 	var bad := _dock_overlaps(main, views)
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
-	hud.players[1].build_state = Player.BuildState.MENU
-	hud.menus[1]._process(0.0)
-	bad.append_array(_dock_overlaps(main, views))
 	check(before and during and after and bad.is_empty(),
-		"the open bar hides the bag bar and hotbar, clears the other HUD solo and co-op, slots stay 40 px or more (%s %s %s %s)" % [before, during, after, bad])
+		"the open bar hides the bag bar and hotbar, clears the other HUD, slots stay 40 px or more (%s %s %s %s)" % [before, during, after, bad])
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -486,7 +469,7 @@ func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 					if not m.visible:
 						continue
 					var dock := m.dock_rect()
-					var at := "%s, %s, tier %d, %d players" % [view, group, tier, hud.players.size()]
+					var at := "%s, %s, tier %d" % [view, group, tier]
 					if not Rect2(Vector2.ZERO, view).encloses(dock):
 						out.append("%s off screen at %s" % [m.name, at])
 					for slot: Rect2 in m._layout().slots:
@@ -495,8 +478,6 @@ func _dock_overlaps(main: Node, views: Array[Vector2]) -> Array[String]:
 					for other: String in rects:
 						if dock.intersects(rects[other]):
 							out.append("%s meets %s at %s" % [m.name, other, at])
-					if i == 0 and hud.menus.size() > 1 and hud.menus[1].visible and dock.intersects(hud.menus[1].dock_rect()):
-						out.append("the two bars meet at %s" % at)
 	return out
 
 
@@ -607,7 +588,7 @@ func _test_drag_undo() -> void:
 	p.cursor_cell = row_start
 	check(p.ghost_error() == "Something is already here" and not p.ghost_cell_ok(row_start), tag + "the ghost says why (occupied) and marks the cell")
 	p.close_build()
-	check(InputMap.has_action("p1_undo") and InputMap.has_action("p2_undo"), tag + "undo is bound for both players")
+	check(not InputMap.action_get_events("p1_undo").is_empty(), tag + "undo is bound")
 	check(main.hud.help_text().contains("Undo"), tag + "the help text mentions undo")
 	main.queue_free()
 	await get_tree().process_frame

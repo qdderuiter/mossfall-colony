@@ -3,6 +3,8 @@ extends Node
 
 static var failures := 0  # shared by the runner and every area
 
+const FRIEND_PEER := 7  # a network peer id
+
 
 func check(cond: bool, what: String) -> void:
 	if cond:
@@ -68,10 +70,9 @@ func _fresh_run() -> Node:
 	return main
 
 
-## A fresh run opened from Multiplayer, Same screen, so a second player can join it.
-func _fresh_shared_run() -> Node:
-	GameSession.same_screen = true
-	return await _fresh_run()
+## Seats a friend who plays on another machine, as joining online does. Their colonist takes `inject_input` frames.
+func _join_friend(main: Node, install := "") -> Player:
+	return main.coop.player(main.coop.join_remote(FRIEND_PEER, install))
 
 
 ## The first anchor around `near` where `id` can be placed right now.

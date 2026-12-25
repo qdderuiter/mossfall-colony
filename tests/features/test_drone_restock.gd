@@ -228,10 +228,8 @@ func _test_coop_shares_drones() -> void:
 	await _start()
 	var hub := _place_mk2()
 	var smelter := _place("smelter") as Machine
-	var second := GameSession.character_for(2)
-	_main.spawn_player(2, second.suit, second.accent)
+	var other := _join_friend(_main)
 	await get_tree().process_frame
-	var other: Player = _main.get_node("Logic/Objects/Player2")
 	var before := smelter.to_save()
 	smelter.prev_interact(other)
 	var sent := BuildingStream._changed(before, smelter.to_save())
@@ -246,7 +244,7 @@ func _test_coop_shares_drones() -> void:
 	var streamed: Array = stream._movers(_main).values().filter(func(entry: Array) -> bool: return entry[1] is Drone)
 	stream.free()
 	check(other.world == _player.world and streamed.map(func(entry: Array) -> Object: return entry[1]) == hub.drones
-		and smelter.use_hint(_player).contains("Q: Auto-restock") and smelter.use_hint(other).contains("PageUp: Auto-restock"),
+		and smelter.use_hint(_player).contains("Q: Auto-restock") and smelter.use_hint(other).contains("Q: Auto-restock"),
 		"both players share one fleet of %d drones, each streamed once, and one toggle per machine" % streamed.size())
 	await _stop()
 

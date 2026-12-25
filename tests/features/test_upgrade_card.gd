@@ -25,8 +25,8 @@ func _test_habitat_card(main: Node, at: Vector2i) -> void:
 	var world: World = main.get_node("Logic/World")
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var home := world.place_building("habitat", at)
-	var key := InputSetup.with_keys("{prev}", p)
-	var demolish := InputSetup.with_keys("[{demolish}] Remove", p)
+	var key := InputSetup.with_keys("{prev}")
+	var demolish := InputSetup.with_keys("[{demolish}] Remove")
 
 	var card := _face(main, p, home.cell)
 	var shown: Array = card.amounts.map(func(l: Label) -> String: return l.text) if card != null else []

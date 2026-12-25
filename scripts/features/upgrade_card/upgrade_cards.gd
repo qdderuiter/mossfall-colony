@@ -21,7 +21,6 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		var card := UpgradeCard.new()
 		add_child(card)
 		_cards.append(card)
-	var placed: Array[Rect2] = []
 	for i in _cards.size():
 		var card := _cards[i]
 		card.visible = false
@@ -45,11 +44,7 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		var view := get_viewport_rect().size
 		var at := cam.unproject_position(anchor) - Vector2(card.size.x / 2.0, card.size.y)
 		at = at.clamp(Vector2.ZERO, (view - card.size).max(Vector2.ZERO))
-		for other in placed:  # two players at one structure: the second card stands on the first
-			if other.intersects(Rect2(at, card.size)):
-				at.y = other.position.y - card.size.y - UiSpace.TIGHT
 		card.position = at
-		placed.append(Rect2(at, card.size))
 
 
 func card(player: int) -> UpgradeCard:
@@ -70,7 +65,7 @@ func rects() -> Array[Rect2]:
 func trim_chip(chip: String, cell: Vector2i, player: Player) -> String:
 	if not _cells.has(cell):
 		return chip
-	var key := InputSetup.with_keys("[{prev}]", player)
+	var key := InputSetup.with_keys("[{prev}]")
 	var blocked: String = (_cells[cell].title as String).trim_prefix("Upgrade to ") + " block"
 	var kept: PackedStringArray = []
 	for part in chip.split("  ", false):

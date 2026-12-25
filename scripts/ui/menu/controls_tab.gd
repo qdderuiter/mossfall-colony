@@ -47,10 +47,8 @@ static func controls_rows() -> Array[Array]:
 static func action_label(action: String) -> String:
 	if action.begins_with(InputSetup.HOTBAR_PREFIX):
 		return "Quick build " + action.trim_prefix(InputSetup.HOTBAR_PREFIX)
-	var is_player := action.begins_with("p1_") or action.begins_with("p2_")
-	var plain := action.substr(3) if is_player else action  # "p2_up" -> "up"
-	var label: String = ACTION_LABELS.get(plain, plain.capitalize())
-	return "P2 " + label if action.begins_with("p2_") else label
+	var plain := action.trim_prefix("p1_")  # "p1_up" -> "up"
+	return ACTION_LABELS.get(plain, plain.capitalize())
 
 
 func _init(describe: Callable) -> void:
@@ -66,7 +64,7 @@ func _init(describe: Callable) -> void:
 	swap_button = _button("SWAP", func() -> void: _assign(_pending_key))
 	cancel_button = _button("CANCEL", cancel)
 	reset_button = _button("RESET KEYS", _reset)
-	describe.call(reset_button, "Puts every key back to its default, for both players.")
+	describe.call(reset_button, "Puts every key back to its default.")
 	for button: Button in [swap_button, cancel_button, reset_button]:
 		top.add_child(button)
 	add_child(top)

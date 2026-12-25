@@ -146,7 +146,7 @@ func cancel() -> void:
 	_unlock_after_press()
 
 
-## The key that closed the field (Enter is player 2's use key) still reads as just pressed in the coming physics tick.
+## The key that closed the field still reads as just pressed in the coming physics tick (Enter may be bound to use).
 func _unlock_after_press() -> void:
 	for i in 2:
 		await get_tree().physics_frame
