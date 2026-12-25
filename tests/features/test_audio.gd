@@ -771,6 +771,16 @@ func _test_ui_and_machine_sfx() -> void:
 			dists_sorted = false
 	check(selected.size() == Sfx.MAX_MACHINE_LOOPS and dists_sorted and not selected.any(func(s: Dictionary) -> bool: return s.id == "crate"),
 		tag + "at most 6 machine loops play at once, nearest first")
+	# The loop clips are imported compressed, so the sample count comes from the .wav file itself (#1069).
+	var cut_short: Array[String] = []
+	for id: String in Sfx.SOUNDS:
+		if not bool(Sfx.SOUNDS[id].loop):
+			continue
+		var count := FileAccess.get_file_as_bytes(Sfx.SOUNDS[id].path).slice(44).size() / 2
+		var wav := sfx._stream_for(id) as AudioStreamWAV
+		if wav.loop_end != count:
+			cut_short.append("%s %d/%d" % [id, wav.loop_end, count])
+	check(cut_short.is_empty(), "[#1069] every machine loop ends at the last sample of its clip %s" % [cut_short])
 	sfx.queue_free()
 
 	# 4. SFX bus slider changes volume in saved config.
