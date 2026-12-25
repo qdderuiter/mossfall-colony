@@ -51,6 +51,10 @@ var _loading: LoadingPlanet  # set behind a loading screen: _ready then lets fra
 var _slice_end := 0  # FrameBudget.loading_slice_end() of the loading-screen frame the build steps fill now
 
 
+func _init() -> void:
+	BootClock.start()
+
+
 func _process(delta: float) -> void:
 	if not GameClock.is_paused():
 		playtime += delta
@@ -68,6 +72,7 @@ func _process(delta: float) -> void:
 ## Without a loading screen this returns with the run built; with one it takes several frames and ends with
 ## `_loading.finish()`. The run stands still until then.
 func _ready() -> void:
+	BootClock.step("scene and HUD")
 	_loading = Transition.loading if is_instance_valid(Transition.loading) else null
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_DISABLED  # a half-built run must not process or take input
@@ -97,10 +102,12 @@ func _ready() -> void:
 		PropView.load_models_ahead()  # read while the map is made below; `views.setup` takes them
 	await _run_off_main(func() -> void:
 		gen = WorldGen.made(s, int(GameSession.rules["map_size"]), float(GameSession.rules["resource_richness"]), gen_version), LOADED_WORLD_GEN)
+	BootClock.step("map")
 	world.objects_parent = objects
 	world.mirror_mode = bool(save.get("mirror", false))  # a run joined online (see NetSession); never in a save file
 	var terrain_view := TerrainView.new()
 	await _run_off_main(terrain_view.setup.bind(gen), LOADED_TERRAIN)  # most of the world build, and not in the tree yet
+	BootClock.step("terrain")
 	await world.build(gen, terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_WORLD)
 	if save.is_empty():
@@ -114,13 +121,16 @@ func _ready() -> void:
 		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
+	BootClock.step("first buildings or save, terrain into the tree")
 	light = WorldLight.new()
 	add_child(light)
 	add_child(AutoQuality.new())
+	BootClock.step("light")
 	views = StopgapViews.new()
 	add_child(views)
 	await views.setup(world, world.terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_VIEWS)
+	BootClock.step("views")
 	var road_view := RoadView.new()
 	add_child(road_view)
 	road_view.setup(world, world.terrain_view)
@@ -135,44 +145,54 @@ func _ready() -> void:
 	add_child(cable_view)
 	cable_view.setup(world, world.terrain_view)
 	cable_view.poles_turned.connect(views.buildings.turn_poles)
+	BootClock.step("road, truck, trade ship and cable views")
 	await _breathe()
 	meadow = MeadowScatter.new()
 	add_child(meadow)
 	await meadow.setup(world, world.terrain_view, views.yard, get_tree() if _loading != null else null)
+	BootClock.step("meadow")
 	await _breathe()
 	shore_scatter = ShoreScatter.new()
 	add_child(shore_scatter)
 	await shore_scatter.setup(world, world.terrain_view, get_tree() if _loading != null else null)
 	await _show_loaded(LOADED_COVER)
+	BootClock.step("shore")
 	footprints = FootprintView.new()
 	add_child(footprints)
 	footprints.setup(world, world.terrain_view, views.yard)
 	forage_view = ForageView.new()
 	add_child(forage_view)
 	forage_view.setup(world, world.terrain_view)
+	BootClock.step("footprint and forage views")
 	await _breathe()
 	finds_view = FindsView.new()
 	add_child(finds_view)
 	finds_view.setup(world, world.terrain_view)
+	BootClock.step("finds view")
 	poi_view = PoiView.new()
 	add_child(poi_view)
 	poi_view.setup(world, world.terrain_view)
+	BootClock.step("site view")
 	vent_view = VentView.new()
 	add_child(vent_view)
 	vent_view.setup(world, world.terrain_view)
+	BootClock.step("vent view")
 	sky_drops_view = SkyDropsView.new()
 	add_child(sky_drops_view)
 	sky_drops_view.setup(world, world.terrain_view)
 	forestry_view = ForestryView.new()
 	add_child(forestry_view)
 	forestry_view.setup(world, world.terrain_view)
+	BootClock.step("sky drop and forestry views")
 	fauna_view = FaunaView.new()
 	add_child(fauna_view)
 	fauna_view.setup(world, world.terrain_view)
+	BootClock.step("fauna view")
 	await _breathe()
 	milestone_decor = MilestoneDecor.new()
 	add_child(milestone_decor)
 	milestone_decor.setup(world, world.terrain_view, meadow)
+	BootClock.step("milestone decor")
 	juice = Juice.new()
 	add_child(juice)
 	juice.setup(world, world.terrain_view)
@@ -180,8 +200,10 @@ func _ready() -> void:
 	vein_sparkle = VeinSparkle.new()
 	add_child(vein_sparkle)
 	vein_sparkle.setup(world, views.props)
+	BootClock.step("juice and vein sparkle")
 	seat = int(save.get("seat", 0))
 	var own := _spawn_players(save)  # the camera, HUD and sound of this screen follow them
+	BootClock.step("players")
 	await _breathe()
 	stats = Stats.new()
 	stats.name = "Stats"
@@ -208,6 +230,7 @@ func _ready() -> void:
 	hud.set_stats(stats)
 	if not save.is_empty() and hud.world_map != null:
 		hud.world_map.load_pins(save.get("map_pins", []))
+	BootClock.step("stats, goals and sleep")
 	camera = CameraRig.new()
 	camera.player = own
 	camera.terrain = world.terrain_view
@@ -225,6 +248,7 @@ func _ready() -> void:
 	settler_bubbles.name = "SettlerBubbles"
 	add_child(settler_bubbles)
 	settler_bubbles.setup(world, camera, status_lamps)
+	BootClock.step("camera, status lamps and settler bubbles")
 	await _breathe()
 	world.colony.wishes.granted.connect(_on_wish_granted)
 	var weather_fx := WeatherFx.new()
@@ -233,6 +257,7 @@ func _ready() -> void:
 	weather_fx.terrain = world.terrain_view
 	weather_fx.world = world
 	add_child(weather_fx)
+	BootClock.step("weather effects")
 	await _breathe()
 	own.travel.arrived.connect(camera.snap_to_target)
 	var beacon_fade := BeaconFade.new()  # one player only: the one the camera follows
@@ -245,20 +270,24 @@ func _ready() -> void:
 	ambience.player = own
 	ambience.camera = camera
 	add_child(ambience)
+	BootClock.step("beacon fade and ambience")
 	await _breathe()
 	var music := Music.new()
 	music.name = "Music"
 	add_child(music)
+	BootClock.step("music")
 	await _breathe()
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
+	BootClock.step("pause menu")
 	coop = Coop.new()
 	coop.name = "Coop"
 	add_child(coop)
 	coop.setup(self)
 	world.sleep.coop = coop
 	coop.away_from_save(save.get("away_players", {}))  # an old save has none
+	BootClock.step("coop")
 	var sleep_fade := SleepFade.new()
 	sleep_fade.name = "SleepFade"
 	sleep_fade.sleep = world.sleep
@@ -268,14 +297,17 @@ func _ready() -> void:
 	add_child(dawn_card)
 	dawn_card.toggled.connect(hud.event_dialog.set_covered)
 	world.sleep.dawn.connect(dawn_card.open)
+	BootClock.step("sleep fade and dawn card")
 	creative_panel = CreativePanel.new()  # after the pause menu, so Esc closes it first
 	creative_panel.name = "CreativePanel"
 	creative_panel.main = self
 	add_child(creative_panel)
+	BootClock.step("creative panel")
 	photo_mode = PhotoMode.new()  # last, so it gets every key first while open
 	photo_mode.name = "PhotoMode"
 	photo_mode.main = self
 	add_child(photo_mode)
+	BootClock.step("photo mode")
 	await _breathe()
 	var intro: IntroPlayback = null
 	if intro_wanted and save.is_empty() and GameSettings.play_intro:
@@ -288,7 +320,9 @@ func _ready() -> void:
 	if GameSession.host_online and tutorial == null:
 		GameSession.host_online = false  # loading another save ends the session and does not open a new one
 		_open_to_network.call_deferred()  # the session node can't join the root while the scene is being set up
+	BootClock.step("intro")
 	print("World seed: ", s)
+	BootClock.finish()
 	if _loading != null:
 		process_mode = Node.PROCESS_MODE_INHERIT
 		GameClock.set_speed_index(1)

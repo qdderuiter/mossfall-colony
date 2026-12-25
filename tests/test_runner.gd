@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 ## `-- tier=core|features|art|all` picks a tier, `-- area=<name>[,<name>]` picks areas (plus smoke).
 ## `-- test=<name>[,<name>]` runs only those test functions, e.g. test=power_poles for _test_power_poles.
 ## `-- shard=1/2` runs one of two equally long parts of the selected areas (CI splits core and features this way).
+## `-- boot_steps=1` prints how long each step of every boot of the main scene took (see BootClock).
 ## Each area is a file tests/<tier>/test_<area>.gd; adding the file adds the area. Smoke runs first, the rest of a
 ## tier in alphabetical order.
 ## Exits with code 0 when everything passes, 1 otherwise. A run that touches the player's settings file fails.
@@ -89,6 +90,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(TEST_SAVE_DIR)  # ConfigFile.save does not create the folder
 	GameSettings.path = RUNNER_SETTINGS_PATH  # nor the real settings
 	WorldReuse.on = true  # nearly every test boots the same seed-42 world
+	BootClock.on = "boot_steps=1" in OS.get_cmdline_user_args()
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
 	_clear_test_saves()
 	_clear_test_settings()
