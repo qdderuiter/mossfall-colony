@@ -44,6 +44,9 @@ signal scanned(cell: Vector2i)
 ## The colony's name or flag changed (#245).
 signal colony_identity_changed
 
+## When a part's `from_save` runs: before the save's buildings are placed, or after.
+enum Phase { BEFORE_BUILDINGS, AFTER_BUILDINGS }
+
 const TILE := 64
 const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
 const SOFT_LAYER := 4  # trees and bio plants: they stop people on foot, a rover drives over them (2 is settlers)
@@ -79,6 +82,18 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 ## Sub-cell offsets in world px, indexed by a deposit's `jitter`, so sprites never line up on the grid.
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
+
+## The world parts that save themselves, in the order of their keys in a save. A part has `to_save` and `from_save`,
+## and its script declares one row, `const WORLD_PART := {...}`, that `snapshot`, `restore` and SnapshotShape read:
+## - key: its key in the save
+## - field: the World field that holds it; without one the world makes the part itself, see `part`
+## - phase: a Phase
+## - default: what `from_save` gets when a save has no such key
+## - shape: what SnapshotShape asks of the saved value
+## - saved_if (optional): a property of the part; the key is left out of the save while it is false
+## - after_load (optional): a method of the part, called right after its `from_save`
+static var part_scripts: Array[GDScript] = [Forage, Finds, Poi, Forestry, Roads, Vents, HaulRoutes, Fauna, DailyTasks,
+	Letters, Trade]
 
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
@@ -124,6 +139,7 @@ var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
 var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
 var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
 var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
+var _own_parts: Dictionary[GDScript, RefCounted] = {}  # the parts without a field of their own, filled by `part`
 var sleep: NightSleep  # the night being slept through, set by main.gd; null in a bare world
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
@@ -540,11 +556,24 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(), "trade": trade.to_save(),
+		"caught_fish": caught_fish.keys(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
-	if vents.enabled:  # a save from before vents keeps none, so no key
-		data["vents"] = vents.to_save()
+	for script in part_scripts:
+		var row: Dictionary = script.WORLD_PART
+		var saved := part(script)
+		if not row.has("saved_if") or bool(saved.get(row.saved_if)):
+			data[row.key] = saved.to_save()
 	return data
+
+
+## This world's instance of a script in `part_scripts`.
+func part(script: GDScript) -> RefCounted:
+	var row: Dictionary = script.WORLD_PART
+	if row.has("field"):
+		return get(row.field)
+	if not _own_parts.has(script):
+		_own_parts[script] = script.new()
+	return _own_parts[script]
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -766,12 +795,7 @@ func restore(d: Dictionary) -> void:
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	_restore_craters(d.get("weather", {}).get("craters", []))
-	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
-	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
-	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
-	forestry.from_save(d.get("forestry", {}))
-	roads.from_save(d.get("roads", []))  # older saves have none
-	vents.from_save(d.get("vents"))  # older saves have none: that map stays without vents
+	_restore_parts(d, Phase.BEFORE_BUILDINGS)
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
@@ -784,13 +808,7 @@ func restore(d: Dictionary) -> void:
 		for id: String in first_built:
 			first_built[id] = LONG_AGO_HOUR
 	_restore_drone_cargo(d.get("drone_cargo", []))
-	haul.from_save(d.get("trucks", []))  # older saves have none
-	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
-	daily.from_save(d.get("daily", {}))  # older saves have none
-	daily.place_board()  # older saves have no board either
-	letters.from_save(d.get("letters", {}))  # older saves have none
-	letters.place_mailbox()  # older saves have no mailbox either
-	trade.from_save(d.get("trade", {}))  # older saves have none
+	_restore_parts(d, Phase.AFTER_BUILDINGS)
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -820,6 +838,17 @@ func restore(d: Dictionary) -> void:
 	if goals != null:
 		goals.paused = false
 		goals.from_save(d.get("goals", {}))
+
+
+func _restore_parts(d: Dictionary, phase: Phase) -> void:
+	for script in part_scripts:
+		var row: Dictionary = script.WORLD_PART
+		if row.phase != phase:
+			continue
+		var loaded := part(script)
+		loaded.from_save(d.get(row.key, row.default))
+		if row.has("after_load"):
+			loaded.call(row.after_load)
 
 
 ## Sets every deposit to the generated map plus the saved `changes` ([x, y, hits] lists).

@@ -6,6 +6,9 @@ extends RefCounted
 ## Delivered list, read state, or gift claims changed (mailbox flag, dialog, and log redraw).
 signal changed
 
+const WORLD_PART := {"key": "letters", "field": &"letters", "phase": World.Phase.AFTER_BUILDINGS, "default": {},
+	"after_load": &"place_mailbox",
+	"shape": {}}
 const MAILBOX_ID := "mailbox"
 const MAILBOX_MIN_RING := 2  # keep ring 1 clear to walk around the crash pod
 const MAILBOX_MAX_RING := 12

@@ -2,10 +2,43 @@ extends "res://tests/test_base.gd"
 ## Snapshots, save files and changed deposits.
 
 
+## A world part with one row and no field on World, added the way a feature adds one: to `World.part_scripts`.
+class StubPart extends RefCounted:
+	const WORLD_PART := {"key": "test_part", "phase": World.Phase.AFTER_BUILDINGS, "default": {},
+		"shape": {"n": SnapshotShape.NUMBER}}
+	var loaded := {}
+
+	func to_save() -> Dictionary:
+		return {"n": 7}
+
+	func from_save(d: Dictionary) -> void:
+		loaded = d
+
+
+class CountingPart extends RefCounted:
+	var world: World
+	var buildings_at_load := -1
+
+	func to_save() -> Dictionary:
+		return {}
+
+	func from_save(_d: Dictionary) -> void:
+		buildings_at_load = world.buildings.size()
+
+
+class EarlyPart extends CountingPart:
+	const WORLD_PART := {"key": "test_early", "phase": World.Phase.BEFORE_BUILDINGS, "default": {}, "shape": {}}
+
+
+class LatePart extends CountingPart:
+	const WORLD_PART := {"key": "test_late", "phase": World.Phase.AFTER_BUILDINGS, "default": {}, "shape": {}}
+
+
 func run() -> bool:
 	await _test_save()
 	await _test_save_files()
 	await _test_save_deposits()
+	await _test_world_parts()
 	await _test_fog()
 	return true
 
@@ -219,6 +252,44 @@ func _test_save_deposits() -> void:
 	w2.restore(legacy)
 	check(w2.buildings.size() == kept and w2.building_at(o2_cell) == null, "a snapshot with an old oxygen generator loads and skips it (%d buildings)" % w2.buildings.size())
 	fresh.queue_free()
+	await get_tree().process_frame
+
+
+## The rows of `World.part_scripts` drive the snapshot, the load and the join check (#1029).
+func _test_world_parts() -> void:
+	print("World parts")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var keys := World.part_scripts.map(func(script: GDScript) -> String: return script.WORLD_PART.key)
+	var with_vents := world.snapshot()
+	world.vents.enabled = false
+	var without_vents := world.snapshot()
+	world.vents.enabled = true
+	check(keys == ["forage", "finds", "poi", "forestry", "roads", "vents", "trucks", "fauna", "daily", "letters", "trade"] \
+		and with_vents.has_all(keys) and keys.filter(func(key: String) -> bool: return not without_vents.has(key)) == ["vents"],
+		"the 11 world parts are in the snapshot in order, vents only while enabled")
+
+	var own_scripts := World.part_scripts.duplicate()
+	World.part_scripts.append(StubPart)
+	var snap := world.snapshot()
+	world.restore(snap)
+	var bad: Dictionary = snap.merged({"test_part": {"n": "seven"}}, true)
+	check(snap.get("test_part") == {"n": 7} and (world.part(StubPart) as StubPart).loaded == {"n": 7} \
+		and SnapshotShape.fits({"world": snap}, SnapshotShape.SAVE) and not SnapshotShape.fits({"world": bad}, SnapshotShape.SAVE),
+		"a part added with one row is saved, loaded and checked on a join")
+
+	World.part_scripts.append_array([EarlyPart, LatePart])
+	var early := world.part(EarlyPart) as EarlyPart
+	var late := world.part(LatePart) as LatePart
+	early.world = world
+	late.world = world
+	var saved_buildings: Array = snap.buildings
+	world.restore(snap)
+	check(saved_buildings.size() == 3 and early.buildings_at_load == 0 and late.buildings_at_load == 3,
+		"loading %d buildings: a part before them sees %d, one after them %d" \
+		% [saved_buildings.size(), early.buildings_at_load, late.buildings_at_load])
+	World.part_scripts = own_scripts
+	main.queue_free()
 	await get_tree().process_frame
 
 
