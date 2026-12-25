@@ -30,6 +30,7 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/features/building_panel/*.gd": "building_panel building hud machine_queue requests",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
@@ -123,7 +124,7 @@ AREAS_BY_PATH = {
     "scripts/player/scanner.gd": "creative perks requests scanner section_stream",
     "scripts/player/screens/log_screen.gd": (
         "camera creative daily_tasks fishing gamepad goals hud key_rebinding letters medals requests settlers trade"),
-    "scripts/player/screens/machine_screen.gd": "building hud machine_queue requests",
+    "scripts/player/screens/machine_screen.gd": "building building_panel hud machine_queue requests",
     "scripts/player/screens/mailbox_screen.gd": "letters requests",
     "scripts/player/screens/trade_screen.gd": "four_players trade trade_items",
     "scripts/ui/alert_strip.gd": (
@@ -413,6 +414,17 @@ SWEEP_SCRIPTS = (
     "scripts/core/tutorial.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/building_panel/building_page.gd",
+    "scripts/features/building_panel/building_panel.gd",
+    "scripts/features/building_panel/building_screen.gd",
+    "scripts/features/building_panel/flow_arrow.gd",
+    "scripts/features/building_panel/machine_page.gd",
+    "scripts/features/building_panel/panel_button.gd",
+    "scripts/features/building_panel/panel_glyph.gd",
+    "scripts/features/building_panel/panel_switch.gd",
+    "scripts/features/building_panel/recipe_card.gd",
+    "scripts/features/building_panel/recipe_chip.gd",
+    "scripts/features/building_panel/recipe_page.gd",
     "scripts/net/building_stream.gd",
     "scripts/net/lan_beacon.gd",
     "scripts/net/mover_stream.gd",

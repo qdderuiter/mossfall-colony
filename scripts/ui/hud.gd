@@ -34,9 +34,6 @@ const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller..
 const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
 const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
 const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
-const PANEL_W := 460.0
-const PANEL_ROW := 30.0
-const PANEL_FONT := 17
 const COST_PREFIX := "Cost:"  # starts the placing toast's line that lists the building's materials
 const NEED_PREFIX := "Need "  # with NEED_JOIN, the shape of a shortage: "Need 2 more Iron plate"
 const NEED_JOIN := " more "
@@ -98,6 +95,8 @@ var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
 var upgrade_cards := UpgradeCards.new()
+var machine_tags := MachineTags.new()
+var building_panels: Array[BuildingPanel] = []  # one per player, in player order
 var _panel: Control  # redrawn on every frame: what follows the world and the pointer
 var _bar_canvas: Control  # the inventory bars, under `_panel`; redrawn when `_bar_looks()` changes
 var _drawn_bars := []  # `_bar_looks()` at the last redraw
@@ -210,6 +209,7 @@ func _ready() -> void:
 	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
+	add_child(machine_tags)
 	add_child(upgrade_cards)  # over the name tags, under the menus and dialogs
 	_badge_canvas = _add_canvas(_draw_help_badge)
 	_build_pause_banner()
@@ -875,8 +875,10 @@ func _process(delta: float) -> void:
 	_update_pause_banner()
 	_update_status_toasts(delta)
 	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
+	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
 	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
+	_fit_building_panels(_panel.get_viewport_rect().size)
 	var looks := _bar_looks()
 	if looks != _drawn_bars:
 		_drawn_bars = looks
@@ -902,6 +904,17 @@ func _fit_bars(view: Vector2) -> void:
 	var top := minf(hotbar.bottom - hotbar_size.y if hotbar_above else view.y, bar.position.y)
 	_bar_clearance = maxf(MIN_BAR_CLEARANCE, view.y - top + InventoryBar.GAP)
 	_fit_build_bars(span)
+
+
+## Stands an open building panel between the goal line and the bottom bars, and the settler card beside it.
+func _fit_building_panels(view: Vector2) -> void:
+	var card_x := SettlerCard.MARGIN
+	for panel in building_panels:
+		var bar := bars[building_panels.find(panel)]
+		panel.fit(bar, _below_goal(bar.position.x, BuildingPanel.WIDTH), view.y - _bar_clearance, view.x)
+		if panel.visible:
+			card_x = panel.get_rect().end.x + SettlerCard.MARGIN
+	settler_card.position.x = card_x
 
 
 ## An open build bar stands in for the bag bar and the hotbar, and gets the whole `span`.
@@ -948,7 +961,7 @@ func _update_status_toasts(delta: float) -> void:
 		var b: Building = null
 		if p.world != null and p.build_state == Player.BuildState.NONE:
 			b = p.world.building_at(p.target_cell)
-		if b == null:
+		if b == null or b is Machine or p.panel_building != null:  # a machine has its MachineTag
 			_info_target[i] = null
 			_info_time[i] = 0.0
 			continue
@@ -996,9 +1009,6 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
 	var mouse := _panel.get_local_mouse_position()
-	for pi in players.size():
-		if players[pi].panel_machine != null:
-			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
 	_draw_toasts(view)
 	for bar in bars:
@@ -1012,8 +1022,13 @@ func _bar_looks() -> Array:
 	for bar in bars:
 		var p := bar.player
 		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
-			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse)])
+			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse), _focused_slot(p)])
 	return out
+
+
+## The bag slot that has the focus of the open building panel, BuildingPanel.NO_SLOT when none has.
+func _focused_slot(p: Player) -> int:
+	return p.building_panel.focused_slot if p.building_panel != null else BuildingPanel.NO_SLOT
 
 
 func _sort_hovered(bar: InventoryBar, mouse: Vector2) -> bool:
@@ -1037,6 +1052,8 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		var r := _on_screen(bar, bar.slot_rect(i))
 		var s = p.inventory.slots[i]
 		_draw_slot(r, p.accent_color, s != null)
+		if i == _focused_slot(p):
+			MenuTheme.draw_rounded_outline(_bar_canvas, r, UiSpace.RADIUS_CONTROL, MenuTheme.SUN, PanelButton.FOCUS_WIDTH)
 		if s == null:
 			continue
 		var icon_at := ModelIcons.icon_rect(r)
@@ -1185,7 +1202,11 @@ func _draw_toasts(view: Vector2) -> void:
 		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
 		var rows := toast_rows(_msg_text)
 		var h := _toast_height(rows)
-		_paint_toast(rows, Vector2((view.x - _toast_width(rows)) * 0.5, base - row - h), MenuTheme.SUN, fade)
+		var x := (view.x - _toast_width(rows)) * 0.5
+		for panel in building_panels:
+			if panel.visible:
+				x = maxf(x, panel.get_rect().end.x + UiSpace.M)
+		_paint_toast(rows, Vector2(x, base - row - h), MenuTheme.SUN, fade)
 
 
 ## A toast's lines as rows of tag parts. A shortage gets its material's icon, and `cost` (Buildings.cost_lines)
@@ -1308,7 +1329,7 @@ func should_suppress_status_tag(b: Building) -> bool:
 	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
 		return true
 	for p in players:
-		if p.target_cell == b.cell and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+		if MachineTags.machine_of(p) == b or (p.target_cell == b.cell and p.build_state == Player.BuildState.NONE):
 			return true
 	return false
 
@@ -1344,8 +1365,9 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
-			# A name the player wrote shows whenever the building is pointed at or faced.
-			if b.given_name() != "" or (chip == "" and hover == c):
+			# A name the player wrote shows whenever the building is pointed at or faced. A MachineTag has no name.
+			var has_tag := players.any(func(p: Player) -> bool: return MachineTags.machine_of(p) == b)
+			if b.given_name() != "" or (chip == "" and hover == c and not has_tag):
 				_queue_tag(info.name, at, cells[c])
 		else:
 			_queue_tag(info.name, at, cells[c])
@@ -1494,8 +1516,11 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
-## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says.
+## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
+## for a machine, whose tag and panel say it.
 func prompt_chip(world: World, c: Vector2i) -> String:
+	if world.building_at(c) is Machine:
+		return ""
 	var chip := compact_use_hint(_raw_use_hint_at(world, c))
 	var remove := remove_hint(world, c)
 	if remove != "":
@@ -1512,7 +1537,7 @@ func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 	if b == null:
 		return ""
 	for p in players:
-		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_building == null:
 			return b.use_hint(p)
 	return ""
 
@@ -1523,14 +1548,14 @@ func remove_hint(world: World, c: Vector2i) -> String:
 	if b == null or Buildings.def(b.id).get("fixed", false):
 		return ""
 	for p in players:
-		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null and not p.rover.is_driving():
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_building == null and not p.rover.is_driving():
 			return InputSetup.with_keys("[{demolish}] Remove")
 	return ""
 
 
 ## "Tap Space to cast" while this player has a rod, faces water at the shore and is not fishing already, else "".
 func cast_hint(world: World, p: Player) -> String:
-	if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
+	if p.build_state != Player.BuildState.NONE or p.panel_building != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
 			or p.inventory.count(Fishing.ROD) == 0 or not world.is_water_edge(p.target_cell):
 		return ""
 	return InputSetup.with_keys("Tap {use} to cast")
@@ -1641,6 +1666,7 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var obstacles: Array[Rect2] = heads.duplicate()
 	obstacles.append_array(upgrade_cards.rects())
+	obstacles.append_array(machine_tags.rects())
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 		obstacles.append_array(status_lamps.output_icon_rects(cam))
@@ -1774,64 +1800,6 @@ func _paint_part_row(font: Font, font_size: int, row: Array[Dictionary], at: Vec
 			_panel.draw_string(font, Vector2(x, baseline), str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(c.color, alpha))
 			x += font.get_string_size(str(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		x += sep_w
-
-
-## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.
-func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
-	var m := p.panel_machine
-	if not is_instance_valid(m):
-		return
-	var font := ThemeDB.fallback_font
-	var list := m.available_recipes()
-	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
-	var q_lines := m.queue_lines()
-	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
-	var rows := list.size() + (1 if locked > 0 else 0)
-	var crystal_extra := 22.0
-	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra + crystal_extra))
-	_panel.draw_style_box(_glass(UiSpace.RADIUS_PANEL, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
-	var x := box.position.x + 16.0
-	var y := box.position.y + 28.0
-	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
-	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{prev}/{next} or {up}/{down} pick · {use} choose · {cancel} or {build} closes"), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
-	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{load} +1 · Shift+{load} +10 · {fish} crystal · {demolish} clears queue"), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
-	y += 26.0
-	for i in list.size():
-		var r: String = list[i]
-		var row := Rect2(box.position.x + 8.0, y - 20.0, PANEL_W - 16.0, PANEL_ROW - 2.0)
-		if i == p.panel_index:
-			_panel.draw_style_box(_glass(UiSpace.RADIUS_CONTROL, 0.9, p.accent_color), row)
-		var col := Color(0.55, 0.95, 0.65) if r == m.recipe else Color(0.92, 0.97, 1.0)
-		_panel.draw_string(font, Vector2(x, y), Recipes.describe(r), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, PANEL_FONT, col)
-		y += PANEL_ROW
-	if locked > 0:
-		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
-		y += PANEL_ROW
-	for ql: String in q_lines:
-		_panel.draw_string(font, Vector2(x, y), ql, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 14, Color(0.55, 0.88, 1.0))
-		y += 20.0
-	if q_lines.is_empty():
-		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
-		y += 20.0
-	_draw_machine_crystal_line(font, x, y, m, p)
-	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
-
-
-## Draws the machine panel's tuning crystal slot status and effect line (#243).
-func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
-	if m.crystal != "":
-		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove") % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
-		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
-		return
-	for c: String in Items.TUNING_CRYSTALS:
-		if p.inventory.count(c) > 0:
-			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)") % [Items.item_name(c), Items.crystal_effect(c)]
-			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
-			return
-	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
 
 
 ## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).

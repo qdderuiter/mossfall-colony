@@ -74,13 +74,18 @@ func _test_load_from_storage() -> void:
 	var near := world.place_building("silo", _find_block(world, sm.cell, 2, 2))
 	var far := world.place_building("silo", _find_block(world, sm.cell + Vector2i(80, 0), 2, 2))
 	var ore: String = sm.request_candidates()[0]
-	var needs := "Needs " + Items.item_name(ore).to_lower()
 	var cap := sm.input_cap(ore)
 	p.inventory = Inventory.new(8)
-	var empty_hint := sm.use_hint(p)
+	GameClock.set_speed_index(1)  # a paused game loads and takes nothing
+	p.open_panel(sm)
+	p.building_panel.sync()
+	var page := p.building_panel.page as MachinePage
+	var why_empty := page.load_button.why
 	far.storage.add(ore, cap + 3)
-	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe · Shift+Q: overdrive on" % Items.item_name(ore).to_lower(),
-		tag + "the hint says %s only when the inventory and silos are short (%s)" % [needs, sm.use_hint(p)])
+	page.refresh()
+	check(why_empty == "No %s in your bag or crates" % Items.item_name(ore).to_lower() and page.load_button.why == "",
+		tag + "Load says '%s' only when the inventory and silos are short (%s)" % [why_empty, page.load_button.why])
+	p.screen.close()
 	sm.interact(p)
 	check(sm.inputs.get(ore, 0) == 0 and far.storage.count(ore) == cap + 3, tag + "Space loads nothing from storage")
 	sm.load_interact(p)
@@ -118,8 +123,9 @@ func _test_take_and_load() -> void:
 	p.inventory.add("iron_ore", ORE)
 	sm.storage.add("iron_plate", PLATES)
 	await _face_building(p, world, sm)
-	var hint := sm.use_hint(p)
-	check(hint == "Space: take 3 iron plate · F: load iron ore · Shift+Q: overdrive on", tag + "the hint shows both keys (%s)" % hint)
+	main.hud.machine_tags.update(main.get_viewport().get_camera_3d(), main.hud.players, main.hud.icons)
+	var tag_over: MachineTag = main.hud.machine_tags.tag(0)
+	check(tag_over != null and tag_over.action.text == "Take", tag + "the tag over the machine offers take")
 	await _tap_key(KEY_SPACE)
 	check(p.inventory.count("iron_plate") == PLATES and sm.storage.count("iron_plate") == 0 and p.inventory.count("iron_ore") == ORE and sm.inputs.get("iron_ore", 0) == 0,
 		tag + "Space takes the output only and loads nothing")

@@ -261,7 +261,7 @@ func _check_one_screen() -> void:
 	TradeScreen.open(p)
 	var traded := p.trade_open and not p.mailbox_open
 	box.interact(p)
-	check(traded and p.mailbox_open and not p.trade_open and not p.log_open and not p.board_open and p.panel_machine == null,
+	check(traded and p.mailbox_open and not p.trade_open and not p.log_open and not p.board_open and p.panel_building == null,
 		"letters: opening the mailbox over the trade offers leaves only the mailbox open")
 	p.screen.close()
 

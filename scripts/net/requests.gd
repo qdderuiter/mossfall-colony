@@ -8,7 +8,7 @@ extends Node
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
-	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE }
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK }
 enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
@@ -56,6 +56,8 @@ var _handlers := {
 	Act.NAME_BUILDING: [_name_building, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
 	Act.TRADE: [_trade, [TYPE_INT]],
+	Act.TAKE: [_take, [TYPE_VECTOR2I]],
+	Act.LOAD_STACK: [_load_stack, [TYPE_INT, TYPE_STRING, TYPE_VECTOR2I]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -162,7 +164,7 @@ func opened(view: int, cell: Vector2i) -> void:
 		return
 	if view == View.SCAN:
 		player.show_scan()
-	elif player.build_state != Player.BuildState.NONE or player.panel_machine != null:
+	elif player.build_state != Player.BuildState.NONE or player.panel_building != null:
 		return  # the player has opened something else since
 	elif view == View.BOARD:
 		LogScreen.open_board(player)
@@ -472,7 +474,7 @@ func _queue_recipe(player: Player, cell: Vector2i, recipe: String, many: bool) -
 
 func _clear_queue(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
-	if machine != null and not machine.queue.is_empty():
+	if machine != null and machine.can_clear():
 		MachineScreen.clear_queue(player, machine)
 
 
@@ -480,6 +482,23 @@ func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null:
 		MachineScreen.toggle_crystal(player, machine)
+
+
+## The machine on `cell` when `player` may use it now, else null. A paused game is frozen for them, as in `_press`.
+func _usable_machine(player: Player, cell: Vector2i) -> Machine:
+	return null if GameClock.is_paused() else _building_in_reach(player, cell) as Machine
+
+
+func _take(player: Player, cell: Vector2i) -> void:
+	var machine := _usable_machine(player, cell)
+	if machine != null:
+		MachineScreen.take(player, machine)
+
+
+func _load_stack(player: Player, slot: int, item: String, cell: Vector2i) -> void:
+	var machine := _usable_machine(player, cell)
+	if machine != null and _holds(player, slot, item):
+		MachineScreen.load_stack(player, machine, slot)
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.

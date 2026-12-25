@@ -1,22 +1,50 @@
 class_name MachineScreen
-extends Player.Screen
-## The recipe panel of a machine as the player's open screen: the keys pick, queue and clear recipes and slot a crystal.
-## The HUD draws it from `Player.panel_machine` and `Player.panel_index`.
+extends BuildingScreen
+## The open panel of a machine: a MachinePage, or the RecipePage behind its Change button. Its static methods are what
+## the buttons and keys do; on a co-op client each asks the host.
 
-const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
+const RECIPES := "recipes"  # the `view` with the recipe screen
+const QUEUE_MANY := 10  # batches that "Queue 10" adds at once
+const NO_ROOM := "Your bag is full"
 
-var machine: Machine
-var index := 0  # the highlighted recipe
+var machine: Machine:
+	get:
+		return building as Machine
+var picked := ""  # the recipe whose details the recipe screen shows
 
 
-## Opens the panel of `m` for `player`, on its current recipe, on their own machine when they play from another one.
+## Opens the panel of `m` for `player`, on their own machine when they play from another one.
 static func open(player: Player, m: Machine) -> void:
-	if player.show_on_client(Requests.View.RECIPES, m.cell):
+	if not player.show_on_client(Requests.View.RECIPES, m.cell):
+		player.screen = MachineScreen.new(player, m)
+
+
+## The use key in front of `m`: taps its sparkle and takes its output, or opens the panel when there is no output. Just
+## after a take it opens the panel even when new output has arrived.
+static func use(player: Player, m: Machine) -> void:
+	var had_taken := player.has_just_taken(m)
+	var had_output := m.has_output()
+	var said := m.tap_sparkle() if had_taken else m.interact(player)
+	if said != "":
+		player.message.emit(said)
+	if had_taken or said == "":
+		open(player, m)
+	elif had_output:
+		player.note_take(m)
+
+
+static func take(player: Player, m: Machine) -> void:
+	player.note_take(m)
+	if player.ask_host(Requests.Act.TAKE, [m.cell]):
 		return
-	var panel := MachineScreen.new(player)
-	panel.machine = m
-	panel.index = maxi(0, m.available_recipes().find(m.recipe))
-	player.screen = panel
+	var took := m.take_output(player)
+	player.message.emit(took if took != "" else NO_ROOM if m.has_output() else MachinePage.NOTHING_READY)
+
+
+## Loads bag slot `slot` into `m`, or slots it when it is a crystal.
+static func load_stack(player: Player, m: Machine, slot: int) -> void:
+	if not player.ask_host(Requests.Act.LOAD_STACK, [slot, player.inventory.slots[slot].id, m.cell]):
+		player.message.emit(m.load_stack(player.inventory, slot))
 
 
 static func pick_recipe(player: Player, m: Machine, recipe: String) -> void:
@@ -30,18 +58,25 @@ static func pick_recipe(player: Player, m: Machine, recipe: String) -> void:
 static func queue_recipe(player: Player, m: Machine, recipe: String, many: bool) -> void:
 	if player.ask_host(Requests.Act.QUEUE, [m.cell, recipe, many]):
 		return
-	var batches := QUEUE_MANY if many else 1
-	if m.queue_recipe(recipe, batches):
-		player.message.emit("Queued %d %s" % [batches, Recipes.recipe_name(recipe)])
-	else:
-		player.message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
+	var problem := m.queue_problem(recipe)
+	if problem != "":
+		player.message.emit(problem)
+		return
+	var before := m.queued_batches(recipe)
+	m.queue_recipe(recipe, QUEUE_MANY if many else 1)
+	player.message.emit("Queued %d %s" % [m.queued_batches(recipe) - before, Recipes.recipe_name(recipe)])
 
 
+## Empties the queue of `m`, or without one only hands back what is left in it from an earlier recipe.
 static func clear_queue(player: Player, m: Machine) -> void:
 	if player.ask_host(Requests.Act.CLEAR_QUEUE, [m.cell]):
 		return
+	var had_queue := not m.queue.is_empty()
 	m.cancel_queue(player)
-	player.message.emit("Queue cleared")
+	if not m.unused_inputs().is_empty():
+		player.message.emit(NO_ROOM)
+	else:
+		player.message.emit("Queue cleared" if had_queue else "The leftovers are in your bag")
 
 
 ## Slots the player's first held tuning crystal into `m`, or removes the slotted one (#243).
@@ -50,38 +85,47 @@ static func toggle_crystal(player: Player, m: Machine) -> void:
 		return
 	if m.crystal != "":
 		var taken := m.remove_crystal(player.inventory)
-		if taken != "":
-			player.message.emit("Removed %s" % Items.item_name(taken))
-		else:
-			player.message.emit("Inventory full")
+		player.message.emit("Removed %s" % Items.item_name(taken) if taken != "" else NO_ROOM)
 		return
+	var held := held_crystal(player)
+	if held != "" and m.slot_crystal(held, player.inventory):
+		player.message.emit("Slotted %s (%s)" % [Items.item_name(held), Items.crystal_effect(held)])
+	else:
+		player.message.emit(MachinePage.NO_CRYSTAL)
+
+
+## The crystal `player` would slot, "" when they carry none.
+static func held_crystal(player: Player) -> String:
 	for c: String in Items.TUNING_CRYSTALS:
-		if player.inventory.count(c) > 0 and m.slot_crystal(c, player.inventory):
-			player.message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
-			return
-	player.message.emit("No tuning crystal in inventory")
+		if player.inventory.count(c) > 0:
+			return c
+	return ""
 
 
-## Use picks the highlighted recipe and closes; build closes, and so do remove with an empty queue and the machine going.
-func process(frame: PlayerInput) -> void:
-	if not is_instance_valid(machine) or machine.world == null:
-		close()
+func make_page() -> BuildingPage:
+	return RecipePage.new(self) if view == RECIPES else MachinePage.new(self)
+
+
+func use_stack(slot: int) -> void:
+	if player.inventory.slots[slot] == null:
 		return
-	var list := machine.available_recipes()
-	var n := list.size()
-	var next := frame.pressed.has("next")  # E is "next" and "use" for player 1: the move wins
-	if next or frame.pressed.has("down"):
-		index = (index + 1) % n
-	if frame.pressed.has("prev") or frame.pressed.has("up"):
-		index = (index - 1 + n) % n
-	if frame.pressed.has("use") and not next:
-		pick_recipe(player, machine, list[index])
-		close()
-	elif frame.pressed.has("load"):
-		queue_recipe(player, machine, list[index], frame.shift)
-	elif frame.pressed.has("fish"):
+	if GameClock.is_paused():
+		player.message.emit(PAUSED)
+	else:
+		load_stack(player, machine, slot)
+
+
+## What the `key` action does to the machine while the panel is open, as when the player stands in front of it.
+func press_key(key: String, shift := false) -> void:
+	var text := PAUSED if GameClock.is_paused() else player.press_on(machine, key, shift)
+	if text != "":
+		player.message.emit(text)
+
+
+func shortcut(frame: PlayerInput) -> void:
+	for key: String in ["load", "prev"]:
+		if frame.pressed.has(key):
+			press_key(key, frame.shift)
+			return
+	if frame.pressed.has("fish"):
 		toggle_crystal(player, machine)
-	elif frame.pressed.has("demolish") and not machine.queue.is_empty():
-		clear_queue(player, machine)
-	elif frame.pressed.has("build") or frame.pressed.has("demolish"):
-		close()

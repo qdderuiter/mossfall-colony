@@ -14,6 +14,10 @@ const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
 const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # dark blue of HUD pills, toasts and panels
 const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
+const BLOCK := Color(0.88, 0.95, 1.0, 0.055)  # a section of a building panel, on the glass
+const BUTTON := Color(0.88, 0.95, 1.0, 0.13)  # a plain button on the glass
+const BUTTON_QUIET := Color(0.88, 0.95, 1.0, 0.05)  # one that steps back: Remove, Back, or anything unavailable
+const ON_SUN := Color(0.11, 0.08, 0.03)  # text on an amber button
 const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
 const BADGE_COLORS: Array[Color] = [
@@ -112,6 +116,46 @@ static func label(text: String, size := 20, color := TEXT, spacing := 2, bold :=
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+
+## A flat rounded box; `side` and `above` are the margins round what it holds.
+static func flat_box(fill: Color, radius: int, side := 0.0, above := 0.0) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(radius)
+	box.content_margin_left = side
+	box.content_margin_right = side
+	box.content_margin_top = above
+	box.content_margin_bottom = above
+	return box
+
+
+## The key or gamepad button named `key`, as a light cap.
+static func key_cap(key: String, size: int) -> PanelContainer:
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_theme_stylebox_override("panel", flat_box(TEXT, UiSpace.RADIUS_CONTROL, UiSpace.S))
+	var name_label := label(key, size, INDIGO, 0, 0.6)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.add_child(name_label)
+	return cap
+
+
+## An icon in a `side` px square, for `ModelIcons.icon_for` to fill.
+static func picture(side: float) -> TextureRect:
+	var out := TextureRect.new()
+	out.custom_minimum_size = Vector2(side, side)
+	out.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	out.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return out
+
+
+## A row or column with `gap` px between its children, which lets the mouse through.
+static func stack(box: BoxContainer, gap: int) -> BoxContainer:
+	box.add_theme_constant_override("separation", gap)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return box
 
 
 ## Sky colours for a time of day: [top, bottom].
