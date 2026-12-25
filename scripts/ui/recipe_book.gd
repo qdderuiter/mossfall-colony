@@ -8,7 +8,8 @@ signal pins_changed
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {
 	"name": "RecipeBook", "when": "start", "order": 500, "anchor": Control.PRESET_CENTER, "at": -PANEL_SIZE * 0.5,
-	"sends": {"pins_changed": "PinnedPanel.refresh"}, "toggle": "toggle_recipe_book", "closes_on": "p1_cancel",
+	"sends": {"pins_changed": "PinnedPanel.refresh"}, "first_player": "bind",
+	"toggle": "toggle_recipe_book", "closes_on": "p1_cancel",
 }
 const PANEL_SIZE := Vector2(760, 520)
 const BG_COLOR := Color(0.06, 0.09, 0.14, 0.94)
@@ -22,6 +23,7 @@ const LOCKED_TEXT := "???"
 const MACHINE_ORDER: Array[String] = ["smelter", "refinery", "fabricator", "grow_dome", "hand"]  # "hand" is Recipes.HAND
 
 var is_open := false
+var world: World  # whose seen items `toggle` opens the book with
 var seen_items: Dictionary = {}
 var selected_id := ""
 var search_query := ""
@@ -127,6 +129,10 @@ func _build_ui() -> void:
 	d_scroll.add_child(_detail_box)
 
 
+func bind(p_world: World, _player: Player) -> void:
+	world = p_world
+
+
 func open(p_seen: Dictionary) -> void:
 	seen_items = p_seen
 	is_open = true
@@ -147,11 +153,11 @@ func _exit_tree() -> void:
 		GameSession.typing = false
 
 
-func toggle(p_seen: Dictionary) -> void:
+func toggle() -> void:
 	if is_open:
 		close()
 	else:
-		open(p_seen)
+		open(world.seen_items if world != null else {})
 
 
 func select_recipe(id: String) -> void:

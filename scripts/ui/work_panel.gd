@@ -6,7 +6,7 @@ extends GlassPanel
 ## game time keeps running.
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
-const HUD_PANEL := {"name": "WorkPanel", "when": "start", "order": 1200}
+const HUD_PANEL := {"name": "WorkPanel", "when": "start", "order": 1200, "closes_on": "p1_cancel"}
 const WIDTH := 640.0
 const PORTRAIT := Vector2(52, 52)
 const ICON := Vector2(38, 38)
