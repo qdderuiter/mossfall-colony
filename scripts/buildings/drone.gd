@@ -69,6 +69,8 @@ func _deliver(dt: float) -> void:
 		# Only fresh production counts for the colony log (not stock moved between buildings).
 		if is_instance_valid(_delivery.get("source")) and not _delivery.source.is_storage():
 			hub.world.goal_event.emit("drone_delivery", before - cargo)
+			if cargo_id == "iron_plate" and dest.is_storage():
+				hub.world.goal_event.emit(Goals.STORED_PLATE, before - cargo)
 		if cargo == 0:
 			cargo_id = ""
 			dest = null

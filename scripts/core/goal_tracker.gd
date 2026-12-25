@@ -199,7 +199,18 @@ static func _last_day(ids: Array, finished: Dictionary) -> int:
 
 ## Something happened that a goal may be waiting for (`GoalTracker.note("settler_arrived")`).
 func note(event: String, n := 1) -> void:
+	_reset_on(event)
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "event", event), n)
+
+
+## Starts the count of every unfinished goal that `event` resets over.
+func _reset_on(event: String) -> void:
+	if paused or world.mirror_mode:
+		return
+	for g in Goals.GOALS:
+		if not done.has(g.id) and g.check.get("reset") == event and int(progress.get(g.id, 0)) > 0:
+			progress[g.id] = 0  # not erased: a co-op client only takes over the entries it is sent
+			changed.emit()
 
 
 func _on_mined(_cell: Vector2i, item: String) -> void:

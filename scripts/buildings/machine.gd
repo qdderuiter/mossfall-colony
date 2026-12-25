@@ -460,6 +460,8 @@ func _return_inputs(player: Player, keep := {}) -> void:
 		if keep.has(item):
 			continue
 		var left := player.inventory.add(item, int(inputs[item]))
+		if left < int(inputs[item]):
+			note_hand_work()
 		inputs[item] = left
 		if left == 0:
 			inputs.erase(item)
@@ -510,6 +512,7 @@ func slot_crystal(item: String, source: Inventory) -> bool:
 		return false
 	source.remove(item, 1)
 	crystal = item
+	note_hand_work()
 	if world != null:
 		world.goal_event.emit("machine_tuned", 1)
 	return true
@@ -522,6 +525,7 @@ func remove_crystal(dest: Inventory) -> String:
 		return ""
 	var taken := crystal
 	crystal = ""
+	note_hand_work()
 	return taken
 
 
@@ -586,6 +590,7 @@ func interact(player: Player) -> String:
 		var moved := storage.transfer_to(player.inventory, stack.id, stack.count)
 		if moved > 0:
 			msgs.append("Took %d %s" % [moved, Items.item_name(stack.id)])
+			note_hand_work()
 	return " / ".join(msgs)
 
 
@@ -598,6 +603,7 @@ func load_interact(player: Player) -> String:
 		Inventory.take_across(sources, {item: n})
 		inputs[item] = inputs.get(item, 0) + n
 		msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
+		note_hand_work()
 	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
 
 
