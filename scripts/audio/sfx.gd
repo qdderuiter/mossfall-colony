@@ -296,6 +296,6 @@ func _stream_for(id: String) -> AudioStream:
 		var wav := stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		wav.loop_end = wav.data.size() / 2
+		wav.loop_end = roundi(wav.get_length() * wav.mix_rate)  # in samples; the imported data is compressed
 	_streams[id] = stream
 	return stream
