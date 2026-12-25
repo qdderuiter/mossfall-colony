@@ -13,6 +13,7 @@ func run() -> bool:
 	await _check_daily_streak()
 	await _check_board_controls()
 	await _check_one_screen()
+	await _check_reward_marker()
 	return true
 
 
@@ -229,6 +230,80 @@ func _check_one_screen() -> void:
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The rewards that float above the board (#968).
+func _check_reward_marker() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var cam: CameraRig = main.camera
+	world.daily.update()
+	var board := world.find_building(DailyTasks.BOARD_ID) as BulletinBoard
+	var marker := board.get_node("RewardMarker") as RewardMarker
+	var task := func(id: String, done: bool) -> Dictionary:
+		return {"day": 1, "id": id, "count": 3, "progress": 3 if done else 0, "claimed": false}
+	world.daily.tasks.assign([task.call("bring_regolith", true), task.call("bring_regolith", true), task.call("mine_iron", false)])
+	await _frames(2)
+	var over := cam.unproject_position(Space.to_3d(board.global_position, world.terrain_view.height_at_px(board.global_position)))
+	check(marker.card.visible and _marker_row(marker) == [["iron_ore", "6"]] and marker.card.get_global_rect().end.y < over.y,
+		"reward marker: two claimable rewards of 3 iron ore float above the board as one icon with 6, and the unfinished task is left out (%s)" % [_marker_row(marker)])
+
+	var rows := []
+	for kinds: int in [4, 5, 6]:
+		var waiting := {}
+		for item: String in ["iron_ore", "regolith", "iron_plate", "glass", "crystal", "wood"].slice(0, kinds):
+			waiting[item] = 1
+		marker.items = func() -> Dictionary: return waiting
+		await _frames(2)
+		rows.append(_marker_row(marker).map(func(slot: Array) -> String: return slot[0]))
+	check(rows == [["iron_ore", "regolith", "iron_plate", "glass"], ["iron_ore", "regolith", "iron_plate", "+2"],
+		["iron_ore", "regolith", "iron_plate", "+3"]], "reward marker: one row, 4 kinds show 4 icons, 5 and 6 kinds show 3 and +N %s" % [rows])
+	marker.items = board.claimable_rewards
+
+	var sizes := []
+	var inside := true
+	for zoom: float in [CameraRig.ZOOM_MIN, CameraRig.ZOOM_MAX]:
+		cam.base_zoom = zoom
+		cam.snap_to_target()
+		await _frames(3)
+		sizes.append(marker.card.size)
+		inside = inside and marker.card.visible and get_viewport().get_visible_rect().encloses(marker.card.get_global_rect())
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var home := p.global_position
+	p.global_position = home + Vector2(60, 0) * World.TILE
+	cam.snap_to_target()
+	await _frames(3)
+	var away := marker.card.visible
+	p.global_position = home
+	cam.snap_to_target()
+	await _frames(3)
+	var back := marker.card.visible
+	world.daily.claim(0)
+	world.daily.claim(1)
+	await _frames(2)
+	check(inside and sizes[0] == sizes[1] and not away and back and not marker.card.visible,
+		"reward marker: same size and on screen at both zoom limits, hidden with the board off screen and once all is claimed (%s)"
+		% [[inside, sizes, away, back, marker.card.visible]])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The marker's row as [item id, count] per slot; the overflow slot is just its text.
+func _marker_row(marker: RewardMarker) -> Array:
+	var out := []
+	for slot in marker.row.get_children():
+		if slot is Label:
+			out.append([(slot as Label).text])
+			continue
+		var picture := (slot.get_child(0) as TextureRect).texture
+		var item: Array = Items.ITEMS.keys().filter(func(id: String) -> bool: return StatusLamps.item_icon(id) == picture)
+		out.append([item[0], (slot.get_child(1) as Label).text])
+	return out
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
 
 
 ## One frame with `key` pressed for `p`, as the keyboard gives it.

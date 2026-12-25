@@ -1,7 +1,21 @@
 class_name BulletinBoard
 extends Building
 ## The wooden board by the crash pod that posts the daily tasks (see DailyTasks). Using it opens the
-## task list in the colony log panel.
+## task list in the colony log panel. Rewards that wait to be claimed float above it.
+
+func _ready() -> void:
+	add_child(RewardMarker.new(self, claimable_rewards))
+
+
+## Item id -> count over every claimable task.
+func claimable_rewards() -> Dictionary:
+	var out := {}
+	for task: Dictionary in world.daily.tasks.filter(DailyTasks.is_claimable):
+		var reward: Dictionary = DailyTasks.row(task.id).reward
+		for item: String in reward:
+			out[item] = int(out.get(item, 0)) + int(reward[item])
+	return out
+
 
 func info_text() -> String:
 	var done := world.daily.tasks.filter(DailyTasks.is_done).size()
