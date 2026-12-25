@@ -10,6 +10,14 @@ signal accepted
 signal waited
 signal settler_renamed(new_name: String)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "SettlerCard", "when": "start", "order": 800, "anchor": Control.PRESET_CENTER_LEFT, "at": Vector2(MARGIN, TOP),
+	"sends": {"accepted": "_on_card_accepted", "waited": "_on_card_waited"}, "closes_on": "p1_cancel", "closes_in_menus": false,
+	"yields_to_players": true,
+}
+const MARGIN := float(UiSpace.M)  # from the left edge
+const TOP := -352.0  # from the vertical centre; high, so a long thought list clears the inventory bar
 const WIDTH := 360.0
 const PORTRAIT := Vector2(96, 96)
 const SKIN := Color(0.93, 0.78, 0.64)  # stopgap face until the real portrait art (#177) lands
@@ -21,7 +29,7 @@ const HEAD_RADIUS := 0.26  # of the portrait width
 const BODY_RADIUS := 0.4
 const BUTTON_SIZE := Vector2(0, 40)
 const BUTTON_ALPHA := 0.22
-const BUTTON_RADIUS := 10
+const BUTTON_RADIUS := UiSpace.RADIUS_CONTROL
 const BAR_NAME_WIDTH := 90.0
 const BAR_HEIGHT := 12.0
 
@@ -191,7 +199,7 @@ func _rebuild() -> void:
 		edit_box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
 		edit_box.border_color = MenuTheme.SUN
 		edit_box.set_border_width_all(1)
-		edit_box.set_corner_radius_all(6)
+		edit_box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 		edit_box.content_margin_left = UiSpace.S
 		edit_box.content_margin_right = UiSpace.S
 		name_input.add_theme_stylebox_override("normal", edit_box)
@@ -319,7 +327,7 @@ func _button(text: String, tint: Color, action: Callable) -> Button:
 ## Head and shoulders: suit-coloured bust, a face and an accent collar.
 static func draw_portrait(c: Control, s: Settler) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
-	MenuTheme.draw_gradient_box(c, r, 14.0, Color(0.16, 0.3, 0.38), Color(0.08, 0.14, 0.2))
+	MenuTheme.draw_gradient_box(c, r, UiSpace.RADIUS_CONTROL, Color(0.16, 0.3, 0.38), Color(0.08, 0.14, 0.2))
 	var w := c.size.x
 	var centre := Vector2(w * 0.5, c.size.y * 0.5)
 	c.draw_circle(centre + Vector2(0, w * 0.62), w * BODY_RADIUS * 1.3, s.suit_color)

@@ -7,7 +7,7 @@ const CELL_SAMPLES := 64  # cells tried per deposit type, enough to reach every 
 ## Asset paths the game computes. Each one is resolved in _loaded_assets, so add a new one in both places.
 const COMPUTED_PATHS: Array[String] = [
 	"audio/", "audio/music/", "models/meadow/", "models/characters/%s.glb", "models/trees/%s.glb",
-	"models/deposits/%s.glb", "models/deposits/plant_%d.glb",
+	"models/deposits/%s.glb", "models/deposits/plant_%d.glb", "models/crops/crop_%s.glb",
 ]
 
 
@@ -53,6 +53,9 @@ func _loaded_assets(literals: Array[String], assets: Array[String], code: String
 	var loaded := literals.duplicate()
 	for species in Characters.SETTLER_SPECIES:
 		loaded.append(ASSET_DIR + "models/characters/%s.glb" % species)
+	for crop: String in Crops.CROPS:
+		for stage: String in [GardenPlot.STAGE_SEED, GardenPlot.STAGE_SPROUT, GardenPlot.STAGE_RIPE]:
+			loaded.append(GardenPlot.CROP_MODEL % (crop + "_" + stage))
 	var props := PropView.new()
 	for type: String in Items.DEPOSITS:
 		for x in CELL_SAMPLES:

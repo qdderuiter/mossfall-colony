@@ -8,8 +8,6 @@ const BUTTON_HEIGHT := 54.0
 var cards: Array[CharacterCard] = []
 var selected: CharacterCard
 var launch_button: NeonButton
-var dossier_button: NeonButton
-var dossier: ColonistDossier  # open over the screen, else null
 var name_input: LineEdit
 var colony_name_input: LineEdit
 var colony_flag_view: ColonyFlagView
@@ -73,7 +71,7 @@ func _ready() -> void:
 	box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(8)
+	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	box.content_margin_left = UiSpace.M
 	box.content_margin_right = UiSpace.M
 	name_input.add_theme_stylebox_override("normal", box)
@@ -141,19 +139,9 @@ func _ready() -> void:
 	launch_button.grow_horizontal = GROW_DIRECTION_BEGIN
 	launch_button.pressed.connect(launch)
 	add_child(launch_button)
-	dossier_button = NeonButton.new("DOSSIER  (I)")
-	dossier_button.name = "DossierButton"
-	dossier_button.custom_minimum_size.y = BUTTON_HEIGHT
-	dossier_button.fit_width()
-	dossier_button.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM, PRESET_MODE_MINSIZE, UiSpace.M)
-	dossier_button.grow_horizontal = GROW_DIRECTION_BOTH
-	dossier_button.pressed.connect(open_dossier)
-	add_child(dossier_button)
-	# Keyboard/gamepad: down from the cards goes to the dossier, then Launch.
+	# Keyboard/gamepad: down from the cards goes to Launch. _select points up at the selected card.
 	for card in cards:
-		card.focus_neighbor_bottom = card.get_path_to(dossier_button)
-	dossier_button.focus_neighbor_bottom = dossier_button.get_path_to(launch_button)
-	launch_button.focus_neighbor_top = launch_button.get_path_to(dossier_button)
+		card.focus_neighbor_bottom = card.get_path_to(launch_button)
 	back.focus_neighbor_top = back.get_path_to(cards[0])
 
 	var start := 0
@@ -197,6 +185,7 @@ func _select(card: CharacterCard) -> void:
 	selected = card
 	for c in cards:
 		c.selected = c == card
+	launch_button.focus_neighbor_top = launch_button.get_path_to(card)  # focusing another card would select it
 	if name_input != null and not _name_edited:
 		name_input.text = String(card.character.name).get_slice(" ", 0)
 	_update_launch_label()
@@ -215,24 +204,6 @@ func _on_card_pressed(card: CharacterCard) -> void:
 		launch()
 	else:
 		_select(card)
-
-
-## The selected colonist's dossier, over the screen.
-func open_dossier() -> void:
-	if dossier != null:
-		return
-	dossier = ColonistDossier.new(cards.find(selected))
-	dossier.chosen.connect(func(index: int) -> void: _close_dossier(index))
-	dossier.closed.connect(func() -> void: _close_dossier(cards.find(selected)))
-	add_child(dossier)
-
-
-func _close_dossier(index: int) -> void:
-	_select(cards[index])
-	remove_child(dossier)
-	dossier.queue_free()
-	dossier = null
-	cards[index].grab_focus()
 
 
 func _make_small_button(label_text: String, tip: String, normal: StyleBoxFlat, focus: StyleBoxFlat) -> Button:
@@ -286,13 +257,7 @@ func _on_back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	var pad := event as InputEventJoypadButton
-	if (key != null and key.pressed and not key.echo and key.keycode == KEY_I) \
-			or (pad != null and pad.pressed and pad.button_index == JOY_BUTTON_Y):
-		open_dossier()
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel"):
 		if name_input != null and name_input.has_focus():
 			name_input.release_focus()
 			get_viewport().set_input_as_handled()

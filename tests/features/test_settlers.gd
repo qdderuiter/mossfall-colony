@@ -483,7 +483,7 @@ func _run_festival(world: World, seconds: float) -> void:
 
 func _test_festival() -> void:
 	print("Festival")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var colony := world.colony
 	var fest := colony.festivals

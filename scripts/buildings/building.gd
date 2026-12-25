@@ -381,6 +381,14 @@ func prev_interact(_player: Player) -> String:
 	return ""
 
 
+## What Q would upgrade here, for the upgrade card: {} or {"title", "cost" (as charged), "blocked" (why not, or "")}.
+func upgrade_offer(_player: Player) -> Dictionary:
+	var up := Buildings.upgrade_of(id)
+	if up.is_empty():
+		return {}
+	return {"title": "Upgrade to %s" % Buildings.def(up.to).tier, "cost": Buildings.price(up.cost), "blocked": ""}
+
+
 ## Drone delivery priority among storages (PRIORITY_*).
 func delivery_priority() -> int:
 	return PRIORITY_NORMAL
@@ -421,6 +429,11 @@ func status_text() -> String:
 ## Current operating state for status lamps and indicators.
 func status_state() -> State:
 	return State.IDLE
+
+
+## Is this building running, so its machine loop can be heard (Sfx)? Silent unless a subclass says so.
+func hums() -> bool:
+	return false
 
 
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.

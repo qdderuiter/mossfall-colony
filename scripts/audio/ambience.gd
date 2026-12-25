@@ -1,22 +1,26 @@
 class_name Ambience
 extends Node
-## Adaptive 5-layer ambient soundscape (wind, birds, crickets, water, storm) routed to the Ambience bus,
-## plus rain droplets while it rains (#218).
+## Adaptive 6-layer ambient soundscape (wind, birds, crickets, water, storm, insects) routed to the Ambience bus,
+## plus rain droplets while it rains (#218) and far-off seagulls at the shore by day (#1017).
 ## Layer gains follow the hour of day, region under the camera, nearby water, weather (#134), camera zoom,
 ## and pause-menu ducking, crossfading linearly in gain space over 3.0 s while keeping total gain <= -3 dB.
-## WAV loops in assets/audio/ are procedurally synthesised by tools/audio/make_sounds.py (CC0).
+## The loops are CC0 recordings, except the synthesised wind: see docs/audio-credits.md.
+## Insects are heard in the jungle only, at DISTANT_GAIN of the crickets.
 ##
 ## Documented reference gains (zoom = 1.25, wind_strength = 0.5):
 ## - dawn_plains  (06:00, RED_PLAINS): wind 0.18, birds 0.16, crickets 0.07, water 0.00,  storm 0.00
-## - night_jungle (23:00, JUNGLE):     wind 0.10, birds 0.00, crickets 0.28, water 0.00,  storm 0.00
+## - night_jungle (23:00, JUNGLE):     wind 0.10, birds 0.00, crickets 0.28, water 0.00,  storm 0.00, insects 0.112
 ## - shore_day    (12:00, SHORE):      wind 0.16, birds 0.09, crickets 0.00, water 0.256, storm 0.00
 ## - storm        (12:00, RED_PLAINS): wind 0.30, birds 0.018,crickets 0.00, water 0.00,  storm 0.34
 ## - paused       (12:00, RED_PLAINS): wind 0.09, birds 0.06, crickets 0.00, water 0.00,  storm 0.00
 ## - highlands    (12:00, HIGHLANDS):  wind 0.36, birds 0.06, crickets 0.00, water 0.00,  storm 0.00
 
 const DIR := "res://assets/audio/"
-const LAYERS: Array[String] = ["wind", "birds", "crickets", "water", "storm"]
-const MUTED_LAYERS: Array[String] = ["birds", "crickets"]  # their loops chirp on repeat; off until re-recorded
+const LAYERS: Array[String] = ["wind", "birds", "crickets", "water", "storm", "insects"]
+const DISTANT_GAIN := 0.4  # insects and seagulls sound a faint distance away (owner, #1017)
+const GULL_CALLS: Array[String] = ["bird_1", "bird_2"]
+const GULL_MIN_SECONDS := 20.0  # game seconds between two seagull calls, at least
+const GULL_MAX_SECONDS := 45.0  # and at most
 const CHECK_INTERVAL := 0.25  # seconds between world/weather scans
 const CROSSFADE_SECONDS := 3.0  # seconds for a complete crossfade between target layer states
 const TARGET_EPSILON := 0.002  # minimum linear gain delta that triggers a fresh 3 s crossfade
@@ -26,9 +30,8 @@ const SHORE_WATER_FLOOR := 0.8  # minimum water share when the camera sits over 
 const RAIN_DB := -12.0  # droplets at full rain (#218)
 const SILENT_DB := -60.0  # dB floor treated as silent on AudioStreamPlayer
 const SILENT_GAIN := 0.001  # linear gain at or below which SILENT_DB is applied
-const BYTES_PER_SAMPLE := 2  # 16-bit mono PCM bytes per sample
 const MIN_SUM_GAIN := 0.0001  # floor passed to linear_to_db in sum_db
-const MAX_SUM_DB := -3.0  # combined linear gain of all 5 layers must never exceed -3 dB
+const MAX_SUM_DB := -3.0  # combined linear gain of all layers must never exceed -3 dB
 const MAX_SUM_GAIN := 0.68  # -3.35 dB linear cap, safely under db_to_linear(-3.0) = 0.7079
 const PAUSE_DUCK_GAIN := 0.5  # -6.02 dB duck applied while the pause menu is open
 const DEFAULT_ZOOM := 1.25  # reference gameplay zoom where zoom multipliers equal 1.0
@@ -88,32 +91,32 @@ const TEST_STATES := {
 	"dawn_plains": {
 		"hour": 6.0, "region": WorldGen.Region.RED_PLAINS, "water_share": 0.0,
 		"storm": 0.0, "zoom": 1.25, "paused": false, "wind_strength": 0.5,
-		"expected": {"wind": 0.18, "birds": 0.16, "crickets": 0.07, "water": 0.0, "storm": 0.0},
+		"expected": {"wind": 0.18, "birds": 0.16, "crickets": 0.07, "water": 0.0, "storm": 0.0, "insects": 0.0},
 	},
 	"night_jungle": {
 		"hour": 23.0, "region": WorldGen.Region.JUNGLE, "water_share": 0.0,
 		"storm": 0.0, "zoom": 1.25, "paused": false, "wind_strength": 0.5,
-		"expected": {"wind": 0.10, "birds": 0.0, "crickets": 0.28, "water": 0.0, "storm": 0.0},
+		"expected": {"wind": 0.10, "birds": 0.0, "crickets": 0.28, "water": 0.0, "storm": 0.0, "insects": 0.112},
 	},
 	"shore_day": {
 		"hour": 12.0, "region": WorldGen.Region.SHORE, "water_share": 0.8,
 		"storm": 0.0, "zoom": 1.25, "paused": false, "wind_strength": 0.5,
-		"expected": {"wind": 0.16, "birds": 0.09, "crickets": 0.0, "water": 0.256, "storm": 0.0},
+		"expected": {"wind": 0.16, "birds": 0.09, "crickets": 0.0, "water": 0.256, "storm": 0.0, "insects": 0.0},
 	},
 	"storm": {
 		"hour": 12.0, "region": WorldGen.Region.RED_PLAINS, "water_share": 0.0,
 		"storm": 1.0, "zoom": 1.25, "paused": false, "wind_strength": 0.5,
-		"expected": {"wind": 0.30, "birds": 0.018, "crickets": 0.0, "water": 0.0, "storm": 0.34},
+		"expected": {"wind": 0.30, "birds": 0.018, "crickets": 0.0, "water": 0.0, "storm": 0.34, "insects": 0.0},
 	},
 	"paused": {
 		"hour": 12.0, "region": WorldGen.Region.RED_PLAINS, "water_share": 0.0,
 		"storm": 0.0, "zoom": 1.25, "paused": true, "wind_strength": 0.5,
-		"expected": {"wind": 0.09, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0},
+		"expected": {"wind": 0.09, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0, "insects": 0.0},
 	},
 	"highlands": {
 		"hour": 12.0, "region": WorldGen.Region.HIGHLANDS, "water_share": 0.0,
 		"storm": 0.0, "zoom": 1.25, "paused": false, "wind_strength": 0.5,
-		"expected": {"wind": 0.36, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0},
+		"expected": {"wind": 0.36, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0, "insects": 0.0},
 	},
 }
 
@@ -125,6 +128,10 @@ var _from_gains: Dictionary = {}
 var _target_gains: Dictionary = {}
 var _players: Dictionary = {}  # layer name -> AudioStreamPlayer
 var _rain: AudioStreamPlayer
+var _gull: AudioStreamPlayer
+var _gull_wait := randf_range(GULL_MIN_SECONDS, GULL_MAX_SECONDS)
+var _region: int = WorldGen.Region.RED_PLAINS  # under the camera
+var _storm := 0.0
 var _fade_elapsed := CROSSFADE_SECONDS
 var _water_swell_time := 0.0
 var _timer := 0.0
@@ -155,6 +162,9 @@ func _ready() -> void:
 		_players[layer] = _loop(layer, gain_to_db(g))
 	_apply_player_volumes()
 	_rain = _loop("rain", SILENT_DB)
+	_gull = AudioStreamPlayer.new()
+	_gull.bus = GameSettings.BUS_AMBIENCE
+	add_child(_gull)
 
 
 ## Loads a looping ambience WAV and starts playback on the Ambience bus.
@@ -162,7 +172,7 @@ func _loop(file: String, db: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	var s: AudioStreamWAV = load(DIR + file + ".wav")
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s.loop_end = s.data.size() / BYTES_PER_SAMPLE
+	s.loop_end = roundi(s.get_length() * s.mix_rate)  # in samples; the imported data is compressed
 	p.stream = s
 	p.bus = GameSettings.BUS_AMBIENCE
 	p.volume_db = db
@@ -180,6 +190,23 @@ func _process(delta: float) -> void:
 			_last_paused = paused_now
 			_look_around()
 	step_crossfade(delta)
+	step_gulls(delta)
+
+
+## Calls a seagull every GULL_MIN_SECONDS..GULL_MAX_SECONDS of game time spent at the shore by day, out of a storm.
+func step_gulls(delta: float) -> void:
+	var paused := is_game_paused()
+	_gull.stream_paused = paused
+	var birds: float = current_gains.get("birds", 0.0)
+	_gull.volume_db = gain_to_db(birds * DISTANT_GAIN)
+	if paused or _region != WorldGen.Region.SHORE or _storm > 0.0 or birds <= SILENT_GAIN:
+		return
+	_gull_wait -= GameClock.scaled(delta)
+	if _gull_wait > 0.0:
+		return
+	_gull_wait = randf_range(GULL_MIN_SECONDS, GULL_MAX_SECONDS)
+	_gull.stream = load(DIR + GULL_CALLS.pick_random() + ".wav")
+	_gull.play()
 
 
 ## True when game speed is 0 (pause key or pause menu, #346) or the pause menu holds the world; online it does not (#678).
@@ -267,7 +294,7 @@ func _apply_player_volumes() -> void:
 		var g: float = current_gains.get(layer, 0.0)
 		if layer == "water":
 			g *= swell
-		p.volume_db = SILENT_DB if layer in MUTED_LAYERS else gain_to_db(g)
+		p.volume_db = gain_to_db(g)
 
 
 func _look_around() -> void:
@@ -278,16 +305,17 @@ func _look_around() -> void:
 		focus = cam.focus_px()
 		zoom = cam.zoom
 	var cell := world.cell_of(focus)
-	var region := world.gen.region_at(cell)
+	_region = world.gen.region_at(cell)
+	_storm = Weather.storm_now()
 	if cell != _water_cell:  # water never moves, so standing still needs no new count
 		_water_cell = cell
 		_water_share = _water_share_round(cell)
 	var hour := GameClock.time_of_day() * HOURS_PER_DAY
 	var next := layer_gains(
 		hour,
-		region,
+		_region,
 		_water_share,
-		Weather.storm_now(),
+		_storm,
 		zoom,
 		is_game_paused(),
 		Weather.wind_now()
@@ -313,7 +341,7 @@ func _resolve_camera() -> CameraRig:
 	return null
 
 
-## Pure linear gain calculator (0..MAX_SUM_GAIN per layer) for the 5 ambience loops.
+## Pure linear gain calculator (0..MAX_SUM_GAIN per layer) for the ambience loops.
 static func layer_gains(
 	hour: float,
 	region: int,
@@ -353,6 +381,7 @@ static func layer_gains(
 		"crickets": crickets * duck,
 		"water": water * duck,
 		"storm": storm_gain * duck,
+		"insects": DISTANT_GAIN * crickets * duck if region == WorldGen.Region.JUNGLE else 0.0,
 	}
 	return _cap_sum(out)
 
@@ -364,7 +393,7 @@ static func gain_to_db(gain: float) -> float:
 	return maxf(linear_to_db(gain), SILENT_DB)
 
 
-## Combined linear amplitude sum across all 5 layers.
+## Combined linear amplitude sum across all layers.
 static func sum_gain(gains: Dictionary) -> float:
 	var total := 0.0
 	for layer: String in LAYERS:

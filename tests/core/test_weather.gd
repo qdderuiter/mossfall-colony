@@ -212,7 +212,7 @@ func _test_weather() -> void:
 	check(is_equal_approx(wl.sun.light_energy, clear_energy), "clearing the haze restores the sun")
 	wl.queue_free()
 
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	check(Weather.world_seed == 42, "the world sets the weather seed")
 	var solar := world.place_building("solar", _spot_near(world, "solar", world.gen.spawn_cell + Vector2i(-6, 4)))

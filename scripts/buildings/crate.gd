@@ -36,7 +36,7 @@ func use_hint(player: Player) -> String:
 		parts.append("{load}: store what you carry")
 	if _has_items(storage) and _has_items(player.inventory):
 		parts.append("{quick_stack}: quick-stack")
-	return InputSetup.with_keys(HINT_SEPARATOR.join(parts), player) if not parts.is_empty() else EMPTY_HINT
+	return InputSetup.with_keys(HINT_SEPARATOR.join(parts)) if not parts.is_empty() else EMPTY_HINT
 
 
 func interact(player: Player) -> String:

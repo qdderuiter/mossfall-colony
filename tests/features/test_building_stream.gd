@@ -5,6 +5,7 @@ extends "res://tests/features/test_mover_stream.gd"
 const WITHIN := 1.0  # seconds until a change on the host must show on the client
 const MAX_DRIFT := 0.1  # seconds the two clocks may differ at 1x
 const PLAYED := 10.0  # seconds at 1x
+const FREEZE := 1.0  # seconds the host's process stands still, as on a busy PC
 const AT_ONCE := 0.2  # seconds, well under BuildingStream.INTERVAL: only a message of its own is this quick
 const UPGRADE_BLOCK := Vector2i(5, 5)  # open ground for a habitat that grows
 
@@ -51,12 +52,17 @@ func _test_building_stream() -> void:
 
 	var sent_updates := stream.updates.size()
 	var sent_bytes := stream.bytes
+	var trace := NET_CLIENT.ClockTrace.new()
+	add_child(trace)
 	GameClock.set_speed_index(1)
-	var host_times := await _paced(PLAYED)
+	var host_times := await _paced(trace, PLAYED)
 	var rate := (stream.bytes - sent_bytes) / PLAYED
 	var played := stream.updates.size() - sent_updates
+	var freeze_times := await _paced(trace, WITHIN)
+	OS.delay_msec(roundi(FREEZE * 1000.0))
+	freeze_times.append_array(await _paced(trace, WITHIN))
 	GameClock.set_speed_index(0)
-	await _paced(WITHIN)
+	await _paced(trace, WITHIN)
 	var theirs := await _ask("built")
 
 	var updates: Array = theirs.get("updates", [])
@@ -68,21 +74,24 @@ func _test_building_stream() -> void:
 		% [newest.size(), updates.size(), rate / 1000.0, world.buildings.size()])
 
 	var drift := _drift(host_times, theirs.get("times", []))
+	var frozen := _drift(freeze_times, theirs.get("times", []))
+	check(frozen < MAX_DRIFT, "a host that freezes for %.0f s leaves the client's clock %d ms apart at most (under 100)"
+		% [FREEZE, roundi(frozen * 1000.0)])
 	var clocks := stream.clocks
 	GameClock.set_speed_index(1)
-	await _paced(AT_ONCE)
+	await _paced(trace, AT_ONCE)
 	GameClock.pause_for_event("Meteor shower")
-	await _paced(AT_ONCE)
+	await _paced(trace, AT_ONCE)
 	var paused: Array = (await _ask("built")).get("clock", [])
 	GameClock.set_speed_index(3)
-	await _paced(AT_ONCE)
+	await _paced(trace, AT_ONCE)
 	var fast: Array = (await _ask("built")).get("clock", [])
 	GameClock.set_speed_override(Player.SIT_TIME_SCALE, 1)
-	await _paced(AT_ONCE)
+	await _paced(trace, AT_ONCE)
 	var seated: Array = (await _ask("meddle")).get("clock", [])
 	GameClock.clear_speed_override(1)
 	GameClock.set_speed_index(0)
-	await _paced(AT_ONCE)
+	await _paced(trace, AT_ONCE)
 	var mode: int = (BuildingStream as Script).get_rpc_config().clock.transfer_mode
 	check(drift < MAX_DRIFT and paused == [0, 0.0, "Meteor shower"] and fast == [3, 3.0, ""] and seated == [3, Player.SIT_TIME_SCALE, ""]
 		and stream.clocks - clocks == 5 and mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE,
@@ -90,7 +99,7 @@ func _test_building_stream() -> void:
 		% [stream.clocks - clocks, roundi(drift * 1000.0)])
 
 	_change_buildings(world, crate)
-	await _paced(WITHIN)
+	await _paced(trace, WITHIN)
 	theirs = await _ask("built")
 	var residents: int = (await _ask("movers")).get("residents", 0)
 	var mine := NET_CLIENT.Built.of(world)
@@ -140,16 +149,15 @@ func _change_buildings(world: World, crate: Building) -> void:
 
 
 ## `seconds` of real time with the host's game in step with it, however fast the machine renders frames.
-## Returns [unix seconds, GameClock.elapsed] for each frame.
-func _paced(seconds: float) -> Array:
-	var times := []
+## Returns what `trace` noted in those frames.
+func _paced(trace: Node, seconds: float) -> Array:
+	trace.times.clear()
 	var next := Time.get_ticks_usec()
 	for frame in roundi(seconds * FPS):
 		next += roundi(1000000.0 / FPS)
 		OS.delay_usec(maxi(0, next - Time.get_ticks_usec()))
 		await get_tree().process_frame
-		times.append([Time.get_unix_time_from_system(), GameClock.elapsed])
-	return times
+	return trace.times.duplicate()
 
 
 ## The most the client's clock was off the host's at the same moment, INF without samples to compare.

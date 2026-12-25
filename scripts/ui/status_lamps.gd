@@ -27,8 +27,11 @@ const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge t
 const ICON_AA := 0.05
 const ICON_FILL_MARGIN := 1.05  # pixels farther than this from the tile centre are never part of a glyph
 const ART_PAD_PX := 4  # empty border of a deposit or tree picture in its tile, so the rim has room
+const ALL_THREADS := -1  # WorkerThreadPool's word for "as many threads as it has"
+const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so the menu on screen keeps its frames
 ## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
+const SPARKLE := "sparkle"  # the atlas tile a machine waiting for a tap shows instead of its output (#878)
 const TREE_CROP := Rect2i(64, 300, 320, 300)  # the trunk and lower crown of a tree sheet cell
 
 const STATE_COLORS := {
@@ -236,6 +239,7 @@ var _focus_fallback := Vector2.ZERO
 static var _icon_tiles := {}  # item id -> atlas tile, built on first use from Items.ITEMS
 static var _model_bounds := {}  # "id/rot" -> AABB (m) of the building model as drawn, relative to its footprint centre
 static var _icon_atlas: Image  # drawn once per run: the glyphs never change
+static var _tiles_ahead := {}  # {tiles, group} of `paint_icons_ahead`, until `icon_atlas_image` takes them
 static var _atlas_texture: ImageTexture  # the one texture behind world badges and HUD item icons
 static var _item_icons := {}  # item id -> its AtlasTexture on _atlas_texture
 
@@ -381,7 +385,7 @@ func refresh() -> void:
 			_mm.set_instance_custom_data(count, Color(float(state_tile(state)), prog, float(m.overdrive), 1.0))
 			_mm.set_instance_color(count, state_color(state))
 			count += 1
-			var tile := icon_tile(output_item(m.recipe)) if state == Building.State.RUNNING else -1
+			var tile := icon_tile(SPARKLE if m.sparkle_left > 0.0 else output_item(m.recipe)) if state == Building.State.RUNNING else -1
 			if tile >= 0:
 				var icon_pos := Space.to_3d(m.global_position, h + float(row.height)) + Vector3.RIGHT * float(row.badge_dx)
 				_add_badge(icon_count, m, tile, icon_pos)
@@ -678,12 +682,13 @@ static func output_item(recipe_id: String) -> String:
 	return "" if outs.is_empty() else String(outs.keys()[0])
 
 
-## Every item in item table order, then the icons of the base gear, which are not items. Index in this list is the atlas tile.
+## Every item in item table order, then the icons of the base gear and the sparkle, which are not items. Index in this list is the atlas tile.
 static func icon_items() -> Array[String]:
 	var items: Array[String] = []
 	items.assign(Items.ITEMS.keys())
 	for slot: String in Gear.GEAR:
 		items.append(Gear.icon(slot, 0))
+	items.append(SPARKLE)
 	return items
 
 
@@ -732,6 +737,30 @@ static func item_icon(item: String) -> Texture2D:
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
 		return _icon_atlas
+	var job := _tiles_ahead if not _tiles_ahead.is_empty() else _start_tiles(ALL_THREADS)
+	_tiles_ahead = {}
+	WorkerThreadPool.wait_for_group_task_completion(job.group)
+	var tiles: Array[Image] = job.tiles
+	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
+	for tile in tiles.size():
+		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
+		img.blit_rect(tiles[tile], Rect2i(Vector2i.ZERO, tiles[tile].get_size()), origin)
+	img.generate_mipmaps()
+	_icon_atlas = img
+	return img
+
+
+## Starts painting the atlas tiles and returns at once. The main menu does this, so the first icon, the one of the
+## tip on the loading screen, finds them done: painting them held the click on Launch for a quarter of a second.
+## Whoever calls this also calls `icon_atlas_image` later, which takes the tiles in.
+static func paint_icons_ahead() -> void:
+	if _icon_atlas == null and _tiles_ahead.is_empty():
+		_tiles_ahead = _start_tiles(AHEAD_THREADS)
+
+
+## Paints one tile per item on `threads` worker threads. Returns {tiles, group}: the array the tiles end up in and
+## the group task to wait for before reading it.
+static func _start_tiles(threads: int) -> Dictionary:
 	var items := icon_items()
 	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
 	var trees := _readable(World.TREE_SHEET)
@@ -739,14 +768,7 @@ static func icon_atlas_image() -> Image:
 	var tiles: Array[Image] = []
 	tiles.resize(items.size())
 	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals)
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(paint, items.size()))
-	var img := Image.create(ICON_COLUMNS * ATLAS_TILE_PX, icon_rows() * ATLAS_TILE_PX, false, Image.FORMAT_RGBA8)
-	for tile in items.size():
-		var origin := Vector2i(tile % ICON_COLUMNS, tile / ICON_COLUMNS) * ATLAS_TILE_PX
-		img.blit_rect(tiles[tile], Rect2i(Vector2i.ZERO, tiles[tile].get_size()), origin)
-	img.generate_mipmaps()
-	_icon_atlas = img
-	return img
+	return {"tiles": tiles, "group": WorkerThreadPool.add_group_task(paint, items.size(), threads)}
 
 
 static func _readable(texture: Texture2D) -> Image:
@@ -862,6 +884,11 @@ static func _glyph_layers(item: String) -> Array:
 			return [["ob", 0.0, -0.16, 0.36, 0.36, 45.0, 0.04, water],
 				["c", 0.0, 0.18, 0.5, water],
 				["c", -0.17, 0.14, 0.13, water.lerp(Color.WHITE, 0.5)]]
+		SPARKLE:
+			var gold := Color(1.0, 0.86, 0.34)
+			return [["l", -0.12, 0.08, 0.76, 0.2, 90.0, gold], ["l", -0.12, 0.08, 0.6, 0.18, 0.0, gold],
+				["c", -0.12, 0.08, 0.15, Color.WHITE],
+				["l", 0.5, -0.5, 0.34, 0.1, 90.0, Color.WHITE], ["l", 0.5, -0.5, 0.28, 0.1, 0.0, Color.WHITE]]
 		"iron_plate":
 			return [["ob", 0.0, 0.32, 0.64, 0.2, 0.0, 0.05, Color(0.50, 0.56, 0.63)],
 				["ob", 0.0, -0.06, 0.64, 0.2, 0.0, 0.05, Color(0.84, 0.87, 0.91)]]
@@ -920,6 +947,21 @@ static func _glyph_layers(item: String) -> Array:
 			return [["r", 0.0, 0.0, 0.6, 0.12, Color(0.80, 0.62, 0.30)],
 				["c", 0.0, 0.0, 0.5, Color(0.55, 0.80, 1.0)],
 				["c", -0.2, -0.2, 0.13, Color(0.96, 1.0, 1.0)]]
+		"prism_crystal":
+			return [["ob", 0.0, 0.0, 0.54, 0.54, 45.0, 0.06, Color(0.98, 0.72, 0.30)],
+				["ob", 0.0, 0.0, 0.36, 0.36, 45.0, 0.04, Color(0.96, 0.50, 0.80)],
+				["ob", 0.0, 0.0, 0.19, 0.19, 45.0, 0.03, Color(0.42, 0.76, 1.0)],
+				["s", -0.34, -0.2, -0.16, -0.38, 0.05, Color.WHITE]]
+		"orbital_chart":
+			return [["b", 0.0, 0.0, 0.7, 0.52, 0.06, Color(0.22, 0.42, 0.66)],
+				["b", -0.7, 0.0, 0.1, 0.6, 0.08, Color(0.86, 0.80, 0.64)], ["b", 0.7, 0.0, 0.1, 0.6, 0.08, Color(0.86, 0.80, 0.64)],
+				["r", -0.06, 0.02, 0.32, 0.035, Color(0.72, 0.88, 1.0)], ["c", -0.06, 0.02, 0.11, Color(0.72, 0.88, 1.0)],
+				["c", 0.3, -0.24, 0.13, Color(0.98, 0.55, 0.18)]]
+		"recall_flare":
+			return [["s", -0.42, 0.62, 0.1, -0.06, 0.17, Color(0.88, 0.26, 0.20)],
+				["s", -0.24, 0.39, -0.14, 0.26, 0.17, Color(0.94, 0.92, 0.86)],
+				["l", 0.36, -0.4, 0.42, 0.24, -52.0, Color(1.0, 0.62, 0.18)],
+				["l", 0.32, -0.35, 0.24, 0.12, -52.0, Color(1.0, 0.94, 0.62)]]
 		"tool_mk1":
 			return _pickaxe(Color(0.74, 0.78, 0.84), 1)
 		"tool_mk2":

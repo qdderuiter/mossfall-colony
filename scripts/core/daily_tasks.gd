@@ -8,6 +8,12 @@ extends RefCounted
 ## Tasks, the streak or a claim changed (the board panel redraws).
 signal changed
 
+const WORLD_PART := {"key": "daily", "setup": [World.Setup.BEFORE_MAP, 50],
+	"tick": [World.Tick.ON_HOST, 70, World.Clock.REAL],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 30, "default": {},
+	"after_load": &"place_board",
+	"shape": {"tasks?": [{"day": SnapshotShape.NUMBER, "id": SnapshotShape.TEXT, "count": SnapshotShape.NUMBER,
+		"progress": SnapshotShape.NUMBER, "claimed": SnapshotShape.FLAG}]}}
 const BOARD_ID := "bulletin_board"
 const BOARD_ROT := 3  # the model faces -X: three quarter turns show its front to the camera, 2 cells wide
 const BOARD_MIN_RING := 2  # cells from the crash pod; ring 1 stays free to walk round the pod
@@ -74,7 +80,7 @@ func place_board() -> void:
 
 
 ## Posts the day's tasks when a new day has begun (called every frame by World).
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	var day := GameClock.day_number()
 	if day == _posted_day:
 		return

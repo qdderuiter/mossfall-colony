@@ -4,6 +4,7 @@ extends Control
 ## them; this control says where each slot is and equips the gear you click. Slots shrink when a
 ## backpack makes the row too long for its room, and the slots wrap to a second row at MIN_SLOT.
 
+const HUD_PANEL := {"name": "InventoryBar", "when": "player", "order": 1600, "takes": "set_player", "gives": ["bars"]}
 const SLOT := 52.0  # largest slot size
 const MIN_SLOT := 36.0  # smallest slot whose icon and count stay readable
 const WRAPPED_ROWS := 2  # inventory rows once one row would need slots under MIN_SLOT
@@ -13,7 +14,6 @@ const EDGE := 16.0  # slots, from the screen's side and bottom edges
 const PAD := float(UiSpace.TIGHT)  # the glass frame round the slots
 
 var player: Player
-var gear_first := false  # player 2 is right-aligned, so its gear slots sit left of the inventory
 var slot_size := SLOT
 var rows := 1  # inventory rows; the gear slots and sort button stay on the bottom one
 var columns := Gear.BASE_SLOTS  # inventory slots per row
@@ -23,8 +23,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+func set_player(p: Player) -> void:
+	player = p
+
+
 ## Sizes the bar to fit `room` px of screen width and stands it on the bottom edge of a `view_height` screen.
-## `x` is its left edge, or its right edge for a gear-first bar.
+## `x` is its left edge.
 func fit(view_height: float, x: float, room: float) -> void:
 	var n := player.inventory.slots.size()
 	rows = 1 if _width_at(MIN_SLOT, n) <= room else WRAPPED_ROWS
@@ -32,7 +36,7 @@ func fit(view_height: float, x: float, room: float) -> void:
 	var fixed := _width_at(0.0, columns)
 	slot_size = clampf(floorf((room - fixed) / (columns + Gear.GEAR.size())), MIN_SLOT, SLOT)
 	size = Vector2(_width_at(slot_size, columns), rows * slot_size + (rows - 1) * GAP + 2.0 * PAD)
-	position = Vector2(x - size.x if gear_first else x, view_height - (EDGE - PAD) - size.y)
+	position = Vector2(x, view_height - (EDGE - PAD) - size.y)
 
 
 ## The width of the bar at its most compact: MIN_SLOT slots, wrapped.
@@ -42,9 +46,8 @@ func narrowest_width() -> float:
 
 ## Inventory slot `i`, in this control's coordinates.
 func slot_rect(i: int) -> Rect2:
-	var x := _gear_width() + GAP if gear_first else 0.0
 	var step := slot_size + GAP
-	return Rect2(x + PAD + (i % columns) * step, PAD + floorf(float(i) / columns) * step, slot_size, slot_size)
+	return Rect2(PAD + (i % columns) * step, PAD + floorf(float(i) / columns) * step, slot_size, slot_size)
 
 
 ## The bag sort button, right of the bottom inventory row, in this control's coordinates.
@@ -54,7 +57,7 @@ func sort_rect() -> Rect2:
 
 ## The `i`th gear slot (in `Gear.GEAR` order), in this control's coordinates.
 func gear_rect(i: int) -> Rect2:
-	var x := 0.0 if gear_first else _inventory_width() + GAP
+	var x := _inventory_width() + GAP
 	return Rect2(x + PAD + i * (slot_size + GAP), _bottom_row_y(), slot_size, slot_size)
 
 
@@ -131,6 +134,8 @@ func hover_text(at: Vector2) -> String:
 	var hint := ""
 	if Gear.slot_of(held) != "":
 		hint += "  -  click to equip"
+	elif held in Items.USABLE:
+		hint += "  -  click to use"
 	if transfer_destination() != null:
 		hint += "  -  Ctrl: all, Shift: half, Right: 1"
 	return Items.item_name(held) + hint
@@ -177,7 +182,7 @@ func _gui_input(event: InputEvent) -> void:
 			if right_click or click.ctrl_pressed or click.shift_pressed:
 				move_slot(i, click.ctrl_pressed, click.shift_pressed, right_click)
 			else:
-				player.equip(i)
+				player.use_slot(i)
 			accept_event()
 			return
 
@@ -195,8 +200,3 @@ func _width_at(slot: float, per_row: int) -> float:
 
 func _inventory_width() -> float:
 	return columns * slot_size + (columns - 1) * GAP + GAP + SORT_W + 2.0 * PAD
-
-
-func _gear_width() -> float:
-	var n := Gear.GEAR.size()
-	return n * slot_size + (n - 1) * GAP + 2.0 * PAD

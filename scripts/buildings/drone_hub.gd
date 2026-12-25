@@ -161,7 +161,7 @@ func use_hint(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	var second := "{prev}: Upgrade, %s" % Buildings.list_text(Buildings.price(up.cost)) if not up.is_empty() \
 			else "{prev}: Stock level, %s" % _stock_level_text()
-	return InputSetup.with_keys(_status_hint() + HINT_SEPARATOR + second, player)
+	return InputSetup.with_keys(_status_hint() + HINT_SEPARATOR + second)
 
 
 func _status_hint() -> String:

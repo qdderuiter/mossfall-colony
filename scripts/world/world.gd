@@ -44,6 +44,17 @@ signal scanned(cell: Vector2i)
 ## The colony's name or flag changed (#245).
 signal colony_identity_changed
 
+## When a part's `from_save` runs: before the save's buildings are placed, or after.
+enum Phase { BEFORE_BUILDINGS, AFTER_BUILDINGS }
+## When `build` calls a part's `setup`: before the map is filled, or in `_fill_map`, which may run on a worker thread.
+enum Setup { BEFORE_MAP, ON_WORKER }
+## Where a part's `update` runs each frame: in every world, before the power, or not in a client mirror, after the power.
+enum Tick { EVERYWHERE, ON_HOST }
+## The seconds that `update` gets: real ones, or game ones, which follow the game speed and stop with a pause.
+enum Clock { REAL, GAME }
+## What a part's `build_error` is asked for: a new building, or one that grows into its next tier.
+enum Build { PLACE, UPGRADE }
+
 const TILE := 64
 const SOLID_LAYER := 1  # collision layer bit of what stops everyone: water, rocks and buildings
 const SOFT_LAYER := 4  # trees and bio plants: they stop people on foot, a rover drives over them (2 is settlers)
@@ -80,6 +91,25 @@ const DEPOSIT_GROUND_DROP := 40  # same for deposit render px (2x)
 const JITTERS: Array[Vector2] = [Vector2(0, 0), Vector2(9, -4), Vector2(-10, 3), Vector2(5, 7),
 	Vector2(-6, -7), Vector2(11, 5), Vector2(-3, 8), Vector2(7, -8)]
 
+## The folders that are searched for world parts. The script of a part declares one row, `const WORLD_PART := {...}`:
+## - key: its name for `part`, and its key in the save
+## - setup (optional): [a Setup, its place in that group]; without it nothing calls the part's `setup`. A part ON_WORKER
+##   must not touch the scene tree
+## - tick (optional): [a Tick, its place in that group, a Clock]; without it nothing calls the part's `update(delta)`
+## - blocks (optional): [its place among the parts asked for Build.PLACE, the same for Build.UPGRADE]; without it nothing
+##   calls the part's `build_error(cell, rule)`, which says why no building with that place rule can stand on `cell`, or ""
+## A row with a phase puts the part in the save through `to_save` and `from_save`; `snapshot` and `restore` name the colony
+## and the sky drops themselves. The rest of such a row is for `snapshot`, `restore` and SnapshotShape:
+## - phase (optional): a Phase
+## - order: a number that places it among the parts of its phase
+## - default: what `from_save` gets when a save has no such key
+## - shape: what SnapshotShape asks of the saved value
+## - saved_if (optional): a property of the part; the key is left out of the save while it is false
+## - after_load (optional): a method of the part, called right after its `from_save`
+## A new part needs no field here: its script has `static func of(world: World)`, which returns `world.part(key)`.
+static var part_roots: PackedStringArray = ["res://scripts/buildings", "res://scripts/core", "res://scripts/features",
+	"res://scripts/npc", "res://scripts/world"]
+
 @export var objects_parent: Node2D  # y-sorted node shared with players
 
 ## A client mirror draws host state without advancing the colony or writing saves.
@@ -107,22 +137,26 @@ var _weather_active: Array[String] = []
 var _comet_rewarded := -1  # start hour of the last comet whose crystals fell (saved)
 var _rain_hour := -1  # last whole game hour whose rain has been delivered; -1 = not looked yet
 var _meteors := {}  # cell -> true for the meteor deposits that fell this run (saved)
-var sky_drops := SkyDrops.new()  # what fell from the sky and is still there to collect (saved)
 var craters := {}  # cell -> salt (start hour of the shower) for every meteor impact (saved)
 var _falling := {}  # {cell, type, jitter, salt, left} while a meteor is in the air (not saved: it falls again)
-var colony := Colony.new()
-var trade := Trade.new()  # the orbital trade ship's offers and what was bought
+var _parts := _make_parts()  # key -> the world part; above the fields that read it
+var _ticking := {Tick.EVERYWHERE: _parts_of(tick_keys(Tick.EVERYWHERE)), Tick.ON_HOST: _parts_of(tick_keys(Tick.ON_HOST))}
+var _blocking := {Build.PLACE: _parts_of(block_keys(Build.PLACE)), Build.UPGRADE: _parts_of(block_keys(Build.UPGRADE))}
+var colony: Colony = part("colony")
+var sky_drops: SkyDrops = part("sky_drops")  # what fell from the sky and is still there to collect (saved)
+var trade: Trade = part("trade")  # the orbital trade ship's offers and what was bought
 var logistics := Logistics.new()
-var forage := Forage.new()  # wild plants to pick by hand
-var finds := Finds.new()  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
-var poi := Poi.new()  # wrecks, ruins and the grotto (saved as the seen and opened flags)
-var vents := Vents.new()  # geothermal vents (saved as the seen flags; none in older saves)
-var forestry := Forestry.new()  # saplings, stumps and the trees grown from them
-var roads := Roads.new()  # road cells (saved)
-var haul := HaulRoutes.new()  # depot pairs and their trucks (saved)
-var fauna := Fauna.new()  # wild animals (home cells and trust are saved)
-var daily := DailyTasks.new()  # the bulletin board's tasks and streak (saved with the snapshot)
-var letters := Letters.new()  # daily orbital postcards and gift claims (saved with the snapshot)
+var forage: Forage = part("forage")  # wild plants to pick by hand
+var finds: Finds = part("finds")  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
+var poi: Poi = part("poi")  # wrecks, ruins and the grotto (saved as the seen and opened flags)
+var vents: Vents = part("vents")  # geothermal vents (saved as the seen flags; none in older saves)
+var forestry: Forestry = part("forestry")  # saplings, stumps and the trees grown from them
+var roads: Roads = part("roads")  # road cells (saved)
+var machine_sparkle := MachineSparkle.new(self)  # picks the machine that asks for a tap
+var haul: HaulRoutes = part("trucks")  # depot pairs and their trucks (saved)
+var fauna: Fauna = part("fauna")  # wild animals (home cells and trust are saved)
+var daily: DailyTasks = part("daily")  # the bulletin board's tasks and streak (saved with the snapshot)
+var letters: Letters = part("letters")  # daily orbital postcards and gift claims (saved with the snapshot)
 var sleep: NightSleep  # the night being slept through, set by main.gd; null in a bare world
 var stats: Stats  # production and power statistics, set by main.gd (saved with the snapshot)
 var goals: GoalTracker  # the colony log, set by main.gd (saved with the snapshot)
@@ -138,36 +172,53 @@ var colony_palette: int = 0
 func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree = null) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
-	roads.setup(self)
-	haul.setup(self)
-	colony.setup(self)
-	trade.setup(self)
-	daily.setup(self)
-	letters.setup(self)
-	sky_drops.setup(self)
-	_build_water_collision()
+	_set_up_parts(Setup.BEFORE_MAP)
+	BootClock.step("world parts")
+	await _build_water_collision(frames)
+	BootClock.step("water collision")
 	terrain_view = prepared_view  # a Node3D: the 3D scene (main.gd) adds it
 	if terrain_view == null:
 		terrain_view = TerrainView.new()
 		terrain_view.setup(gen)
 
-	_variant_rank.clear()
-	for type in Items.DEPOSITS:
-		var tree := Items.is_tree(type)
-		_variant_rank[type] = _rank_variants(TREE_SHEET if tree else DEPOSIT_SHEET, \
-			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+	await FrameBudget.off_main(_rank_sheet_rows, frames)  # the tiles below ask for the ranks
+	BootClock.step("sheet ranks")
 
 	deposit_layer = _make_resource_layer("Deposits", DEPOSIT_SCALE, _make_deposit_tileset())
 	tree_layer = _make_resource_layer("Trees", RES_SCALE, _make_tree_tileset())
+	BootClock.step("deposit and tree tilesets")
 
 	for c in gen.deposits:
 		_set_deposit_tile(c)
 	_pristine = gen.deposits.duplicate(true)
-	# one at a time, so a loading screen gets a frame between them (and after the tile layers above)
-	for part: Callable in [forage.setup, finds.setup, poi.setup, vents.setup, forestry.setup, fauna.setup]:
-		if frames != null:
-			await frames.process_frame
-		part.call(self)
+	BootClock.step("deposit tiles")
+	if frames != null:
+		await frames.process_frame  # the tile layers above get their frame first
+	await FrameBudget.off_main(_fill_map, frames)
+	BootClock.step("plants, finds, sites, vents and animals")
+
+
+## Orders the pictures of every deposit type by size, for `_variant_for`.
+func _rank_sheet_rows() -> void:
+	_variant_rank.clear()
+	# read here, once each: a sheet comes back from the graphics card, and fetching it per type cost 0.3 s
+	var tree_pixels := TREE_SHEET.get_image()
+	var deposit_pixels := DEPOSIT_SHEET.get_image()
+	for type in Items.DEPOSITS:
+		var tree := Items.is_tree(type)
+		_variant_rank[type] = _rank_variants(tree_pixels if tree else deposit_pixels, \
+			TREE_CELL if tree else DEPOSIT_CELL, (Items.TREE_SHEET if tree else Items.DEPOSIT_SHEET).find(type))
+
+
+## Decides where the wild plants, finds, sites, vents and animals of the map are. Each step reads the whole map and
+## none touches the scene tree, so `build` may run this on a worker thread.
+func _fill_map() -> void:
+	_set_up_parts(Setup.ON_WORKER)
+
+
+func _set_up_parts(group: Setup) -> void:
+	for key in setup_keys(group):
+		part(key).setup(self)
 
 
 func _exit_tree() -> void:
@@ -362,16 +413,11 @@ func remove_tree(cell: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	_track_fall(delta)
-	sky_drops.update(delta)
+	_tick_parts(Tick.EVERYWHERE, delta)
 	if not mirror_mode:
 		power.update(buildings.values(), GameClock.scaled(delta))
-		haul.update(GameClock.scaled(delta))
-		colony.update()
-		forage.update()
-		forestry.update(GameClock.scaled(delta))
-		fauna.step(GameClock.scaled(delta), get_tree().get_nodes_in_group("players"))
-		daily.update()
-		letters.update()
+		machine_sparkle.update(GameClock.scaled(delta))
+		_tick_parts(Tick.ON_HOST, delta)
 		_track_weather()
 		_track_rain()
 	_see_sites()
@@ -379,6 +425,18 @@ func _process(delta: float) -> void:
 		var light := GameClock.daylight()
 		terrain_view.set_daylight(light)
 		terrain_view.set_season_tint(Seasons.tint_now())
+
+
+func _tick_parts(group: Tick, delta: float) -> void:
+	for ticking: RefCounted in _ticking[group]:
+		var clock: Clock = ticking.WORLD_PART.tick[2]
+		ticking.update(GameClock.scaled(delta) if clock == Clock.GAME else delta)  # a part before it may change the speed
+
+
+func _parts_of(keys: Array[String]) -> Array[RefCounted]:
+	var parts: Array[RefCounted] = []
+	parts.assign(keys.map(part))
+	return parts
 
 
 ## Gifts ({item: count}, goal rewards and festival treats) go into the crash pod, or onto the ground beside it when it is full.
@@ -515,7 +573,7 @@ func snapshot() -> Dictionary:
 	if is_inside_tree():
 		for p in get_tree().get_nodes_in_group("pickups"):
 			drops.append(p.to_save())
-	var data := {"version": SAVE_VERSION, "seed": gen.seed_value, "elapsed": GameClock.elapsed, "buildings": list,
+	var data := {"version": SAVE_VERSION, "seed": gen.seed_value, "gen_version": gen.version, "elapsed": GameClock.elapsed, "buildings": list,
 		"rules": GameSession.rules.merged({"map_size": gen.map_size}, true),  # the size rebuilds this map from the seed
 		"colony_name": colony_name, "colony_flag": {"emblem": colony_emblem, "palette": colony_palette},
 		"seen_items": seen_items.keys(), "first_built": first_built.duplicate(), "power_stored": power.stored, "legacy_shared_grid": power.legacy_shared_grid, "colony": colony.to_save(),
@@ -524,11 +582,83 @@ func snapshot() -> Dictionary:
 		"stats": stats.to_save() if stats != null else {},
 		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
-		"caught_fish": caught_fish.keys(), "forage": forage.to_save(), "finds": finds.to_save(), "poi": poi.to_save(), "forestry": forestry.to_save(), "roads": roads.to_save(), "trucks": haul.to_save(), "fauna": fauna.to_save(), "daily": daily.to_save(), "letters": letters.to_save(), "trade": trade.to_save(),
+		"caught_fish": caught_fish.keys(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
-	if vents.enabled:  # a save from before vents keeps none, so no key
-		data["vents"] = vents.to_save()
+	for script in saved_part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		var saved := part(row.key)
+		if not row.has("saved_if") or bool(saved.get(row.saved_if)):
+			data[row.key] = saved.to_save()
 	return data
+
+
+static func _part_scripts() -> Array[Script]:
+	return DeclaredScripts.with_constant(&"WORLD_PART", part_roots)
+
+
+## The keys of the parts that are set up in `group`, first to last.
+static func setup_keys(group: Setup) -> Array[String]:
+	return _keys_in("setup", group)
+
+
+## The keys of the parts that tick in `group`, first to last.
+static func tick_keys(group: Tick) -> Array[String]:
+	return _keys_in("tick", group)
+
+
+## The keys of the parts whose row has a `field` of [group, place, ...] in `group`, by place.
+static func _keys_in(field: String, group: int) -> Array[String]:
+	var places: Array[Array] = []
+	for script in _part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		if row.has(field) and row[field][0] == group:
+			places.append([row[field][1], row.key])
+	return _keys_by_place(places)
+
+
+## The keys of the parts that can block `build`, in the order they are asked.
+static func block_keys(build: Build) -> Array[String]:
+	var places: Array[Array] = []
+	for script in _part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		if row.has("blocks"):
+			places.append([row.blocks[build], row.key])
+	return _keys_by_place(places)
+
+
+## The keys of `places`, a list of [place, key], by place.
+static func _keys_by_place(places: Array[Array]) -> Array[String]:
+	places.sort()
+	var keys: Array[String] = []
+	keys.assign(places.map(func(place: Array) -> String: return place[1]))
+	return keys
+
+
+## The scripts of the parts that save themselves, in the order of their keys in a save. Static, because a client
+## checks a join snapshot before it has a world.
+static func saved_part_scripts() -> Array[Script]:
+	var scripts := _part_scripts().filter(func(script: Script) -> bool: return script.WORLD_PART.has("phase"))
+	scripts.sort_custom(func(a: Script, b: Script) -> bool: return _part_rank(a) < _part_rank(b))
+	return scripts
+
+
+static func _part_rank(script: Script) -> Array:
+	var row: Dictionary = script.WORLD_PART
+	return [row.phase, row.order, row.key]
+
+
+static func _make_parts() -> Dictionary[String, RefCounted]:
+	var parts: Dictionary[String, RefCounted] = {}
+	for script in _part_scripts():
+		var key: String = script.WORLD_PART.key
+		assert(not parts.has(key), "two world parts have the key '%s'" % key)
+		parts[key] = script.new()
+	return parts
+
+
+## This world's instance of the world part with `key`.
+func part(key: String) -> RefCounted:
+	return _parts[key]
 
 
 ## Cargo in the air as [hub x, hub y, drone slot, item, count]. Kept out of the hub's own save data, which
@@ -750,12 +880,7 @@ func restore(d: Dictionary) -> void:
 		_restore_deposits(d.deposits)
 	_restore_meteors(d.get("weather", {}).get("meteors", []))
 	_restore_craters(d.get("weather", {}).get("craters", []))
-	forage.from_save(d.get("forage", []))  # older saves have none: all plants are fresh
-	finds.from_save(d.get("finds", []))  # older saves have none: every find is still hidden
-	poi.from_save(d.get("poi", {}))  # older saves have none: no site seen or opened
-	forestry.from_save(d.get("forestry", {}))
-	roads.from_save(d.get("roads", []))  # older saves have none
-	vents.from_save(d.get("vents"))  # older saves have none: that map stays without vents
+	_restore_parts(d, Phase.BEFORE_BUILDINGS)
 	for bd: Dictionary in d.get("buildings", []):
 		if not Buildings.DEFS.has(str(bd.id)):  # a building removed from the game (the old oxygen generator)
 			continue
@@ -768,13 +893,7 @@ func restore(d: Dictionary) -> void:
 		for id: String in first_built:
 			first_built[id] = LONG_AGO_HOUR
 	_restore_drone_cargo(d.get("drone_cargo", []))
-	haul.from_save(d.get("trucks", []))  # older saves have none
-	fauna.from_save(d.get("fauna", []))  # after the buildings; older saves have none: seeded, untrusting
-	daily.from_save(d.get("daily", {}))  # older saves have none
-	daily.place_board()  # older saves have no board either
-	letters.from_save(d.get("letters", {}))  # older saves have none
-	letters.place_mailbox()  # older saves have no mailbox either
-	trade.from_save(d.get("trade", {}))  # older saves have none
+	_restore_parts(d, Phase.AFTER_BUILDINGS)
 	power.defer = false
 	power.legacy_shared_grid = bool(d.get("legacy_shared_grid", int(d.get("version", 1)) < 5))  # old saves keep one shared grid
 	power.rebuild(buildings.values())
@@ -804,6 +923,17 @@ func restore(d: Dictionary) -> void:
 	if goals != null:
 		goals.paused = false
 		goals.from_save(d.get("goals", {}))
+
+
+func _restore_parts(d: Dictionary, phase: Phase) -> void:
+	for script in saved_part_scripts():
+		var row: Dictionary = script.WORLD_PART
+		if row.phase != phase:
+			continue
+		var loaded := part(row.key)
+		loaded.from_save(d.get(row.key, row.default))
+		if row.has("after_load"):
+			loaded.call(row.after_load)
 
 
 ## Sets every deposit to the generated map plus the saved `changes` ([x, y, hits] lists).
@@ -879,16 +1009,9 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 			return "Can't build on water"
 		if _occupied.has(c):
 			return "Something is already here"
-		if fauna.animal_at(c) != null:
-			return "An animal is standing there"
-		if poi.spots.has(c):
-			return "Something old lies here"
-		if rule != "vent" and vents.covers(c):
-			return VENT_HINT
-		if forestry.saplings.has(c):
-			return "A sapling grows there"
-		if sky_drops.blocks(c):
-			return SkyDrops.BLOCKED_HINT
+		var blocked := _part_error(Build.PLACE, c, rule)
+		if blocked != "":
+			return blocked
 	if Buildings.is_unique(id) and find_building(id) != null:
 		return "Only one %s" % str(Buildings.def(id).name).to_lower().get_slice(" ", 1)  # "Signal spire" -> "spire"
 	var full := limit_error(id)
@@ -907,14 +1030,9 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 				return "Chop the tree instead"  # other deposits are covered, not an obstacle
 		elif gen.deposits.has(c):
 			return "Clear the deposit first"
-	if rule == "vent" and not vents.is_vent(anchor):
-		return "Place it on a vent"
-	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
-		return HotSpring.NO_VENT_HINT
-	if rule == "water_edge" and not cells.any(_touches_water):
-		return "Needs water next to it"
-	if rule == "zone_vein" and not _one_vein_zone(cells):
-		return "Needs a vein zone"
+	var misplaced := _surroundings_error(rule, anchor, cells)
+	if misplaced != "":
+		return misplaced
 	var size := Buildings.size_of(id, rot)
 	var rect := Rect2(center_of(anchor) - Vector2.ONE * TILE / 2.0, Vector2(size) * TILE).grow(-2)
 	for p in get_tree().get_nodes_in_group("players"):
@@ -923,9 +1041,33 @@ func placement_error(id: String, anchor: Vector2i, rot := 0) -> String:
 	return ""
 
 
+## Why a world part lets nothing with this place `rule` be built on `cell`, "" when none objects.
+func _part_error(build: Build, cell: Vector2i, rule: String) -> String:
+	for blocking: RefCounted in _blocking[build]:
+		var error: String = blocking.build_error(cell, rule)
+		if error != "":
+			return error
+	return ""
+
+
+## What a place `rule` misses on or around `cells`, "" when it is all there.
+func _surroundings_error(rule: String, anchor: Vector2i, cells: Array[Vector2i]) -> String:
+	if rule == "vent" and not vents.is_vent(anchor):
+		return "Place it on a vent"
+	if rule == "near_vent" and not vents.near(cells, HotSpring.VENT_REACH_CELLS):
+		return HotSpring.NO_VENT_HINT
+	if rule == "water_edge" and not cells.any(_touches_water):
+		return "Needs water next to it"
+	if rule == "zone_vein" and not _one_vein_zone(cells):
+		return "Needs a vein zone"
+	return ""
+
+
 ## "" if `b` can grow into its `upgrade` tier, else why not. Only the cells it does not cover yet must be free.
 func upgrade_error(b: Building) -> String:
-	for c in Buildings.footprint(Buildings.upgrade_of(b.id).to, b.cell, b.rot):
+	var bigger: String = Buildings.upgrade_of(b.id).to
+	var rule := Buildings.place_rule(bigger)
+	for c in Buildings.footprint(bigger, b.cell, b.rot):
 		if _occupied.get(c) == b:
 			continue
 		if not gen.in_bounds(c) or gen.is_water(c):
@@ -934,16 +1076,9 @@ func upgrade_error(b: Building) -> String:
 			return "Something is already here"
 		if gen.deposits.has(c):
 			return "Clear the deposit first"
-		if poi.spots.has(c):
-			return "Something old lies here"
-		if vents.covers(c):
-			return VENT_HINT
-		if forestry.saplings.has(c):
-			return "A sapling grows there"
-		if sky_drops.blocks(c):
-			return SkyDrops.BLOCKED_HINT
-		if fauna.animal_at(c) != null:
-			return "An animal is standing there"
+		var blocked := _part_error(Build.UPGRADE, c, rule)
+		if blocked != "":
+			return blocked
 		var rect := Rect2(center_of(c) - Vector2.ONE * TILE / 2.0, Vector2.ONE * TILE).grow(-2)
 		for p in get_tree().get_nodes_in_group("players"):
 			if rect.has_point(p.global_position):
@@ -1109,9 +1244,8 @@ func _variant_for(type: String, c: Vector2i, size: int) -> int:
 	return rank[posmod(hash(c), 2)]
 
 
-## Sheet rows of one column ordered by painted area, smallest first.
-func _rank_variants(tex: Texture2D, cell: Vector2i, col: int) -> Array:
-	var img := tex.get_image()
+## Rows of one column of a sheet (`img` holds its pixels) ordered by painted area, smallest first.
+func _rank_variants(img: Image, cell: Vector2i, col: int) -> Array:
 	var areas := []
 	for row in Items.VARIANTS:
 		var used := img.get_region(Rect2i(col * cell.x, row * cell.y, cell.x, cell.y)).get_used_rect()
@@ -1135,7 +1269,8 @@ func _make_resource_layer(layer_name: String, layer_scale: float, ts: TileSet) -
 	return layer
 
 
-func _build_water_collision() -> void:
+## With `frames` the water cells are laid over several frames, for the loading screen.
+func _build_water_collision(frames: SceneTree = null) -> void:
 	# The atlas needs a texture even though TerrainView draws the entire ground.
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
@@ -1157,11 +1292,19 @@ func _build_water_collision() -> void:
 	terrain.tile_set = tiles
 	terrain.visible = false
 	add_child(terrain)
+	var slice_end := FrameBudget.loading_slice_end()
 	for y in gen.grid:
 		for x in gen.grid:
 			var cell := Vector2i(x, y)
 			if gen.is_water(cell):
 				terrain.set_cell(cell, WATER_SOURCE, Vector2i.ZERO)
+		# The layer makes the shapes of its new cells at the end of the frame, 0.1 s for a whole map. Here it makes
+		# them now, once per band of whole physics quadrants, so that the bands can be shared out over frames.
+		if frames != null and (y + 1) % terrain.physics_quadrant_size == 0:
+			terrain.update_internals()
+			if FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 
 
 func _make_deposit_tileset() -> TileSet:

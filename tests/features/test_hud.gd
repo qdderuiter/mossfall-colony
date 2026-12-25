@@ -5,16 +5,27 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
+	_bind_stub_action()
+	for stub: Script in [StubPanel, StubGoalsPanel, StubPlayerPanel, StubUpperPanel, StubLowerPanel]:  # before the boot, for the tests of the rows
+		main.get_node("HUD").add_panel(stub)
+	main.get_node("HUD").panel_roots += PackedStringArray(["res://tests/fixtures/hud_panels"])
 	add_child(main)
 	await get_tree().process_frame
+	_test_panel_rows(main)
+	_test_found_panels(main)
+	_test_waiting_panels(main)
 	await _test_hud_names(main)
 	_test_stack_split_clicks(main)
 	_test_ui_scale_bounds(main)
 	_test_bars_clear_minimap(main)
 	_test_hint_text_size(main)
 	await _test_idle_redraws(main)
+	_test_panel_actions(main)
+	await _test_card_leaves_cancel_to_player(main)
+	_test_panel_per_player(main)  # last: it leaves a second player on this HUD
 	main.queue_free()
 	await get_tree().process_frame
+	InputMap.erase_action(STUB_ACTION)
 	await _test_log_column()
 	await _test_top_clusters()
 	await _test_always_names()
@@ -27,6 +38,304 @@ func run() -> bool:
 const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
 
 
+## A panel only this test knows: its row puts it straight over the minimap, which is under the world map.
+class StubPanel extends Control:
+	const HUD_PANEL := {"name": "StubPanel", "when": "start", "order": Minimap.HUD_PANEL.order + 1}
+
+
+## A panel that waits for the goals.
+class StubGoalsPanel extends Control:
+	const HUD_PANEL := {"name": "StubGoalsPanel", "when": "goals", "takes": "set_tracker"}
+	var tracker: GoalTracker
+
+	func set_tracker(t: GoalTracker) -> void:
+		tracker = t
+
+
+## A panel each player has. The HUD builds it in `add_player`, which the boot calls before `set_goals`.
+class StubPlayerPanel extends Control:
+	const HUD_PANEL := {"name": "StubPlayerPanel", "when": "player", "takes": "set_player"}
+	var player: Player
+	var goals_were_built := false  # whether the goals' stub was there as this one came
+
+	func set_player(p: Player) -> void:
+		player = p
+
+	func _ready() -> void:
+		goals_were_built = get_parent().has_node("StubGoalsPanel")
+
+
+const STUB_ACTION := "test_toggle_stub"
+const STUB_KEY := KEY_F8
+const STUB_BUTTON := JOY_BUTTON_PADDLE1
+
+
+## A panel that opens and closes.
+class StubToggledPanel extends Control:
+	func _init() -> void:
+		visible = false
+
+	func toggle() -> void:
+		visible = not visible
+
+	func close() -> void:
+		visible = false
+
+
+## Opens on an action only this test has. It is listed before the panel under it, so the list does not decide who closes first.
+class StubUpperPanel extends StubToggledPanel:
+	const HUD_PANEL := {"name": "StubUpperPanel", "when": "start", "order": 20, "toggle": STUB_ACTION, "closes_on": "p1_cancel"}
+
+
+class StubLowerPanel extends StubToggledPanel:
+	const HUD_PANEL := {"name": "StubLowerPanel", "when": "start", "order": 10, "closes_on": "p1_cancel"}
+
+
+## The trade screen, which stays open with no ship at the pad.
+class StubTradeScreen extends TradeScreen:
+	func process(_frame: PlayerInput) -> void:
+		pass
+
+
+func _bind_stub_action() -> void:
+	InputMap.add_action(STUB_ACTION)
+	var key := InputEventKey.new()
+	key.physical_keycode = STUB_KEY
+	InputMap.action_add_event(STUB_ACTION, key)
+	var button := InputEventJoypadButton.new()
+	button.button_index = STUB_BUTTON
+	InputMap.action_add_event(STUB_ACTION, button)
+
+
+## #1060: the HUD builds the panels it starts with from the `HUD_PANEL` row on each panel's script.
+func _test_panel_rows(main: Node) -> void:
+	print("HUD panels from their rows")
+	var hud = main.hud
+	var stub: Node = hud.get_node_or_null("StubPanel")
+	check(stub != null and stub.get_index() == hud.minimap.get_index() + 1 and hud.world_map.get_index() == stub.get_index() + 1,
+		"a stub panel with a start row is a child of the HUD after the boot, between the minimap and the world map")
+
+	var reads := [[hud.hotbar, QuickHotbar], [hud.top_bar, TopBar], [hud.alert_strip, AlertStrip], [hud.settler_card, SettlerCard],
+		[hud.name_dialog, NameDialog], [hud.deposit_list, DepositList], [hud.pinned_panel, PinnedRecipesPanel],
+		[hud.work_panel, WorkPanel], [hud.fishing_hud, FishingHud], [hud.minimap, Minimap], [hud.world_map, WorldMap],
+		[hud.event_dialog, EventDialog], [hud.recipe_book, RecipeBook]]
+	var misses := _panel_misses(hud, ["_ready", "_build_weather_chips"], reads)
+	check(misses.is_empty(), "_ready and _build_weather_chips name none of the %d start panels and each typed read returns the built panel (%s)" % [
+		reads.size(), ", ".join(misses)])
+
+	var cell := Vector2i(5, 5)
+	hud.world_map.add_pin(cell, "Stub pin")
+	var shown: Array[Dictionary] = hud.minimap.pins
+	check(hud.pinned_panel.deposit_list == hud.deposit_list and shown.size() == 1 and shown[0].cell == cell,
+		"the rows link the panels: the pinned panel has the HUD's deposit list and a pin set on the world map shows on the minimap")
+	hud.world_map.remove_pin(0)
+
+
+const FOUND_PANEL := preload("res://tests/fixtures/hud_panels/found_panel.gd")
+const TIED_PANEL := preload("res://tests/fixtures/hud_panels/sub/tied_panel.gd")
+## The named children of a one-player HUD at 12456bcb, the last commit whose hud.gd listed its panels.
+const CHILDREN: Array[String] = [
+	"ModelIcons", "PauseBackdrop", "Hotbar", "TopBar", "PauseBanner", "EventDialog", "RecipeBook", "LastEventChip",
+	"WeatherForecastChip", "SpeedChip", "AlertStrip", "SettlerCard", "NameDialog", "DepositList", "PinnedPanel",
+	"WorkPanel", "FishingHud", "Minimap", "WorldMap", "InventoryBar1", "RemoveDialog1", "BuildMenu1", "Sfx",
+	"GoalOverlay", "ColonyLog", "MailboxDialog", "TradeDialog", "StatsPanel"
+]
+
+
+## #1063: the HUD finds the panel scripts below its roots, so hud.gd lists none.
+func _test_found_panels(main: Node) -> void:
+	print("HUD panels found by their rows")
+	var hud = main.hud
+	var found: Control = FOUND_PANEL.of(hud)
+	check(found != null and found.get_script() == FOUND_PANEL,
+		"a stub panel in a folder the HUD got as one more root is built, and its own script gives the way to reach it")
+
+	var classes: Array = hud._rows.keys().map(func(script: Script) -> String: return script.get_global_name()).filter(
+		func(id: String) -> bool: return id != "")
+	var code := "\n".join(Array(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").split("\n")).map(
+		func(line: String) -> String: return line.get_slice("#", 0)))
+	# A class may stand there as a type or before the dot of one of its constants or functions.
+	var listed := RegEx.create_from_string("(?<!: )(?<!Array\\[)\\b(%s)\\b(?!\\.)" % "|".join(classes)).search_all(code).map(
+		func(hit: RegExMatch) -> String: return hit.get_string())
+	check(classes.size() >= 21 and code != "" and listed.is_empty(), "hud.gd lists none of its %d panel classes (%s)" % [classes.size(), ", ".join(listed)])
+
+	var names: Array = hud.get_children().map(func(child: Node) -> String: return str(child.name)).filter(
+		func(id: String) -> bool: return id in CHILDREN)
+	check(names == Array(CHILDREN), "the HUD's children have the names and the order they had with the list (%s)" % ", ".join(names))
+
+	var tied: Control = hud.get_node("StubTiedPanel")
+	found.visible = true
+	tied.visible = true
+	_press_key(KEY_ESCAPE)
+	var top_first := found.visible and not tied.visible
+	_press_key(KEY_ESCAPE)
+	check(tied.get_script() == TIED_PANEL and tied.get_index() == found.get_index() + 1 and top_first and not found.visible,
+		"two rows with the same order are drawn in the order of their paths, and a cancel closes the one on top first")
+
+
+## What is wrong with the panels `reads` lists as [how the HUD's users read it, its script]: one that is not the built
+## panel, or whose class one of `functions` of hud.gd names.
+func _panel_misses(hud: Node, functions: Array[String], reads: Array) -> Array[String]:
+	var source := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	var builders := ""
+	var misses: Array[String] = []
+	for function in functions:
+		var body := source.get_slice("\nfunc %s(" % function, 1).get_slice("\nfunc ", 0)
+		if body.is_empty():
+			misses.append("hud.gd has no %s" % function)
+		builders += body
+	for read: Array in reads:
+		var script: Script = read[1]
+		var row: Dictionary = script.get_script_constant_map().HUD_PANEL
+		var built: Node = hud.get_node_or_null(str(row.name) + ("1" if row.when == "player" else ""))
+		if built == null or read[0] != built or not is_instance_of(built, script):
+			misses.append("%s is not the HUD's typed read" % script.get_global_name())
+		if builders.contains(script.get_global_name()):
+			misses.append("hud.gd names %s" % script.get_global_name())
+	return misses
+
+
+## #1061: the panels that wait for the goals, the stats or a player come from their rows too.
+func _test_waiting_panels(main: Node) -> void:
+	print("HUD panels that wait")
+	var hud = main.hud
+	var early: StubPlayerPanel = hud.get_node_or_null("StubPlayerPanel1")
+	var late: StubGoalsPanel = hud.get_node_or_null("StubGoalsPanel")
+	check(early != null and not early.goals_were_built and late != null and late.tracker == main.goals,
+		"a stub panel with a goals row is not built before set_goals runs, and has the tracker after it")
+
+	var reads := [[hud.goal_overlay, GoalOverlay], [hud.colony_log, ColonyLog], [hud.mailbox_dialog, MailboxDialog],
+		[hud.trade_dialog, TradeDialog], [hud.stats_panel, StatsPanel], [hud.bars[0], InventoryBar], [hud.menus[0], BuildMenu],
+		[hud.find_child("RemoveDialog1", true, false), RemoveDialog]]
+	var misses := _panel_misses(hud, ["set_goals", "set_stats", "add_player"], reads)
+	check(misses.is_empty(), "set_goals, set_stats and add_player name none of the %d panels and each typed read returns the built panel (%s)" % [
+		reads.size(), ", ".join(misses)])
+
+
+## #1062: a panel opens and closes on the actions its row names, with a key and with a pad. The presses go through the
+## viewport, so the pause menu gets each of them before the HUD does.
+func _test_panel_actions(main: Node) -> void:
+	print("HUD panel actions")
+	var hud = main.hud
+	main.coop.pads.assign([0])  # as if the pad was plugged in before the run
+	main.coop.devices.erase(1)
+	main.coop.adopt(hud.players[0])
+	var upper: Control = hud.get_node("StubUpperPanel")
+	var lower: Control = hud.get_node("StubLowerPanel")
+	var cancels := {"key": _press_key.bind(KEY_ESCAPE), "pad": _press_button.bind(JOY_BUTTON_B)}
+	var toggles := {"key": _press_key.bind(STUB_KEY), "pad": _press_button.bind(STUB_BUTTON)}
+
+	var steps: Array[bool] = []
+	for by: String in cancels:
+		toggles[by].call()
+		steps.append(upper.visible)
+		cancels[by].call()
+		steps.append(not upper.visible and not main.pause_menu.is_open)
+	check(steps == [true, true, true, true],
+		"a stub panel opens on the action its row names and closes on cancel, by key and by gamepad button (%s)" % [steps])
+
+	var world: World = main.world
+	world.note_item("frame")
+	var settler := world.colony.spawn_settler(world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat)
+	var todays := {"work": hud.work_panel, "settler": hud.settler_card, "map": hud.world_map, "recipes": hud.recipe_book, "stats": hud.stats_panel}
+	var closed := {}
+	for by: String in cancels:
+		upper.visible = true
+		lower.visible = true
+		cancels[by].call()
+		var one := lower.visible and not upper.visible
+		cancels[by].call()
+		var order: Array[String] = ["upper stub first" if one and not lower.visible else "stubs closed out of order"]
+		hud.work_panel.open(world)
+		hud.settler_card.open(settler)
+		_press_key(KEY_M)
+		_press_key(KEY_K)
+		_press_key(KEY_G)
+		for i in todays.size():
+			var open_before: Array = todays.keys().filter(func(id: String) -> bool: return todays[id].visible)
+			cancels[by].call()
+			order.append("+".join(open_before.filter(func(id: String) -> bool: return not todays[id].visible)))
+		closed[by] = order
+	var wanted: Array[String] = ["upper stub first", "work", "settler", "map", "recipes", "stats"]
+	check(closed == {"key": wanted, "pad": wanted} and not main.pause_menu.is_open,
+		"one cancel closes only the open panel later in order, and five close the work panel, settler card, map, recipe book and stats in that order (%s)" % [closed])
+
+	var panels: Array = hud._rows.keys().filter(func(script: Script) -> bool: return script.get_global_name() != &"")
+	var body := FileAccess.get_file_as_string("res://scripts/ui/hud.gd").get_slice("\nfunc _unhandled_input(", 1).get_slice("\nfunc ", 0)
+	var named: Array[String] = []
+	for script: Script in panels:
+		for word: String in [script.get_global_name(), str(script.get_script_constant_map().HUD_PANEL.name).to_snake_case()]:
+			if body.contains(word):
+				named.append(word)
+	check(panels.size() == 21 and body != "" and named.is_empty(),
+		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
+
+
+## #1062: a player reads cancel from `Input` in the physics step, where an event the HUD marks as handled still counts. So
+## these presses go through `Input` too: one press ends what the player has open and leaves the settler card up.
+func _test_card_leaves_cancel_to_player(main: Node) -> void:
+	print("One cancel with the settler card and something of the player's open")
+	var hud = main.hud
+	var p: Player = hud.players[0]
+	var world: World = main.world
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-8, 6))) as Machine
+	var bench := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(-8, -6)))
+	var cases := {
+		"placement": [p.start_placing.bind("crate"), func() -> bool: return p.build_state != Player.BuildState.NONE],
+		"colony log": [p._toggle_log, func() -> bool: return p.log_open],
+		"machine panel": [p.open_panel.bind(smelter), func() -> bool: return p.panel_machine != null],
+		"trade screen": [func() -> void: p.screen = StubTradeScreen.new(p), func() -> bool: return p.trade_open],
+		"removal question": [p.request_removal.bind(smelter.cell), func() -> bool: return p.removal_cell != Player.NO_CELL],
+		"seat": [p.try_sit.bind(bench), p.is_sitting],
+	}
+	var cancels := {"key": _poll_cancel.bind(false), "pad": _poll_cancel.bind(true)}
+	GameClock.set_speed_index(1)  # nobody gets up from a seat while the game is paused
+	for id: String in cases:
+		var is_open: Callable = cases[id][1]
+		var after := {}
+		for by: String in cancels:
+			hud.settler_card.open(world.colony.settlers[0])
+			cases[id][0].call()
+			var was_open: bool = is_open.call()
+			await cancels[by].call()
+			after[by] = {"was open": was_open, "still open": is_open.call(), "card": hud.settler_card.visible, "menu": main.pause_menu.is_open}
+			main.pause_menu.close()
+		var wanted := {"was open": true, "still open": false, "card": true, "menu": false}
+		check(after == {"key": wanted, "pad": wanted}, "one cancel ends the %s and leaves the settler card open (%s)" % [id, after])
+	GameClock.set_speed_index(0)
+	hud.settler_card.close()
+
+
+## Esc, or B on the pad, held for a few physics steps.
+func _poll_cancel(pad: bool) -> void:
+	for down: bool in [true, false]:
+		var event: InputEvent
+		if pad:
+			event = InputEventJoypadButton.new()
+			event.button_index = JOY_BUTTON_B
+		else:
+			event = InputEventKey.new()
+			event.physical_keycode = KEY_ESCAPE
+		event.pressed = down
+		Input.parse_input_event(event)
+		for i in 4:
+			await get_tree().physics_frame
+
+
+## #1061: one screen has one player, so a friend's colonist stands in for the second one.
+func _test_panel_per_player(main: Node) -> void:
+	print("HUD panels per player")
+	var hud = main.hud
+	var friend := _join_friend(main)
+	hud.add_player(friend)
+	var owners: Array[Player] = []
+	for child: Node in hud.get_children():
+		if child is StubPlayerPanel:
+			owners.append(child.player)
+	check(hud.players.size() == 2 and owners == hud.players and hud.has_node("StubPlayerPanel%d" % friend.player_index),
+		"a stub panel with a per-player row exists once per player after add_player")
+
+
 ## #606: the last-event chip is a twin of the "H help  L log" badge, directly under it, in co-op too.
 func _test_log_column() -> void:
 	print("Icon under the Log badge")
@@ -34,8 +343,7 @@ func _test_log_column() -> void:
 	main.world_seed = 42
 	add_child(main)
 	await get_tree().process_frame
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
+	_join_friend(main)
 	var hud = main.hud
 	var chip: Button = hud._event_chip
 	var hidden_before := not chip.visible
@@ -66,7 +374,7 @@ func _test_log_column() -> void:
 		for other: String in others:
 			if at.intersects(others[other]):
 				misses.append("meets %s at %s" % [other, size])
-	check(hud.players.size() == 2 and misses.is_empty(),
+	check(main.coop.players().size() == 2 and misses.is_empty(),
 		"co-op: the chip shares the Log badge's right edge, HUD_GAP below it, clear of other controls at 1280x720 and 1600x900 %s" % [misses])
 
 	chip.pressed.emit()
@@ -646,7 +954,7 @@ func _test_walk_up_hints(main: Node) -> void:
 	p.build_state = Player.BuildState.PLACING
 	var placing: String = hud.remove_hint(world, crate.cell)
 	p.build_state = Player.BuildState.NONE
-	var remove_key := InputSetup.with_keys("{demolish}", p)
+	var remove_key := InputSetup.with_keys("{demolish}")
 	check(facing == "[%s] Remove" % remove_key and placing == "",
 		"facing a building while not placing shows a hint with the bound remove key (%s)" % facing)
 	world.remove_building(crate.cell)
@@ -660,7 +968,7 @@ func _test_walk_up_hints(main: Node) -> void:
 	var no_rod: String = hud.cast_hint(world, p)
 	p.inventory.add(Fishing.ROD, 1)
 	var with_rod: String = hud.cast_hint(world, p)
-	var use_key := InputSetup.with_keys("{use}", p)
+	var use_key := InputSetup.with_keys("{use}")
 	check(no_rod == "" and with_rod == "Tap %s to cast" % use_key,
 		"facing water at the shore with a rod shows the cast hint (%s)" % with_rod)
 	p.inventory.remove(Fishing.ROD, 1)
@@ -771,26 +1079,22 @@ func _test_bars_clear_minimap(main: Node) -> void:
 	print("Bars clear of the minimap")
 	var hud = main.hud
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
-	var p2: Player = hud.players[1]
 	var minimap: Minimap = hud.minimap
-	var bad: Array[String] = _bar_layouts(hud, [p, p2])
+	var bad: Array[String] = []
 
 	var view := Vector2(1600, 900)
 	var bar: InventoryBar = hud.bars[0]
-	var bar2: InventoryBar = hud.bars[1]
 	p.wear("backpack", 2)
-	p2.wear("backpack", 2)
 	var home := minimap.position
+	var menu: BuildMenu = hud.menus[0]
 	hud._fit_bars(view)
-	var right_by_map: float = bar2.get_rect().end.x
+	var right_by_map: float = menu.room.y
 	minimap.position.x -= MAP_SHIFT
 	hud._fit_bars(view)
-	var right_moved: float = bar2.get_rect().end.x
+	var right_moved: float = menu.room.y
 	minimap.visible = false
 	hud._fit_bars(view)
-	var right_hidden: float = bar2.get_rect().end.x
+	var right_hidden: float = menu.room.y
 	minimap.visible = true
 	minimap.position = home
 	hud._fit_bars(view)
@@ -798,6 +1102,7 @@ func _test_bars_clear_minimap(main: Node) -> void:
 		"the bars' room follows the minimap when it moves (%.0f to %.0f) or hides (%.0f)" % [right_by_map, right_moved, right_hidden])
 
 	var last := p.inventory.slots.size() - 1
+	bar.fit(view.y, 0.0, bar.narrowest_width())  # room for no more than the second row
 	p.inventory.clear()
 	p.inventory.slots[last] = {"id": "boots_1", "count": 1}
 	var hovered := bar.hover_text(bar.slot_rect(last).get_center())
@@ -813,9 +1118,8 @@ func _test_bars_clear_minimap(main: Node) -> void:
 		and p.inventory.slots[0] == {"id": "regolith", "count": 2},
 		"on a wrapped bar, second-row equip and sort clicks land on what is drawn")
 
-	hud.remove_player(p2)
 	bad.append_array(_bar_layouts(hud, [p]))
-	check(bad.is_empty(), "8, 12 and 16 slots at 1280x720 and 1600x900, solo and co-op: frames and hotbar never meet the minimap or each other %s" % [bad])
+	check(bad.is_empty(), "8, 12 and 16 slots at 1280x720 and 1600x900: frames and hotbar never meet the minimap or each other %s" % [bad])
 	p.wear("backpack", 0)
 	p.wear("boots", 0)
 	p.inventory.clear()
@@ -880,15 +1184,16 @@ func _test_ui_scale_bounds(main: Node) -> void:
 			var target_bounds := Rect2(Vector2.ZERO, target_view).grow(1.0)
 			top_bar._process(0.0)
 			hud._fit_bars(target_view)
-			menu._place_dock()
+			menu._process(0.0)
+			menu._place_dock(target_view)
 			var vp_bounds := Rect2(Vector2.ZERO, menu.get_viewport_rect().size).grow(1.0)
 			var bar_rect := Rect2(bar.position, bar.size)
-			var menu_rect := Rect2(menu.position, menu.size)
+			var menu_rect := menu.dock_rect()
 			var top_rect := Rect2(top_bar.position, top_bar.size)
 			if not target_bounds.encloses(bar_rect):
 				clipped.append("%dx%d @ %d%% InventoryBar %s outside %s" % [int(res.x), int(res.y), pct, bar_rect, target_view])
-			if not vp_bounds.encloses(menu_rect) or menu_rect.size.x > target_view.x - BuildMenu.MARGIN or menu_rect.size.y > target_view.y - BuildMenu.BOTTOM - BuildMenu.MARGIN:
-				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, menu_rect, target_view, vp_bounds.size])
+			if not target_bounds.encloses(menu_rect):
+				clipped.append("%dx%d @ %d%% BuildMenu %s exceeds %s" % [int(res.x), int(res.y), pct, menu_rect, target_view])
 			if not vp_bounds.encloses(top_rect) or top_rect.size.x > target_view.x:
 				clipped.append("%dx%d @ %d%% TopBar %s exceeds %s (vp %s)" % [int(res.x), int(res.y), pct, top_rect, target_view, vp_bounds.size])
 	p.build_state = prev_state
@@ -969,8 +1274,7 @@ func _test_online_own_colonist() -> void:
 	host_p2.global_position += PARTNER_AWAY * World.TILE
 	for i in 3:
 		await get_tree().process_frame
-	var host_follows: bool = host.camera.player == host_p1 and host.camera.needed_zoom_out() == 1.0 \
-		and host.camera.far_player == null
+	var host_follows: bool = host.camera.player == host_p1
 	var host_hides: bool = host.hud.bars.size() == 1 and host.hud.bars[0].player == host_p1 \
 		and host.coop.overlay.arrow_player == host_p2
 	host_p2.global_position = host_p1.global_position
@@ -1004,10 +1308,9 @@ func _test_online_own_colonist() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 		await get_tree().process_frame
-	check(host_follows and main.camera.player == p2 and main.camera.needed_zoom_out() == 1.0
-		and main.camera.far_player == null and p1.global_position == partner_at
+	check(host_follows and main.camera.player == p2 and p1.global_position == partner_at
 		and main.camera.focus_px().distance_to(p2.global_position) < main.camera.focus_px().distance_to(partner_at),
-		"each screen's camera follows its own colonist, without zooming out or pulling the other back")
+		"each screen's camera follows its own colonist, without pulling the other back")
 	check(host_hides and hud.bars.size() == 1 and hud.bars[0].player == p2 and main.coop.players().size() == 2
 		and main.coop.overlay.arrow_player == p1 and main.coop.overlay.arrow_tip().is_finite(),
 		"the other player's bar is hidden; they keep their name tag and get an edge arrow")
@@ -1033,5 +1336,13 @@ func _press_key(code: Key) -> void:
 		var event := InputEventKey.new()
 		event.keycode = code
 		event.physical_keycode = code
+		event.pressed = down
+		get_viewport().push_input(event)
+
+
+func _press_button(button: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
 		event.pressed = down
 		get_viewport().push_input(event)

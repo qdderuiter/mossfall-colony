@@ -5,6 +5,10 @@ extends GlassPanel
 ## battery curves of the whole grid) and Colony (settlers over time). It never pauses the game or
 ## blocks building; the HUD owns the open flag and feeds it a `Stats`.
 
+const HUD_PANEL := {
+	"name": "StatsPanel", "when": "stats", "order": 2300, "takes": "set_stats", "toggle": "toggle_stats",
+	"closes_on": "p1_cancel", "cancel_order": 400, "closes_in_menus": false,  # last: the recipe book (500) closes before it
+}
 const WIDTH := 560.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
 const TOP := 140.0  # below the top bar and the goal card

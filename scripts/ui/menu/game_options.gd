@@ -58,7 +58,7 @@ func _init_card_styles() -> void:
 	_card_normal.bg_color = Color(0.06, 0.09, 0.14, 0.78)
 	_card_normal.border_color = Color(MenuTheme.DIM, 0.35)
 	_card_normal.set_border_width_all(1)
-	_card_normal.set_corner_radius_all(8)
+	_card_normal.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	_card_normal.content_margin_left = UiSpace.M
 	_card_normal.content_margin_right = UiSpace.M
 	_card_normal.content_margin_top = UiSpace.S
@@ -162,7 +162,7 @@ func _build_options_column() -> VBoxContainer:
 	box.bg_color = Color(0.06, 0.09, 0.14, 0.92)
 	box.border_color = Color(MenuTheme.TEAL, 0.65)
 	box.set_border_width_all(1)
-	box.set_corner_radius_all(8)
+	box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	box.content_margin_left = UiSpace.M
 	box.content_margin_right = UiSpace.M
 	box.content_margin_top = UiSpace.S

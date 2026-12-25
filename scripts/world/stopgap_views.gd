@@ -206,7 +206,7 @@ func add_player(p: Player) -> void:
 	_players[p].rover = rover
 
 
-## Removes the model and build ghost of a player who left the run (local co-op).
+## Removes the model and build ghost of a player who left the run.
 func remove_player(p: Player) -> void:
 	if not _players.has(p):
 		return

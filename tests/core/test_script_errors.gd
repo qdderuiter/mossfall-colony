@@ -1,17 +1,20 @@
 extends "res://tests/test_base.gd"
 ## The runner itself: a script error or a changed settings file fails the run, area= selects what runs, and
-## shard= splits it evenly.
+## shard= splits it evenly. The areas come from the tests folders.
 
 
 func run() -> bool:
 	_test_script_error_fails_run()
 	_test_settings_change_fails_run()
 	_test_shards_are_complete_and_balanced()
+	_test_areas_come_from_the_folder()
+	_test_run_order()
 	# A selection child that ran everything would otherwise start children of its own, forever.
 	if not SELECTION_CHILD_ARG in OS.get_cmdline_user_args():
 		_test_area_selects_only_that_area()
 		_test_unknown_area_fails_run()
 		_test_area_outside_tier_fails_run()
+		_test_failed_areas_are_named()
 		_test_test_argument_runs_only_that_test()
 		_test_unrunnable_test_fails_run()
 		_test_shared_test_name_runs_every_area()
@@ -97,6 +100,15 @@ func _test_shared_test_name_runs_every_area() -> void:
 		"test= runs a shared name in every area that can, and says which it skips (exits %d, %d)" % [both[0], one[0]])
 
 
+## verify.ps1 repeats the named areas, so a failure outside an area must leave the line out.
+func _test_failed_areas_are_named() -> void:
+	var inside := _run_selection_child(["area=gear", FAILED_AREA_SELFTEST_ARG])
+	var outside := _run_selection_child([SETTINGS_SELFTEST_ARG])
+	check(inside[0] == 1 and (inside[1] as String).contains(FAILED_AREAS_HEADER + "smoke,gear")
+		and outside[0] == 1 and not (outside[1] as String).contains(FAILED_AREAS_HEADER),
+		"a run names its failed areas, but not when something failed outside them (exits %d, %d)" % [inside[0], outside[0]])
+
+
 ## The child watches a stand-in, so the player's real settings file is never written.
 func _test_settings_change_fails_run() -> void:
 	var result := _run_selection_child([SETTINGS_SELFTEST_ARG])
@@ -110,7 +122,7 @@ func _test_shards_are_complete_and_balanced() -> void:
 	const MAX_OVER_AVERAGE := 1.25  # the longest shard, against the average shard
 	var runner: Node = load("res://tests/test_runner.gd").new()
 	var problems: Array[String] = []
-	for split: Array in [["features", 6], ["core", 2]]:
+	for split: Array in [["features", 5], ["core", 2], ["sweeps", 1]]:
 		var expected: Array = runner._selected_areas(split[0], [] as Array[String])
 		var placed: Array = []
 		var seconds: Array[int] = []
@@ -136,4 +148,33 @@ func _test_shards_are_complete_and_balanced() -> void:
 			problems.append("%s shards are uneven: %s s" % [split[0], seconds])
 		print("  %s shard seconds: %s" % [split[0], seconds])
 	runner.free()
-	check(problems.is_empty(), "6 features and 2 core shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])
+	check(problems.is_empty(), "5 features, 2 core and 1 sweeps shards hold every area once, smoke in all, none over 1.25x the average %s" % [problems])
+
+
+func _test_areas_come_from_the_folder() -> void:
+	const FOLDER := TEST_SAVE_DIR + "/areas"
+	const FILES: Array[String] = ["test_beta.gd", "test_alpha.gd", "helper.gd", "test_alpha.gd.uid"]
+	DirAccess.make_dir_recursive_absolute(FOLDER)
+	for file in FILES:
+		FileAccess.open(FOLDER.path_join(file), FileAccess.WRITE).store_string("")
+	var areas: Array[String] = load("res://tests/test_runner.gd")._areas_in(FOLDER)
+	for file in FILES:
+		DirAccess.remove_absolute(FOLDER.path_join(file))
+	DirAccess.remove_absolute(FOLDER)
+	check(areas == (["alpha", "beta"] as Array[String]), "a tier's areas are the test_<area>.gd files in its folder %s" % [areas])
+
+
+func _test_run_order() -> void:
+	var runner: Node = load("res://tests/test_runner.gd").new()
+	var core: Array = runner._selected_areas("core", [] as Array[String]).map(runner._area_name)
+	var tiers: Array[String] = []
+	for path: String in runner._selected_areas("all", [] as Array[String]):
+		var tier := path.get_base_dir().get_file()
+		if tiers.is_empty() or tiers.back() != tier:
+			tiers.append(tier)
+	runner.free()
+	var rest := core.slice(1)
+	var sorted := rest.duplicate()
+	sorted.sort()
+	check(core[0] == "smoke" and not rest.is_empty() and rest == sorted and tiers == (["core", "features", "art", "sweeps"] as Array[String]),
+		"tier=core runs smoke first and the rest alphabetically; the tiers run in the order %s" % [tiers])

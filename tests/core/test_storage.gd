@@ -179,10 +179,6 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_SPACE)
 	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
 		tag + "Space still loads the Signal spire, as the README says")
-	var p2_keys := InputMap.action_get_events("p2_load")
-	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
-		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
-		tag + "player two loads with Insert or d-pad down")
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
@@ -348,7 +344,7 @@ func _fill_full_stacks(inv: Inventory, item_id: String, count: int) -> void:
 ## Issue #612 bullet 1: full rule, real capacities (silo 24, crate 16), edge cases, zoom 1.25 and far zoom 0.8.
 func _test_storage_full_lamp_state() -> void:
 	var tag := "storage full lamp: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
 	var world: World = main.world
 	var lamps: StatusLamps = main.status_lamps
 	var focus_cell := world.cell_of(main.camera.focus_px())
@@ -422,7 +418,7 @@ func _test_storage_full_lamp_state() -> void:
 ## Issue #612 bullet 2: 80% nearly-full threshold and distinct shapes/colours for both storage states.
 func _test_storage_nearly_full_threshold_and_shapes() -> void:
 	var tag := "storage nearly full: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(4, 0)))
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-4, 0)))
@@ -539,7 +535,7 @@ func _test_storage_map_badges() -> void:
 ## Issue #612 bullet 5: derived from building state (co-op safe, old saves load unchanged).
 func _test_storage_lamp_save_compat_and_coop() -> void:
 	var tag := "storage save/coop: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(5, 2)))
 	_fill_full_stacks(silo.storage, "iron_ore", 24)

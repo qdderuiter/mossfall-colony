@@ -7,6 +7,11 @@ extends RefCounted
 ## A plant at `cell` was picked, grew back or was reset by loading a save.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "forage", "setup": [World.Setup.ON_WORKER, 10],
+	"tick": [World.Tick.ON_HOST, 40, World.Clock.REAL],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 10, "default": [],
+	"shape": [SnapshotShape.TIMED_CELL]}
+
 ## Plant id -> the region it grows in, the item it gives, game days to grow back, and `density`:
 ## the share of that region's leafy cells that hold one (kept between PER_PLANT_MIN and PER_PLANT_MAX,
 ## both times WorldGen.area_scale()).
@@ -29,7 +34,7 @@ var _regrow_at := {}  # Vector2i cell -> GameClock.elapsed at which a picked pla
 
 func setup(p_world: World) -> void:
 	world = p_world
-	plants = place(world.gen)
+	plants = WorldReuse.take_cells("forage", world.gen, {}, place.bind(world.gen))
 
 
 ## Where the plants of a generated map grow: {cell: plant id}.
@@ -125,7 +130,7 @@ func pick(cell: Vector2i) -> String:
 
 
 ## Grows back the plants whose time has come.
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	for cell: Vector2i in _regrow_at.keys():
 		if GameClock.elapsed >= float(_regrow_at[cell]):
 			_regrow_at.erase(cell)

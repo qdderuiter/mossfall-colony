@@ -1,14 +1,78 @@
 extends "res://tests/test_base.gd"
 ## Adaptive audio.
 
+const INTRO_PICKS := {
+	"flight": ["pauliuw", "space-ship-floating-sounds2", 19.5],
+	"score": ["qubodup", "atmospheric-puzzles", 18.9],
+	"impact": ["Joth", "chunky-explosion", 5.6],
+	"hatch": ["sinny", "old-elevator-door", 2.8],
+}
+const INTRO_ROWS := {
+	"Score": ["0.0", "score"],
+	"Approach": ["0.0", "flight"],
+	"Impact": ["13.5", "impact"],
+	"Hatch": ["17.2", "hatch"],
+}
+const INTRO_LENGTH_SLACK := 0.1  # The lengths are given to a tenth of a second.
+const INTRO_IMPACT_AT := 13.5
+const INTRO_IMPACT_SLACK := 0.1
+const INTRO_HATCH_AT := 17.2
+const INTRO_END := 20.0
+const INTRO_LOUD_WINDOW := 0.05  # seconds, the window the clips' loudness is measured over
+## The owner's picks (#1017): file -> [recording, author, OpenGameArt page]
+const PICKS := {
+	"pickup.wav": ["Item Pickup", "Joth", "7-assorted-sound-effects-menu-level-up"],
+	"build_place.wav": ["dropLeather", "Kenney", "50-rpg-sound-effects"],
+	"build_close.wav": ["bookClose", "Kenney", "50-rpg-sound-effects"],
+	"build_remove.wav": ["wood_breaking_02", "rubberduck", "100-cc0-metal-and-wood-sfx"],
+	"build_open.wav": ["open_001", "Kenney", "interface-sounds"],
+	"build_error.wav": ["error_006", "Kenney", "interface-sounds"],
+	"ui_hover.wav": ["tick_004", "Kenney", "interface-sounds"],
+	"build_focus.wav": ["rollover2", "Kenney", "51-ui-sound-effects-buttons-switches-and-clicks"],
+	"build_pick.wav": ["switch1", "Kenney", "51-ui-sound-effects-buttons-switches-and-clicks"],
+	"ui_click.wav": ["click2", "Kenney", "51-ui-sound-effects-buttons-switches-and-clicks"],
+	"ui_back.wav": ["switch9", "Kenney", "51-ui-sound-effects-buttons-switches-and-clicks"],
+	"goal_chime.wav": ["Chime_Confirm", "MouseBYTE", "chimey-ui-sounds"],
+	"alert_chime.wav": ["alarm_0", "yd", "short-alarm"],
+	"alert_strip.wav": ["retro_beep_03", "rubberduck", "50-cc0-sci-fi-sfx"],
+	"scanner_pulse.wav": ["hovermobile_sfx_", "Umplix", "hovermobile-sfx"],
+	"scanner_find.wav": ["synth_beep_02", "rubberduck", "50-cc0-retro-synth-sfx"],
+	"step_dust_0.wav": ["footstep03", "Kenney", "50-rpg-sound-effects"],
+	"step_dust_1.wav": ["footstep05", "Kenney", "50-rpg-sound-effects"],
+	"step_dust_2.wav": ["footstep08", "Kenney", "50-rpg-sound-effects"],
+	"step_grass_0.wav": ["rustle09", "qubodup", "20-rustles-dry-leaves"],
+	"step_grass_1.wav": ["rustle10", "qubodup", "20-rustles-dry-leaves"],
+	"step_grass_2.wav": ["rustle17", "qubodup", "20-rustles-dry-leaves"],
+	"step_rock_0.wav": ["StoneL2", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"step_rock_1.wav": ["StoneL3", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"step_rock_2.wav": ["StoneR2", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"step_sand_0.wav": ["SandL2", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"step_sand_1.wav": ["SandR1", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"step_sand_2.wav": ["SandR3", "Fantozzi", "fantozzis-footsteps-grasssand-stone"],
+	"rain.wav": ["`2`", "Ylmir", "rain-loopable"],
+	"storm.wav": ["wind1", "Luke.RUSTLTD", "wind1"],
+	"water.wav": ["sfx100v2_loop_water_02", "rubberduck", "100-cc0-sfx-2"],
+	"birds.wav": ["Forest_Ambience", "TinyWorlds", "forest-ambience"],
+	"crickets.wav": ["crickets_1", "Wolfgang_", "crickets-ambient-noise-loopable"],
+	"insects.wav": ["09_Night_River_Crickets_Frogs", "yorgen", "cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min"],
+	"bird_1.wav": ["Seagull Ambient 7", "Rango Mango", "solo-seagull-sound-effects"],
+	"bird_2.wav": ["Seagull Ambient 6", "Rango Mango", "solo-seagull-sound-effects"],
+	"music/day.ogg": ["Daydream", "Adiutorium", "daydream"],
+}
+
 
 func run() -> bool:
 	_test_intro_cues()
+	await _test_intro_recordings()
 	await _test_adaptive_audio()
 	await _test_music_tracks()
 	await _test_ui_and_machine_sfx()
+	await _test_nearby_machine_loops()
 	await _test_water_wave_ambience()
 	await _test_soft_footsteps()
+	_test_recorded_sounds()
+	_test_mining_sounds()
+	await _test_picked_sounds()
 	_test_bus_setup_while_mixing()
 	return true
 
@@ -25,6 +89,350 @@ func _test_intro_cues() -> void:
 			"audio: %s loads once and appears in the cue sheet and credits (#314)" % filename)
 
 
+## The owner's picks for the intro (#1016): one check or more per acceptance bullet.
+func _test_intro_recordings() -> void:
+	var credits := FileAccess.get_file_as_string("res://docs/audio-credits.md").get_slice("## Intro cinematic", 1).get_slice("\n## ", 0)
+	for cue: String in INTRO_PICKS:
+		var pick: Array = INTRO_PICKS[cue]  # author, OpenGameArt page, seconds
+		var filename := "intro_%s.ogg" % cue
+		var credited := Array(credits.split("\n")).any(func(row: String) -> bool:
+			return (row.contains(filename) and row.contains(pick[0]) and row.contains("opengameart.org/content/" + pick[1] + ">")
+				and row.contains("CC0-1.0")))
+		var seconds: float = (load("res://assets/audio/" + filename) as AudioStream).get_length()
+		check(credited and absf(seconds - float(pick[2])) < INTRO_LENGTH_SLACK,
+			"audio: %s is the %.1f s pick, credited with author, source and CC0-1.0 (#1016) %.2f" % [filename, pick[2], seconds])
+
+	var intro: IntroCinematic = (load("res://scenes/intro/intro_cinematic.tscn") as PackedScene).instantiate()
+	add_child(intro)
+	var timeline := (intro.get_node("Timeline") as AnimationPlayer).get_animation(IntroCinematic.ANIMATION)
+	var impact_at := _cue_time(timeline, "Sound/Impact") + _loudest_at((intro.get_node("Sound/Impact") as AudioStreamPlayer).stream)
+	check(absf(impact_at - INTRO_IMPACT_AT) <= INTRO_IMPACT_SLACK,
+		"audio: the loudest moment of the impact clip plays at %.3f s, within 0.1 s of 13.5 (#1016)" % impact_at)
+	var hatch_at := _cue_time(timeline, "Sound/Hatch")
+	var hatch_ends := hatch_at + (intro.get_node("Sound/Hatch") as AudioStreamPlayer).stream.get_length()
+	check(is_equal_approx(hatch_at, INTRO_HATCH_AT) and hatch_ends <= INTRO_END,
+		"audio: the hatch starts at 17.2 and ends at %.2f s, by 20.0 (#1016)" % hatch_ends)
+
+	var spill: Array[String] = []
+	for player: AudioStreamPlayer in intro.get_node("Sound").get_children():
+		var stream := player.stream as AudioStreamOggVorbis
+		var ends := _cue_time(timeline, "Sound/" + player.name) + stream.get_length()
+		if stream.loop or ends > INTRO_END:
+			spill.append("%s %.2f" % [player.name, ends])
+	check(spill.is_empty() and is_equal_approx(timeline.length, INTRO_END),
+		"audio: no intro clip loops or runs past the end of the intro (#1016) %s" % [spill])
+	var players := intro.get_node("Sound").get_children()
+	var clock := intro.get_node("Timeline") as AnimationPlayer
+	var playing := func(player: AudioStreamPlayer) -> bool: return player.playing
+	for skipped: bool in [true, false]:
+		intro.play()
+		clock.advance(INTRO_HATCH_AT)
+		await get_tree().process_frame  # The Timeline's `play` calls are deferred.
+		var started := players.any(playing)
+		if skipped:
+			intro.skip()
+		else:
+			clock.advance(INTRO_END)
+		await get_tree().create_timer(IntroCinematic.SOUND_FADE_SECONDS * 2.0).timeout
+		check(started and not players.any(playing), "audio: no intro clip plays on after the intro %s (#1016)"
+			% ("is skipped" if skipped else "ends"))
+	(intro.get_node("Shots/shot_05_aftermath/Set") as AftermathSet).hand_over()
+	intro.free()
+
+	var sheet := FileAccess.get_file_as_string("res://docs/art-direction/intro-cinematic.md")
+	for player: String in INTRO_ROWS:
+		var row: Array = INTRO_ROWS[player]  # start, clip
+		check(sheet.contains("| %s | `%s` | [intro_%s.ogg](../../assets/audio/intro_%s.ogg) from 0.0 |" % [row[0], player, row[1], row[1]]),
+			"audio: the cue sheet starts %s at %s from 0.0 (#1016)" % [player, row[0]])
+
+
+## When the Timeline first calls `play` on a sound player.
+func _cue_time(timeline: Animation, path: String) -> float:
+	var track := timeline.find_track(NodePath(path), Animation.TYPE_METHOD)
+	return timeline.track_get_key_time(track, 0) if track >= 0 else INF
+
+
+## Seconds into the clip of the middle of its loudest window.
+func _loudest_at(stream: AudioStream) -> float:
+	var playback := stream.instantiate_playback()
+	playback.start()
+	var rate := AudioServer.get_mix_rate()
+	var frames := playback.mix_audio(1.0, int(stream.get_length() * rate))
+	var window := int(INTRO_LOUD_WINDOW * rate)
+	var energy := 0.0
+	var best := 0.0
+	var best_end := 0
+	for i in frames.size():
+		energy += frames[i].length_squared()
+		if i >= window:
+			energy -= frames[i - window].length_squared()
+		if energy > best:
+			best = energy
+			best_end = i
+	return (best_end - window * 0.5) / rate
+
+
+## Mining, pickups, footsteps and build place/remove play recordings whose credits name a source and licence (#751).
+func _test_recorded_sounds() -> void:
+	var clips: Array[String] = ["hit_rock", "pickup", "build_place", "build_remove"]
+	for surface: String in Footsteps.SURFACE.values():
+		for v in Footsteps.VARIANTS:
+			clips.append("step_%s_%d" % [surface, v])
+	var recorded := FileAccess.get_file_as_string("res://docs/audio-credits.md").get_slice("## Recorded sound effects", 1).get_slice("\n## ", 0)
+	var uncredited := clips.filter(func(clip: String) -> bool:
+		return not Array(recorded.split("\n")).any(func(row: String) -> bool:
+			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("https://")))
+	var missing := clips.filter(func(clip: String) -> bool: return not load("res://assets/audio/%s.wav" % clip) is AudioStreamWAV)
+	check(missing.is_empty(), "audio: all recorded sounds load %s" % [missing])
+	check(uncredited.is_empty(), "audio: all %d recorded sounds are credited with source and licence %s" % [clips.size(), uncredited])
+
+	var hits := HitSound.new()
+	var chime := PickupChime.new()
+	add_child(hits)
+	add_child(chime)
+	var first := hits.play_hit("rock")
+	var hit: AudioStreamPlayer = hits.get_child(0)
+	var ping: AudioStreamPlayer = chime.get_child(0)
+	check(hit.stream.resource_path.ends_with("hit_rock.wav") and ping.stream.resource_path.ends_with("pickup.wav")
+		and hit.bus == GameSettings.BUS_SFX and ping.bus == GameSettings.BUS_SFX and first < hits.play_hit("rock"),
+		"audio: mining and pickups play their recordings on the SFX bus, and hits in a row still climb in pitch")
+	hits.queue_free()
+	chime.queue_free()
+
+
+## Each deposit plays its own clip, a tougher one lower and with a thud under it (#997).
+func _test_mining_sounds() -> void:
+	var clips := {
+		"rock": "hit_rock", "salt": "hit_salt", "coal": "hit_coal", "sulfur": "hit_sulfur", "bauxite": "hit_bauxite",
+		"iron": "hit_iron", "lithium": "hit_iron", "copper": "hit_copper", "titanium": "hit_titanium",
+		"gold": "hit_gold", "uranium": "hit_uranium", "crystal": "hit_crystal", "plant": "hit_plant",
+		"tree_jungle": "hit_tree", "tree_golden": "hit_tree", "tree_palm": "hit_tree_palm",
+	}
+	const SITE := "https://opengameart.org/content/"
+	var sources := {
+		"hit_rock": "breaking-rock", "hit_salt": "75-cc0-breaking-falling-hit-sfx", "hit_coal": "100-cc0-sfx-2",
+		"hit_sulfur": "fantozzis-footsteps-grasssand-stone", "hit_bauxite": "moving-boulder", "hit_iron": "100-cc0-sfx",
+		"hit_copper": "75-cc0-breaking-falling-hit-sfx", "hit_titanium": "33-metal-clang-sounds-cast-iron-pans",
+		"hit_gold": "33-metal-clang-sounds-cast-iron-pans", "hit_uranium": "33-metal-clang-sounds-cast-iron-pans",
+		"hit_crystal": "75-cc0-breaking-falling-hit-sfx", "hit_plant": "fantozzis-footsteps-grasssand-stone",
+		"hit_tree": "35-wooden-crackshitsdestructions", "hit_tree_palm": "35-wooden-crackshitsdestructions",
+		"hit_thud": "100-cc0-metal-and-wood-sfx",
+	}
+	GameClock.set_speed_index(1)
+	var hits := HitSound.new()
+	add_child(hits)
+	hits.vary = false
+	var players := hits.get_children()
+	var voice := func() -> AudioStreamPlayer: return players[2 * ((hits._voice_index - 1) % HitSound.VOICE_POOL)]
+	var thud := func() -> AudioStreamPlayer: return players[2 * ((hits._voice_index - 1) % HitSound.VOICE_POOL) + 1]
+	var rows := Array(FileAccess.get_file_as_string("res://docs/audio-credits.md").split("\n"))
+	var wrong: Array = Items.DEPOSITS.keys().filter(func(type: String) -> bool:
+		hits.play_hit(type)
+		return not (clips.has(type) and voice.call().stream.resource_path == "res://assets/audio/%s.wav" % clips[type]
+			and voice.call().playing and voice.call().bus == GameSettings.BUS_SFX))
+	var uncredited := sources.keys().filter(func(clip: String) -> bool:
+		return not rows.any(func(row: String) -> bool:
+			return row.contains(clip + ".wav") and row.contains("CC0-1.0") and row.contains("<%s%s>" % [SITE, sources[clip]])))
+	check(wrong.is_empty() and uncredited.is_empty(),
+		"audio: all %d deposits play their own clip on the SFX bus and all new clips are credited %s %s" % [Items.DEPOSITS.size(), wrong, uncredited])
+
+	var first := func(type: String) -> float:
+		hits._idle_time = HitSound.RESET_IDLE
+		return log(hits.play_hit(type)) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE
+	var soft := ["plant", "tree_jungle", "tree_golden", "tree_palm"].all(func(type: String) -> bool:
+		return is_zero_approx(first.call(type)) and thud.call().volume_db <= HitSound.SILENT_DB and not thud.call().playing)
+	var heavy: float = first.call("uranium")
+	check(soft and is_equal_approx(heavy, HitSound.TOUGH_SEMITONES) and thud.call().playing
+		and thud.call().stream.resource_path.ends_with("hit_thud.wav") and thud.call().bus == GameSettings.BUS_SFX
+		and is_equal_approx(thud.call().volume_db, voice.call().volume_db + HitSound.THUD_TOUGH_DB),
+		"audio: plants and trees hit at 0 semitones without a thud, uranium at %.2f with its thud at 0 dB" % heavy)
+
+	hits._idle_time = HitSound.RESET_IDLE
+	var combo := []
+	var thud_pitches := []
+	for i in HitSound.MAX_SEMITONES + 3:
+		combo.append(log(hits.play_hit("uranium")) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE - HitSound.TOUGH_SEMITONES)
+		thud_pitches.append(thud.call().pitch_scale)
+	hits._process(HitSound.RESET_IDLE)
+	var rested := log(hits.play_hit("uranium")) / log(2.0) * HitSound.SEMITONES_PER_OCTAVE - HitSound.TOUGH_SEMITONES
+	var expected := [0, 1, 2, 3, 3, 3]
+	check(range(expected.size()).all(func(i: int) -> bool: return is_equal_approx(combo[i] + 1.0, expected[i] + 1.0))
+		and thud_pitches.all(func(p: float) -> bool: return p == HitSound.THUD_PITCH) and is_zero_approx(rested),
+		"audio: hits in a row rise one semitone each up to +3, reset after a pause, and the thud stays at 1.0 %s" % [combo.map(roundi)])
+
+	var long: Array = Items.DEPOSITS.keys().filter(func(type: String) -> bool:
+		var lowest := HitSound.TOUGH_SEMITONES * HitSound.toughness(type) - HitSound.PITCH_VARIATION
+		var played: float = HitSound.CLIPS[type].get_length() / pow(2.0, lowest / HitSound.SEMITONES_PER_OCTAVE)
+		var limit: float = Items.DEPOSITS[type].hit_time
+		return played > limit or (HitSound.toughness(type) > 0.0 and HitSound.THUD.get_length() > limit))
+	const SWING := 0.5  # shorter than the uranium clip, as with a fast pick
+	hits.play_hit("uranium", SWING)
+	hits._process(SWING - HitSound.FADE_OUT / 2.0)
+	var faded: bool = voice.call().playing and voice.call().volume_db < HitSound.VOLUME_DB
+	hits._process(HitSound.FADE_OUT)
+	check(long.is_empty() and faded and not voice.call().playing and not thud.call().playing,
+		"audio: every hit clip ends within its deposit's hit_time, and a faster pick fades it out before the next strike %s" % [long])
+	hits.queue_free()
+
+
+## The owner's picks for every other sound (#1017): one check for each acceptance bullet. The footstep bullet is
+## `_test_soft_footsteps`.
+func _test_picked_sounds() -> void:
+	var tag := "picks: "
+	var prev_speed := GameClock.speed_index
+	var prev_menu := GameSession.menu_open
+	GameClock.set_speed_index(1)
+	GameSession.menu_open = false
+
+	var sfx := Sfx.new()
+	var chime := PickupChime.new()
+	var steps := Footsteps.new()
+	var ping := ScannerPing.new()
+	var strip := AlertStrip.new()
+	var amb := Ambience.new()
+	var day := Music.make_player("day.ogg")
+	for node: Node in [sfx, chime, steps, ping, strip, amb, day]:
+		add_child(node)
+	amb.set_process(false)
+
+	var rows := Array(FileAccess.get_file_as_string("res://docs/audio-credits.md").split("\n"))
+	var wrong: Array[String] = []
+	for file: String in PICKS:
+		var pick: Array = PICKS[file]  # recording, author, OpenGameArt page
+		if not rows.any(func(row: String) -> bool:
+			return (row.contains(file.get_file()) and row.contains(pick[0]) and row.contains(pick[1])
+				and row.contains("<https://opengameart.org/content/%s>" % pick[2]) and row.contains("CC0-1.0"))):
+			wrong.append("credit " + file)
+	var expect := func(player: AudioStreamPlayer, file: String, bus: StringName) -> void:
+		if player.stream == null or player.stream.resource_path != "res://assets/audio/" + file or player.bus != bus:
+			wrong.append("player " + file)
+	for id: String in Sfx.UI_ACTIONS:
+		var voice := sfx._ui_voices[sfx._ui_index]
+		sfx.play_sound(id)
+		expect.call(voice, id + ".wav", GameSettings.BUS_SFX)
+	expect.call(chime._voices[0], "pickup.wav", GameSettings.BUS_SFX)
+	for region: int in Footsteps.SURFACE:
+		var stream := steps._stream_for(Footsteps.SURFACE[region])
+		if not stream.resource_path.contains("step_%s_" % Footsteps.SURFACE[region]) or steps.bus != GameSettings.BUS_SFX:
+			wrong.append("steps " + str(Footsteps.SURFACE[region]))
+	expect.call(ping._pulse_player, "scanner_pulse.wav", &"Master")
+	expect.call(ping._voices[0], "scanner_find.wav", &"Master")
+	expect.call(strip._chime, "alert_strip.wav", &"Master")
+	for layer: String in Ambience.LAYERS:
+		expect.call(amb._players[layer], layer + ".wav", GameSettings.BUS_AMBIENCE)
+	expect.call(amb._rain, "rain.wav", GameSettings.BUS_AMBIENCE)
+	expect.call(day, "music/day.ogg", GameSettings.BUS_MUSIC)
+	check(wrong.is_empty(), tag + "all %d picked recordings play on their bus and are credited with author, source and CC0-1.0 %s"
+		% [PICKS.size(), wrong])
+
+	var noon := Ambience.layer_gains(12.0, WorldGen.Region.JUNGLE)
+	var night := Ambience.layer_gains(23.0, WorldGen.Region.JUNGLE)
+	var heard := func(layer: String, gains: Dictionary) -> bool:
+		amb.snap_to_gains(gains)
+		var player: AudioStreamPlayer = amb._players[layer]
+		return player.playing and player.volume_db > Ambience.SILENT_DB and is_equal_approx(player.volume_db, Ambience.gain_to_db(gains[layer]))
+	check(heard.call("birds", noon) and heard.call("crickets", night),
+		tag + "birds are heard by day (gain %.3f) and crickets at night (gain %.3f), as calculated" % [noon.birds, night.crickets])
+
+	var off: Array[String] = []
+	var peak := 0.0
+	for region: int in Ambience.CRICKETS_BY_REGION:
+		for half_hour in 48:
+			for storm: float in [0.0, 1.0]:
+				var g := Ambience.layer_gains(half_hour * 0.5, region, 1.0, storm, 0.8, false, 1.0)
+				var want: float = Ambience.DISTANT_GAIN * g.crickets if region == WorldGen.Region.JUNGLE else 0.0
+				peak = maxf(peak, Ambience.sum_gain(g))
+				if not is_equal_approx(g.insects, want):
+					off.append("%d@%.1f" % [region, half_hour * 0.5])
+	check(Ambience.DISTANT_GAIN == 0.4 and off.is_empty() and noon.insects == 0.0 and heard.call("insects", night)
+		and peak <= Ambience.MAX_SUM_GAIN + 0.0001,
+		tag + "insects play only in the jungle at night, at 0.4 of the crickets (%.3f of %.3f), all layers at most %.3f %s"
+		% [night.insects, night.crickets, peak, off])
+
+	var shore := Ambience.layer_gains(12.0, WorldGen.Region.SHORE)
+	amb.snap_to_gains(shore)
+	amb._region = WorldGen.Region.SHORE
+	const STEP := 0.25  # seconds per call
+	var calls: Array[float] = []
+	var bad_calls := 0
+	for i in 4000:
+		var before := amb._gull_wait
+		amb.step_gulls(STEP)
+		if amb._gull_wait > before:
+			calls.append(i * STEP)
+			if not (amb._gull.playing and amb._gull.bus == GameSettings.BUS_AMBIENCE
+					and amb._gull.stream.resource_path.get_file() in ["bird_1.wav", "bird_2.wav"]
+					and is_equal_approx(amb._gull.volume_db, Ambience.gain_to_db(Ambience.DISTANT_GAIN * shore.birds))):
+				bad_calls += 1
+	var gaps: Array[float] = []
+	for i in range(1, calls.size()):
+		gaps.append(calls[i] - calls[i - 1])
+	var silent := func() -> bool:  # a minute and more without a call, with one due at once
+		amb._gull_wait = 0.01
+		for i in 400:
+			amb.step_gulls(STEP)
+		return amb._gull_wait == 0.01
+	amb._region = WorldGen.Region.RED_PLAINS
+	var inland: bool = silent.call()
+	amb._region = WorldGen.Region.SHORE
+	amb.snap_to_gains(Ambience.layer_gains(23.0, WorldGen.Region.SHORE))
+	var at_night: bool = silent.call()
+	amb.snap_to_gains(shore)
+	amb._storm = 0.5
+	var in_storm: bool = silent.call()
+	amb._storm = 0.0
+	GameClock.set_speed_index(0)
+	var while_paused: bool = silent.call() and amb._gull.stream_paused
+	GameClock.set_speed_index(1)
+	check(gaps.size() > 10 and gaps.min() >= Ambience.GULL_MIN_SECONDS - STEP and gaps.max() <= Ambience.GULL_MAX_SECONDS + STEP
+		and Ambience.GULL_MIN_SECONDS == 20.0 and Ambience.GULL_MAX_SECONDS == 45.0 and bad_calls == 0
+		and inland and at_night and in_storm and while_paused,
+		tag + "seagulls call at the shore by day %.2f to %.2f s apart at 0.4 of the birds, not inland, at night, in a storm or paused %s"
+		% [gaps.min(), gaps.max(), [bad_calls, inland, at_night, in_storm, while_paused]])
+
+	var clicks: Array[String] = []
+	var looping: Array[AudioStreamPlayer] = [amb._rain]
+	for layer: String in Ambience.LAYERS:
+		looping.append(amb._players[layer])
+	for player in looping:
+		var path: String = player.stream.resource_path
+		var bytes := FileAccess.get_file_as_bytes(path)
+		var samples := bytes.slice(44)  # the header `soundfile` and `wave` write
+		var count := samples.size() / 2
+		var steepest := 0
+		for i in range(1, count):
+			steepest = maxi(steepest, absi(samples.decode_s16(i * 2) - samples.decode_s16(i * 2 - 2)))
+		var seam := absi(samples.decode_s16(0) - samples.decode_s16(count * 2 - 2))
+		var wav := player.stream as AudioStreamWAV
+		if seam > steepest or wav.loop_mode != AudioStreamWAV.LOOP_FORWARD or wav.loop_end != count:
+			clicks.append("%s seam %d/%d loop_end %d/%d" % [path.get_file(), seam, steepest, wav.loop_end, count])
+	var music := day.stream.instantiate_playback()
+	music.start()
+	var frames := music.mix_audio(1.0, int(day.stream.get_length() * AudioServer.get_mix_rate()))
+	var music_seam := (frames[0] - frames[frames.size() - 1]).length()
+	var water: float = (amb._players["water"] as AudioStreamPlayer).stream.get_length()
+	check(clicks.is_empty() and music_seam < 0.01 and water >= 20.0,
+		tag + "all %d ambience loops repeat their whole length without a jump, day music seam %.4f, water.wav %.2f s %s"
+		% [looping.size(), music_seam, water, clicks])
+
+	var generated := ["res://scripts/audio/scanner_ping.gd", "res://scripts/ui/alert_strip.gd"].filter(
+		func(path: String) -> bool: return FileAccess.get_file_as_string(path).contains("AudioStreamWAV"))
+	check(generated.is_empty(), tag + "the scanner and the alert strip generate no tones in code %s" % [generated])
+
+	var writer := FileAccess.get_file_as_string("res://tools/audio/make_sounds.py")
+	var written: Array = RegEx.create_from_string("save\\(\"([^\"]+)\"").search_all(writer).map(
+		func(hit: RegExMatch) -> String: return hit.get_string(1))
+	var overwritten := written.filter(func(name: String) -> bool: return PICKS.has(name + ".wav") or "%" in name)
+	check(written.size() == 7 and overwritten.is_empty(), tag + "make_sounds.py writes only %s, no picked file %s" % [written, overwritten])
+
+	for node: Node in [sfx, chime, steps, ping, strip, amb, day]:
+		node.queue_free()
+	Sfx.current = null
+	GameClock.set_speed_index(prev_speed)
+	GameSession.menu_open = prev_menu
+	await get_tree().process_frame
+
+
 ## Every settings apply runs ensure_buses while the audio thread mixes; an unlocked write there crashed the
 ## engine (#692). The crash is a race, so the calls are repeated for long enough to hit it.
 func _test_bus_setup_while_mixing() -> void:
@@ -37,19 +445,19 @@ func _test_bus_setup_while_mixing() -> void:
 		"audio: setting up the buses while the mixer runs does not crash it (#692)")
 
 
-## Adaptive 5-layer ambience, 3 s <= -3 dB crossfades, music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
+## Adaptive 6-layer ambience, 3 s <= -3 dB crossfades, music, 4 audio buses/sliders, CC0 credits, < 1 ms/frame (#216).
 func _test_adaptive_audio() -> void:
 	print("Adaptive ambience and music (#216)")
 	var tag := "audio: "
 
 	# 1. Six documented reference states return exact expected layer gains (and zoom shifts ground vs sky layers).
 	var expected_states := {
-		"dawn_plains": {"wind": 0.18, "birds": 0.16, "crickets": 0.07, "water": 0.0, "storm": 0.0},
-		"night_jungle": {"wind": 0.10, "birds": 0.0, "crickets": 0.28, "water": 0.0, "storm": 0.0},
-		"shore_day": {"wind": 0.16, "birds": 0.09, "crickets": 0.0, "water": 0.256, "storm": 0.0},
-		"storm": {"wind": 0.30, "birds": 0.018, "crickets": 0.0, "water": 0.0, "storm": 0.34},
-		"paused": {"wind": 0.09, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0},
-		"highlands": {"wind": 0.36, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0},
+		"dawn_plains": {"wind": 0.18, "birds": 0.16, "crickets": 0.07, "water": 0.0, "storm": 0.0, "insects": 0.0},
+		"night_jungle": {"wind": 0.10, "birds": 0.0, "crickets": 0.28, "water": 0.0, "storm": 0.0, "insects": 0.112},
+		"shore_day": {"wind": 0.16, "birds": 0.09, "crickets": 0.0, "water": 0.256, "storm": 0.0, "insects": 0.0},
+		"storm": {"wind": 0.30, "birds": 0.018, "crickets": 0.0, "water": 0.0, "storm": 0.34, "insects": 0.0},
+		"paused": {"wind": 0.09, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0, "insects": 0.0},
+		"highlands": {"wind": 0.36, "birds": 0.06, "crickets": 0.0, "water": 0.0, "storm": 0.0, "insects": 0.0},
 	}
 	for state_id: String in expected_states:
 		var spec: Dictionary = Ambience.TEST_STATES[state_id]
@@ -58,11 +466,11 @@ func _test_adaptive_audio() -> void:
 			float(spec.storm), float(spec.zoom), bool(spec.paused), float(spec.wind_strength)
 		)
 		var exp: Dictionary = expected_states[state_id]
-		var match_all := got.size() == 5
+		var match_all := got.size() == 6
 		for layer: String in Ambience.LAYERS:
 			match_all = match_all and is_equal_approx(float(got[layer]), float(exp[layer]))
 		check(match_all and Ambience.sum_db(got) <= Ambience.MAX_SUM_DB,
-			tag + "state '%s' matches documented 5-layer gains %s (sum %.2f dB)" % [state_id, got, Ambience.sum_db(got)])
+			tag + "state '%s' matches documented 6-layer gains %s (sum %.2f dB)" % [state_id, got, Ambience.sum_db(got)])
 	var zoom_out := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 0.8, 0.0, 0.8, false, 0.5)
 	var zoom_in := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 0.8, 0.0, 2.2, false, 0.5)
 	check(float(zoom_in.water) > float(zoom_out.water) and float(zoom_out.wind) > float(zoom_in.wind),
@@ -72,9 +480,6 @@ func _test_adaptive_audio() -> void:
 	var amb := Ambience.new()
 	add_child(amb)
 	amb.snap_to_gains(Ambience.layer_gains(6.0, WorldGen.Region.JUNGLE))
-	check(amb._players["birds"].volume_db == Ambience.SILENT_DB and amb._players["crickets"].volume_db == Ambience.SILENT_DB
-		and amb._players["wind"].volume_db > Ambience.SILENT_DB,
-		tag + "bird and cricket loops stay silent while wind plays")
 	var shore_gains := Ambience.layer_gains(12.0, WorldGen.Region.SHORE, 1.0, 0.0, 1.25, false, 0.8)
 	var storm_gains := Ambience.layer_gains(12.0, WorldGen.Region.HIGHLANDS, 1.0, 1.0, 0.8, false, 1.0)
 	amb.snap_to_gains(shore_gains)
@@ -98,7 +503,7 @@ func _test_adaptive_audio() -> void:
 		and absf(float(amb.current_gains.storm) - float(storm_gains.storm)) < 0.001,
 		tag + "crossfade completes in 3.0 s")
 	check(max_seen_db <= Ambience.MAX_SUM_DB,
-		tag + "5-layer gain sum never exceeds -3.0 dB during crossfade (peak %.2f dB)" % max_seen_db)
+		tag + "6-layer gain sum never exceeds -3.0 dB during crossfade (peak %.2f dB)" % max_seen_db)
 	amb.queue_free()
 	await get_tree().process_frame
 
@@ -180,8 +585,8 @@ func _test_adaptive_audio() -> void:
 	GameSession.menu_open = false
 	var live_amb := main.get_node_or_null("Ambience") as Ambience
 	var live_music := main.get_node_or_null("Music") as Music
-	check(live_amb != null and live_music != null and live_amb._players.size() == 5 and live_music._players.size() == 3,
-		tag + "live run attaches 5-layer Ambience and 3-track Music nodes")
+	check(live_amb != null and live_music != null and live_amb._players.size() == 6 and live_music._players.size() == 3,
+		tag + "live run attaches 6-layer Ambience and 3-track Music nodes")
 	# Warm up unpaused targets, then pause via GameClock (speed 0, menu closed) and verify both Ambience and Music duck.
 	# Empty targets take the next scan exactly; otherwise changes under TARGET_EPSILON keep a stale value.
 	live_amb._target_gains.clear()
@@ -333,7 +738,7 @@ func _test_ui_and_machine_sfx() -> void:
 	check(jitter_ok, tag + "pitch jitter stays within %.2f..%.2f across all sounds" % [Sfx.PITCH_MIN, Sfx.PITCH_MAX])
 
 	# 3. Positional machine loops (smelter, drill, vein_extractor, solar, power_pole):
-	#    audible within 8 cells, linear fade, max 6 concurrent nearest-first.
+	#    full to 1 cell from the edge, silent from 3, max 6 concurrent nearest-first.
 	var types_ok := (
 		Sfx.loop_id_for("smelter") == "loop_smelter"
 		and Sfx.loop_id_for("drill") == "loop_drill"
@@ -346,36 +751,36 @@ func _test_ui_and_machine_sfx() -> void:
 
 	var atten_ok := (
 		is_equal_approx(Sfx.linear_attenuation(0.0), 1.0)
-		and is_equal_approx(Sfx.linear_attenuation(4.0), 0.5)
+		and is_equal_approx(Sfx.linear_attenuation(1.0), 1.0)
+		and is_equal_approx(Sfx.linear_attenuation(2.0), 0.5)
+		and is_equal_approx(Sfx.linear_attenuation(3.0), 0.0)
 		and is_equal_approx(Sfx.linear_attenuation(8.0), 0.0)
-		and is_equal_approx(Sfx.linear_attenuation(10.0), 0.0)
 	)
-	check(atten_ok, tag + "machine loop attenuation fades linearly across 8 cells")
+	check(atten_ok, tag + "machine loop gain is full to 1 cell and fades linearly to silence at 3")
 
-	var candidates: Array[Dictionary] = [
-		{"id": "power_pole", "cell": Vector2(7.0, 0.0)},
-		{"id": "solar", "cell": Vector2(1.0, 0.0)},
-		{"id": "smelter", "cell": Vector2(5.0, 0.0)},
-		{"id": "drill", "cell": Vector2(3.0, 0.0)},
-		{"id": "vein_extractor", "cell": Vector2(2.0, 0.0)},
-		{"id": "smelter", "cell": Vector2(6.0, 0.0)},
-		{"id": "drill", "cell": Vector2(4.0, 0.0)},
-		{"id": "solar", "cell": Vector2(9.0, 0.0)},  # beyond 8 cells: excluded
-		{"id": "crate", "cell": Vector2(0.5, 0.0)},  # not a machine: excluded
-	]
-	var selected := Sfx.select_machine_loops(candidates, Vector2.ZERO, Sfx.MACHINE_RADIUS_CELLS, Sfx.MAX_MACHINE_LOOPS)
+	# The listener stands at x = 0, so a 1x1 machine at cell x is x cells away from its near edge.
+	var candidates: Array[Dictionary] = []
+	for row: Array in [["power_pole", 2.75], ["solar", 0.0], ["smelter", 2.0], ["drill", 1.0], ["vein_extractor", 0.0],
+			["smelter", 2.5], ["drill", 1.0], ["solar", 3.0], ["crate", 0.0]]:  # solar at 3 is too far, a crate hums nothing
+		var x: float = row[1]
+		candidates.append({"id": row[0], "cell": Vector2i(ceili(x), 0), "size": Vector2i.ONE, "key": candidates.size() + 1})
+	var selected := Sfx.select_machine_loops(candidates, Vector2(ceilf(2.75) - 2.75, 0.5))
 	var dists_sorted := true
 	for i in range(1, selected.size()):
 		if float(selected[i].dist_cells) < float(selected[i - 1].dist_cells):
 			dists_sorted = false
-	var nearest_ok: bool = (
-		selected.size() == Sfx.MAX_MACHINE_LOOPS
-		and dists_sorted
-		and is_equal_approx(float(selected[0].dist_cells), 1.0)
-		and is_equal_approx(float(selected[selected.size() - 1].dist_cells), 6.0)
-		and String(selected[0].loop_id) == "loop_solar"
-	)
-	check(nearest_ok, tag + "at most 6 machine loops play at once, nearest first, excluding > 8 cells")
+	check(selected.size() == Sfx.MAX_MACHINE_LOOPS and dists_sorted and not selected.any(func(s: Dictionary) -> bool: return s.id == "crate"),
+		tag + "at most 6 machine loops play at once, nearest first")
+	# The loop clips are imported compressed, so the sample count comes from the .wav file itself (#1069).
+	var cut_short: Array[String] = []
+	for id: String in Sfx.SOUNDS:
+		if not bool(Sfx.SOUNDS[id].loop):
+			continue
+		var count := FileAccess.get_file_as_bytes(Sfx.SOUNDS[id].path).slice(44).size() / 2
+		var wav := sfx._stream_for(id) as AudioStreamWAV
+		if wav.loop_end != count:
+			cut_short.append("%s %d/%d" % [id, wav.loop_end, count])
+	check(cut_short.is_empty(), "[#1069] every machine loop ends at the last sample of its clip %s" % [cut_short])
 	sfx.queue_free()
 
 	# 4. SFX bus slider changes volume in saved config.
@@ -407,6 +812,172 @@ func _test_ui_and_machine_sfx() -> void:
 			all_credited = false
 	check(all_credited, tag + "docs/audio-credits.md lists CC0 entries for all Sfx WAVs and sfx.gd")
 	await get_tree().process_frame
+## Machines are heard only from next to them (#1013): one check per acceptance bullet.
+func _test_nearby_machine_loops() -> void:
+	print("Nearby machine loops (#1013)")
+	var tag := "[#1013] "
+	var main := await _fresh_run()
+	var world: World = main.world
+	var sfx: Sfx = main.hud.sfx
+	var player: Node2D = sfx.listener
+	var prev_elapsed := GameClock.elapsed
+	var noon := (0.5 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var midnight := (1.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	var place := func(id: String, near: Vector2i) -> Building:
+		return world.place_building(id, _spot_near(world, id, near))
+	# Stands the player `cells` left of the building's left edge and lets the fades finish.
+	var listen := func(b: Building, cells: float) -> void:
+		player.global_position = Vector2(b.cell.x - cells, b.cell.y + b.size.y * 0.5) * World.TILE
+		sfx.update_machine_loops()
+		sfx.step_fades(1.0)
+	var heard := func(b: Building) -> bool:
+		var i := sfx.voice_index(b.get_instance_id())
+		return i >= 0 and sfx._loop_voices[i].playing
+	var gain_of := func(b: Building) -> float:
+		var voice := sfx._loop_voices[sfx.voice_index(b.get_instance_id())]
+		return db_to_linear(voice.volume_db - float(Sfx.SOUNDS[Sfx.loop_id_for(b.id)].volume_db))
+	# The old shared grid at ratio 1 is "linked and powered"; the new grid with no cable is "unpowered".
+	var power := func(on: bool) -> void:
+		world.power.legacy_shared_grid = on
+		world.power.rebuild(world.buildings.values())
+		world.power.ratio = 1.0
+
+	var spawn := world.gen.spawn_cell
+	var smelter: Machine = place.call("smelter", spawn + Vector2i(6, 6))
+	smelter.inputs = smelter.batch_inputs().duplicate()
+	power.call(true)
+
+	listen.call(smelter, 1.0)
+	var at_one: float = gain_of.call(smelter)
+	listen.call(smelter, 2.0)
+	var at_two: float = gain_of.call(smelter)
+	listen.call(smelter, 3.0)
+	print("       measured smelter gain: %.2f at 1 cell, %.2f at 2 cells, playing at 3 cells: %s" % [at_one, at_two, heard.call(smelter)])
+	check(is_equal_approx(at_one, 1.0) and at_two < at_one and at_two > 0.0 and not heard.call(smelter),
+		tag + "a running smelter is at full gain 1 cell from its edge, lower at 2 and not playing from 3")
+
+	var camera: CameraRig = main.camera
+	var side := func() -> float:  # x of the voice as the listener hears it: above 0 is to the right
+		var voice := sfx._loop_voices[sfx.voice_index(smelter.get_instance_id())]
+		return (sfx._ear.global_transform.affine_inverse() * voice.global_position).x
+	var on_screen := func() -> float:  # pixels right of the player on screen
+		var voice := sfx._loop_voices[sfx.voice_index(smelter.get_instance_id())]
+		return camera.unproject_position(voice.global_position).x - camera.unproject_position(Space.to_3d(player.global_position)).x
+	camera.target_yaw_deg = 0.0
+	camera.snap_to_target()
+	listen.call(smelter, 1.0)
+	var before := [on_screen.call(), side.call()]
+	camera.rotate_step(2)
+	camera.snap_to_target()
+	listen.call(smelter, 1.0)
+	var after := [on_screen.call(), side.call()]
+	check(sfx._ear.is_current() and before[0] > 0.0 and before[1] > 0.0 and after[0] < 0.0 and after[1] < 0.0,
+		tag + "a machine right of the player on screen is on the listener's right, and on its left after a 180 degree turn")
+
+	var states: Array[bool] = []
+	var listen_again := func() -> void:
+		listen.call(smelter, 1.0)
+		states.append(heard.call(smelter))
+	smelter._queue_stopped = true  # idle
+	listen_again.call()
+	smelter._queue_stopped = false
+	listen_again.call()
+	power.call(false)  # unpowered
+	listen_again.call()
+	power.call(true)
+	listen_again.call()
+	smelter.inputs = {}  # out of input
+	listen_again.call()
+	smelter.inputs = smelter.batch_inputs().duplicate()
+	listen_again.call()
+	for item: String in Recipes.RECIPES[smelter.recipe].out:
+		smelter.storage.add(item, Machine.OUTPUT_MAX)  # full
+	listen_again.call()
+	for item: String in Recipes.RECIPES[smelter.recipe].out:
+		smelter.storage.remove(item, Machine.OUTPUT_MAX)
+	listen_again.call()
+	check(states == [false, true, false, true, false, true, false, true],
+		tag + "an idle, unpowered, unfed or full smelter is silent and is heard again when it runs (%s)" % [states])
+
+	var drill: Drill = place.call("drill", spawn)
+	power.call(true)
+	listen.call(drill, 1.0)
+	var drill_works: bool = heard.call(drill)
+	drill.storage.add(drill.item_id(), Drill.CAPACITY)
+	listen.call(drill, 1.0)
+	var drill_full: bool = heard.call(drill)
+	drill.storage.remove(drill.item_id(), Drill.CAPACITY)
+	power.call(false)
+	listen.call(drill, 1.0)
+	var drill_unpowered: bool = heard.call(drill)
+	power.call(true)
+	var panel: Building = place.call("solar", spawn + Vector2i(-8, 8))
+	GameClock.elapsed = noon
+	listen.call(panel, 1.0)
+	var solar_day: bool = heard.call(panel)
+	GameClock.elapsed = midnight
+	listen.call(panel, 1.0)
+	var solar_night: bool = heard.call(panel)
+	GameClock.elapsed = prev_elapsed
+	var pole: Building = place.call("power_pole", spawn + Vector2i(14, -12))  # the first pole ends the old shared grid
+	listen.call(pole, 1.0)
+	var pole_alone: bool = heard.call(pole)
+	place.call("solar", pole.cell + Vector2i(2, 0))
+	listen.call(pole, 1.0)
+	var pole_wired: bool = heard.call(pole)
+	check(drill_works and not drill_full and not drill_unpowered and solar_day and not solar_night and pole_wired and not pole_alone,
+		tag + "a full or unpowered drill, a solar panel at night and an unconnected pole are silent, and each is heard working (%s)"
+		% [[drill_works, drill_full, drill_unpowered, solar_day, solar_night, pole_alone, pole_wired]])
+
+	# Seven solar panels in two rows, all within 3 cells of the two spots the player listens from.
+	GameClock.elapsed = noon
+	var at := _open_block(world, Vector2i(4, 2), 1)
+	var panels: Array[Building] = []
+	for i in 7:
+		panels.append(world.place_building("solar", at + Vector2i(i % 4, i / 4)))
+	player.global_position = Vector2(at.x, at.y - 0.5) * World.TILE
+	sfx.update_machine_loops()
+	sfx.step_fades(1.0)
+	var playing := func() -> int: return sfx._loop_voices.filter(func(v: AudioStreamPlayer3D) -> bool: return v.playing).size()
+	var first: Array = sfx.active_loops.map(func(l: Dictionary) -> int: return l.key)
+	var voices := {}
+	for key: int in first:
+		voices[key] = sfx.voice_index(key)
+	var most: int = playing.call()
+	var nearest_first := true
+	for i in range(1, sfx.active_loops.size()):
+		nearest_first = nearest_first and sfx.active_loops[i - 1].dist_cells <= sfx.active_loops[i].dist_cells
+	player.global_position = Vector2(at.x + 2.0, at.y - 0.5) * World.TILE
+	sfx.update_machine_loops()
+	var second: Array = sfx.active_loops.map(func(l: Dictionary) -> int: return l.key)
+	var kept := second.filter(func(key: int) -> bool: return key in first)
+	var stayed := kept.all(func(key: int) -> bool:
+		var i := sfx.voice_index(key)
+		return i == voices[key] and sfx._loop_voices[i].playing and is_equal_approx(sfx._loop_states[i].fade, 1.0))
+	most = maxi(most, playing.call())
+	sfx.step_fades(1.0)
+	sfx.update_machine_loops()
+	most = maxi(most, playing.call())
+	check(most == Sfx.MAX_MACHINE_LOOPS and nearest_first and second != first and kept.size() >= 2 and stayed,
+		tag + "at most 6 loops play, nearest first, and a loop still selected keeps its voice when the order changes")
+
+	var prev_volume := GameSettings.sfx_volume
+	var bus := AudioServer.get_bus_index(GameSettings.BUS_SFX)
+	GameSettings.sfx_volume = 0.5
+	GameSettings.apply()
+	var half := AudioServer.get_bus_volume_db(bus)
+	GameSettings.sfx_volume = 0.25
+	GameSettings.apply()
+	check(sfx._loop_voices.all(func(v: AudioStreamPlayer3D) -> bool: return v.bus == GameSettings.BUS_SFX)
+		and AudioServer.get_bus_volume_db(bus) < half,
+		tag + "every machine loop voice is on the SFX bus and follows its volume slider")
+	GameSettings.sfx_volume = prev_volume
+	GameSettings.apply()
+	GameClock.elapsed = prev_elapsed
+	main.queue_free()
+	await get_tree().process_frame
+
+
 ## Longer seamless water wave loop and slow soft -> louder -> soft ambience swell (#418).
 func _test_water_wave_ambience() -> void:
 	print("Smooth water wave ambience (#418)")

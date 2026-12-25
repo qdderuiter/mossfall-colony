@@ -8,6 +8,11 @@ extends RefCounted
 ## A vent was walked close to for the first time, or a load reset them.
 signal changed
 
+const WORLD_PART := {"key": "vents", "setup": [World.Setup.ON_WORKER, 40],
+	"blocks": [30, 20],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 60, "default": null,
+	"saved_if": &"enabled",
+	"shape": {"seen?": [SnapshotShape.CELL]}}
 const SIZE_CELLS := 2  # a vent covers SIZE_CELLS x SIZE_CELLS, the footprint of the tap
 const MIN_PER_MAP := 3
 const MAX_PER_MAP := 8
@@ -34,7 +39,7 @@ func setup(p_world: World) -> void:
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
 	taken.merge(world.poi.spots)
-	spots = place(world.gen, taken)
+	spots = WorldReuse.take_cells("vents", world.gen, taken, place.bind(world.gen, taken))
 
 
 ## The vent anchors of a generated map: {anchor: true}. Highlands first; a map with too little highland room
@@ -100,6 +105,10 @@ func anchor_at(cell: Vector2i) -> Variant:
 
 func covers(cell: Vector2i) -> bool:
 	return anchor_at(cell) != null
+
+
+func build_error(cell: Vector2i, rule: String) -> String:
+	return World.VENT_HINT if rule != "vent" and covers(cell) else ""
 
 
 ## The cells of every vent the seed placed, also while `enabled` is off.

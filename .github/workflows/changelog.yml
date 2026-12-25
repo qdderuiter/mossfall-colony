@@ -122,6 +122,13 @@ jobs:
             echo "CHANGELOG.md unchanged."
             exit 0
           fi
+          # GitHub refuses a push without `workflow` scope when it carries workflow files main no longer has.
+          # The commit that changed them started its own run, which updates the changelog.
+          git fetch origin main
+          if ! git diff --quiet HEAD FETCH_HEAD -- .github/workflows; then
+            echo "main has newer workflow files; its own run updates the changelog."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           BRANCH="chore/changelog"

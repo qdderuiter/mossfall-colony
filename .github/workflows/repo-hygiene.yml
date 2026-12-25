@@ -36,8 +36,9 @@ jobs:
           fi
           echo "Conventional Commit PR title OK."
 
+  # Protect main requires this check. Keep it running on edits too: an edit cancels a running check, and GitHub
+  # counts a skipped one as passed.
   hygiene:
-    if: github.event_name != 'pull_request' || github.event.action != 'edited'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,6 +75,7 @@ jobs:
           Write-Output "PowerShell tools parse and pass the analyzer's error rules."
 
       - name: Warn on open issues missing routing labels
+        continue-on-error: true  # only a warning, so a failed API call must not block a merge
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

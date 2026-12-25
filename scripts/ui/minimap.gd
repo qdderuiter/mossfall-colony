@@ -6,6 +6,11 @@ extends Control
 signal map_ready(tex: ImageTexture)
 signal jump_requested(cell: Vector2i)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "Minimap", "when": "start", "order": 1400, "anchor": Control.PRESET_BOTTOM_RIGHT,
+	"at": Vector2(-FRAME_PX - MARGIN_PX, -FRAME_PX - MARGIN_PX), "first_player": "bind",
+}
 const REGION_COLORS := {
 	WorldGen.Region.OCEAN: Color8(26, 68, 108),
 	WorldGen.Region.LAKE: Color8(56, 134, 178),
@@ -53,7 +58,6 @@ var _buildings_stale := true  # one was placed or removed since `_gather_buildin
 
 
 func _init() -> void:
-	name = "Minimap"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	custom_minimum_size = Vector2(FRAME_PX, FRAME_PX)

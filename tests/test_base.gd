@@ -3,6 +3,8 @@ extends Node
 
 static var failures := 0  # shared by the runner and every area
 
+const FRIEND_PEER := 7  # a network peer id
+
 
 func check(cond: bool, what: String) -> void:
 	if cond:
@@ -17,8 +19,10 @@ const RUNNER_SETTINGS_PATH := TEST_SAVE_DIR + "/settings.cfg"
 const SELFTEST_ARG := "selftest=script_error"  # makes the run abort on purpose, see _test_script_error_fails_run
 const SELECTION_CHILD_ARG := "selftest=selection_child"  # marks a run started by the area= tests
 const SETTINGS_SELFTEST_ARG := "selftest=settings_write"  # makes the run write its watched settings file
+const FAILED_AREA_SELFTEST_ARG := "selftest=failed_area"  # makes a check fail in every area the run holds
 const SELFTEST_SETTINGS_PATH := TEST_SAVE_DIR + "/watched_settings.cfg"  # stands in for the player's file
 const AREA_HEADER := "Area: "  # printed before each area's checks
+const FAILED_AREAS_HEADER := "FAILED AREAS: "  # printed at the end when repeating those areas covers every failure; verify.ps1 reads it
 
 
 func _free_cell_near(world: World, near: Vector2i, taken: Array) -> Vector2i:
@@ -56,20 +60,22 @@ func _run_machine(m: Machine, seconds: float) -> void:
 		m._tick(0.25)
 
 
-## A fresh seed-42 run for the colony tests: returns the main scene, the world and a habitat spot near the pod.
-func _fresh_run() -> Node:
+## A fresh seed-42 run: the main scene with every step built, or only the steps named in `build_only` and what they need.
+func _fresh_run(build_only: Array[String] = []) -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
+	main.build_only = build_only
 	add_child(main)
+	if not build_only.is_empty():
+		print("Built only: ", ", ".join(build_only))  # after the `World seed:` line, so a log tells its boots apart
 	await get_tree().process_frame
 	GameClock.set_speed_index(0)  # tests step time by hand
 	return main
 
 
-## A fresh run opened from Multiplayer, Same screen, so a second player can join it.
-func _fresh_shared_run() -> Node:
-	GameSession.same_screen = true
-	return await _fresh_run()
+## Seats a friend who plays on another machine, as joining online does. Their colonist takes `inject_input` frames.
+func _join_friend(main: Node, install := "") -> Player:
+	return main.coop.player(main.coop.join_remote(FRIEND_PEER, install))
 
 
 ## The first anchor around `near` where `id` can be placed right now.

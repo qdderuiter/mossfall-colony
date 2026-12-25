@@ -1,20 +1,14 @@
 extends Node
-## Registers input actions per player in code, so each player has its own
-## prefix ("p1_", "p2_") and co-op can be added without touching player code.
-## A player's actions are bound to whole devices (a keyboard half or one gamepad), so a device
-## drives exactly one player; `bind_player` moves a device when someone joins (see Coop).
+## Registers input actions in code. This screen's player has the "p1_" prefix: the keyboard, the mouse and one
+## gamepad. Colonists played on other machines read other prefixes, which stay unbound here.
 ## Keyboard keys can be rebound (see `rebind`). A key is a physical keycode plus modifier mask,
 ## e.g. KEY_MASK_CTRL | KEY_1; the changed ones live in `GameSettings.key_bindings`.
 
 const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "quick_stack", "fish", "slow", "scan", "copy"]
 
-const KEYBOARD := {
-	1: {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE,
-		"build": KEY_B, "next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U, "load": KEY_F, "quick_stack": KEY_T, "fish": KEY_Y, "slow": KEY_SHIFT, "scan": KEY_TAB, "copy": KEY_C},
-	2: {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "use": KEY_ENTER,
-		"build": KEY_KP_0, "next": KEY_PAGEDOWN, "prev": KEY_PAGEUP, "demolish": KEY_DELETE,
-		"rotate": KEY_END, "cancel": KEY_BACKSPACE, "undo": KEY_HOME, "load": KEY_INSERT, "quick_stack": KEY_KP_2, "fish": KEY_KP_3, "slow": KEY_KP_PERIOD, "scan": KEY_KP_1, "copy": KEY_KP_4},
-}
+const KEYBOARD := {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE, "build": KEY_B,
+	"next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U,
+	"load": KEY_F, "quick_stack": KEY_T, "fish": KEY_Y, "slow": KEY_SHIFT, "scan": KEY_TAB, "copy": KEY_C}
 
 ## Gamepad buttons, the same for every player. "next"/"prev" also switch menu tabs. A pad has no
 ## slow-walk button: tilting the stick lightly walks slowly.
@@ -61,24 +55,16 @@ const HOTBAR_PREFIX := "hotbar_"  # 1..5: player 1's quick-build hotbar
 ## Fixed shortcuts (FPS overlay, dev chat, fullscreen) that no action may take.
 const RESERVED_KEYS: Array[int] = [KEY_F3, KEY_F10, KEY_F11]
 
-## Devices a player can be bound to: a keyboard half, or one gamepad as PAD_PREFIX + its device id.
-const KEYS_LEFT := "keys_left"  # the WASD half, with the mouse: always player 1's
-const KEYS_RIGHT := "keys_right"  # the arrow-key half
+## Devices a player can be bound to: the keyboard with the mouse, or one gamepad as PAD_PREFIX + its device id.
+const KEYS_LEFT := "keys_left"
 const PAD_PREFIX := "pad_"
-const HALVES := {KEYS_LEFT: 1, KEYS_RIGHT: 2}  # keyboard half -> its layout in KEYBOARD
 
-## Per-player hold-to-leave action ("p2_leave"): the cancel key or the pad's Back button. Kept out of
-## ACTIONS so the controls list does not offer it to player 1, who hosts the run and never leaves it.
-const LEAVE := "leave"
-const PAD_LEAVE := JOY_BUTTON_BACK
-const PAD_JOIN := JOY_BUTTON_A  # what an unused pad presses to join
-const PAD_JOIN_TEXT := "A"
 const MENU_PAD_BUTTONS := {"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B}  # the engine only maps keys
 const AXIS_WAKE := 0.5  # stick tilt that counts as someone picking up an unused pad
 
 
 var _devices := {}  # player -> the devices `bind_player` last gave them
-static var _placeholders_of := {}  # keyboard half -> what `_placeholders` worked out, for _placeholders_for
+static var _placeholder_names := {}  # what `_placeholders` worked out, for _placeholders_for
 static var _placeholders_for := 0  # hash of the key bindings those names belong to
 
 
@@ -105,25 +91,26 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## The bindings outside a co-op run: player N has keyboard half N and gamepad N-1.
+## The starting bindings: the keyboard and the first gamepad. "p2_" exists unbound, for the
+## colonists of others on a client (see Player.controls_index).
 func reset_bindings() -> void:
 	bind_player(1, [KEYS_LEFT, pad_device(0)])
-	bind_player(2, [KEYS_RIGHT, pad_device(1)])
+	bind_player(2, [])
 
 
-## Binds player `player`'s actions to exactly `devices` (KEYS_LEFT, KEYS_RIGHT, pad_device(id)); [] unbinds them.
+## Binds player `player`'s actions to exactly `devices` (KEYS_LEFT, pad_device(id)); [] unbinds them.
 func bind_player(player: int, devices: Array[String]) -> void:
 	_devices[player] = devices
 	var prefix := "p%d_" % player
-	for action: String in ACTIONS + PAD_ONLY + [LEAVE]:
+	for action: String in ACTIONS + PAD_ONLY:
 		var name := prefix + action
 		if InputMap.has_action(name):
 			InputMap.action_erase_events(name)
 		else:
 			InputMap.add_action(name, DEADZONE)
 	for device in devices:
-		if HALVES.has(device):
-			_bind_keys(prefix, HALVES[device])
+		if device == KEYS_LEFT:
+			_bind_keys(prefix)
 		elif device.begins_with(PAD_PREFIX):
 			_bind_pad(prefix, int(device.trim_prefix(PAD_PREFIX)))
 	if player == 1:
@@ -132,18 +119,16 @@ func bind_player(player: int, devices: Array[String]) -> void:
 
 ## Lets go of every action of player `player`, so a pad that vanished mid-press leaves nothing held.
 func release_player(player: int) -> void:
-	for action: String in ACTIONS + PAD_ONLY + [LEAVE]:
+	for action: String in ACTIONS + PAD_ONLY:
 		Input.action_release("p%d_%s" % [player, action])
 
 
-## Every action whose keyboard key can be changed. LEAVE is not one: it follows the player's cancel key.
+## Every action whose keyboard key can be changed.
 static func rebindable_actions() -> Array[String]:
 	var out: Array[String] = []
 	for action: String in ACTIONS:
 		out.append("p1_" + action)
 	out.append_array(_global_actions())
-	for action: String in ACTIONS:
-		out.append("p2_" + action)
 	return out
 
 
@@ -154,12 +139,11 @@ static func default_keys(action: String) -> Array[int]:
 	elif action.begins_with(HOTBAR_PREFIX):
 		keys.append(KEY_1 + int(action.trim_prefix(HOTBAR_PREFIX)) - 1)
 	else:
-		var layout := int(action.substr(1, 1))  # "p2_up" -> 2
-		var move := action.substr(3)  # "p2_up" -> "up"
-		keys.append(KEYBOARD[layout][move])
-		if layout == 1 and move == "use":
+		var move := action.substr(3)  # "p1_up" -> "up"
+		keys.append(KEYBOARD[move])
+		if move == "use":
 			keys.append(KEY_E)  # a second key for using and mining
-		elif layout == 1 and move == "undo":
+		elif move == "undo":
 			keys.append(KEY_MASK_CTRL | KEY_Z)  # Ctrl+Z undoes too
 	return keys
 
@@ -180,35 +164,31 @@ static func key_name(action: String) -> String:
 	return key_text(keys_of(action)[0])
 
 
-## `text` with each "{action}" replaced by that action's key now on `player`'s keyboard half, so hints
-## follow a rebind: "{load}: load ore" -> "F: load ore". Also takes "{move}" ("WASD"), "{use_keys}" and
-## "{undo_keys}" (every key, "Space / E") and "{hotbar}" ("1-5"). No player means player 1.
-static func with_keys(text: String, player: Player = null) -> String:
+## `text` with each "{action}" replaced by that action's key now, so hints follow a rebind: "{load}: load ore" ->
+## "F: load ore". Also takes "{move}" ("WASD"), "{use_keys}" and "{undo_keys}" (every key, "Space / E") and
+## "{hotbar}" ("1-5").
+static func with_keys(text: String) -> String:
 	if not "{" in text:
 		return text
-	var layout := player.controls_index() if player != null and KEYBOARD.has(player.controls_index()) else 1
-	return text.format(_placeholders(layout))
+	return text.format(_placeholders())
 
 
-## {placeholder of `with_keys`: key name} for keyboard half `layout`. Hints ask on every frame, so the names are
-## kept until a binding changes.
-static func _placeholders(layout: int) -> Dictionary:
+## {placeholder of `with_keys`: key name}. Hints ask on every frame, so the names are kept until a binding changes.
+static func _placeholders() -> Dictionary:
 	var bindings := GameSettings.key_bindings.hash()
-	if bindings != _placeholders_for:
-		_placeholders_for = bindings
-		_placeholders_of.clear()
-	if _placeholders_of.has(layout):
-		return _placeholders_of[layout]
+	if bindings == _placeholders_for and not _placeholder_names.is_empty():
+		return _placeholder_names
+	_placeholders_for = bindings
 	var names := {}
 	for action: String in ACTIONS:
-		names[action] = _hint_key(keys_of("p%d_%s" % [layout, action])[0])
+		names[action] = _hint_key(keys_of("p1_" + action)[0])
 	for action: String in SHARED_KEYS:
 		names[action] = _hint_key(keys_of(action)[0])
 	for action: String in ["use", "undo"]:
-		names[action + "_keys"] = " / ".join(keys_of("p%d_%s" % [layout, action]).map(_hint_key))
-	names["move"] = _move_text(layout)
+		names[action + "_keys"] = " / ".join(keys_of("p1_" + action).map(_hint_key))
+	names["move"] = _move_text()
 	names["hotbar"] = _hotbar_text()
-	_placeholders_of[layout] = names
+	_placeholder_names = names
 	return names
 
 
@@ -217,10 +197,10 @@ static func _hint_key(code: int) -> String:
 	return "Esc" if text == "Escape" else text
 
 
-static func _move_text(layout: int) -> String:
+static func _move_text() -> String:
 	var names: Array[String] = []
 	for direction: String in ["up", "left", "down", "right"]:  # this order spells WASD
-		names.append(_hint_key(keys_of("p%d_%s" % [layout, direction])[0]))
+		names.append(_hint_key(keys_of("p1_" + direction)[0]))
 	if names == ["Up", "Left", "Down", "Right"]:
 		return "Arrows"
 	var letters := names.all(func(key: String) -> bool: return key.length() == 1)
@@ -299,36 +279,11 @@ static func pad_device(id: int) -> String:
 	return PAD_PREFIX + str(id)
 
 
-## The device an event came from (KEYS_LEFT, KEYS_RIGHT or a pad), or "" for a key outside both halves.
-static func device_of(event: InputEvent) -> String:
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		return pad_device(event.device)
-	if event is InputEventMouse:
-		return KEYS_LEFT
-	var key := event as InputEventKey
-	if key == null:
-		return ""
-	# Combos first: with J on one half and Ctrl+J on the other, pressing Ctrl+J means the Ctrl+J half.
-	for combos: bool in [true, false]:
-		for half: String in HALVES:
-			for code: int in _half_keys(HALVES[half]):
-				if (code & KEY_MODIFIER_MASK != 0) == combos and _presses(key, code):
-					return half
-	return ""
-
-
 ## True when `event` is someone reaching for a device: a fresh key or button press, or a firm stick tilt.
 static func is_wake(event: InputEvent) -> bool:
 	if event is InputEventJoypadMotion:
 		return absf((event as InputEventJoypadMotion).axis_value) >= AXIS_WAKE
 	return event.is_pressed() and not event.is_echo()
-
-
-## True when `event` presses the join button of a pad (A). The keyboard joins from the pause menu.
-static func is_join_press(event: InputEvent) -> bool:
-	if not event.is_pressed() or event.is_echo():
-		return false
-	return event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == PAD_JOIN
 
 
 ## Lets any pad confirm and go back in the menus. Off in a run, where A and B belong to the players.
@@ -343,27 +298,10 @@ static func set_menu_pad(on: bool) -> void:
 			InputMap.action_erase_event(action, press)
 
 
-## Whether `event` is the key `code`. Like the InputMap, extra held modifiers do not matter,
-## but the ones in `code` must be held: Shift+Enter presses Enter, plain J does not press Ctrl+J.
-static func _presses(event: InputEventKey, code: int) -> bool:
-	return event.physical_keycode == (code & KEY_CODE_MASK) \
-			and code & KEY_MODIFIER_MASK & ~event.get_modifiers_mask() == 0
-
-
-## Every key of keyboard layout `layout`, the extra player 1 keys included.
-static func _half_keys(layout: int) -> Array:
-	var out: Array = []
+func _bind_keys(prefix: String) -> void:
 	for action: String in ACTIONS:
-		for code in keys_of("p%d_%s" % [layout, action]):
-			out.append(code)
-	return out
-
-
-func _bind_keys(prefix: String, layout: int) -> void:
-	for action: String in ACTIONS:
-		for code in keys_of("p%d_%s" % [layout, action]):
+		for code in keys_of("p1_" + action):
 			_add_key(prefix + action, code)
-	_add_key(prefix + LEAVE, keys_of("p%d_cancel" % layout)[0])
 
 
 func _bind_pad(prefix: String, id: int) -> void:
@@ -378,7 +316,6 @@ func _bind_pad(prefix: String, id: int) -> void:
 			_add_button(prefix + action, id, PAD_BUTTONS[action])
 		elif PAD_ONLY_BUTTONS.has(action):
 			_add_button(prefix + action, id, PAD_ONLY_BUTTONS[action])
-	_add_button(prefix + LEAVE, id, PAD_LEAVE)
 
 
 ## Swaps the pad buttons of the shared actions for those of player 1's pads; their keys stay.

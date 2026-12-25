@@ -1,6 +1,6 @@
 # Meadow kit · #101
 
-![Unit-scale boulder, planting and colonist above the five individual models](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/sheet.jpg)
+![Unit-scale boulder, planting and colonist above the five individual models](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/sheet.jpg)
 
 ## Instancing handoff for #105
 
@@ -30,10 +30,10 @@ Shared material alone does not batch different meshes.
 
 | Zoom | Original demo | Fixed preview beds |
 | --- | --- | --- |
-| 1.25× | [Before](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/before-1.25.jpg) | [After](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/after-1.25.jpg) |
-| 2.0× | [Before](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/before-2.0.jpg) | [After](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/after-2.0.jpg) |
+| 1.25× | [Before](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/before-1.25.jpg) | [After](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/after-1.25.jpg) |
+| 2.0× | [Before](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/before-2.0.jpg) | [After](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/after-2.0.jpg) |
 
-[Normal play with the HUD while walking left](https://github.com/qdderuiter/planet-colony-survivor/blob/3fdddca0/docs/art-direction/meadow/hud.jpg)
+[Normal play with the HUD while walking left](https://github.com/qdderuiter/mossfall-colony/blob/3fdddca0/docs/art-direction/meadow/hud.jpg)
 
 Base d188f230882caaa5a75aa3888f253e85a18c1669, Windows, Godot 4.7.2 stable,
 Forward+ Vulkan, 1600×900. The preview adds 12 fixed beds to the same demo to judge

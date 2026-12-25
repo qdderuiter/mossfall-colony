@@ -11,7 +11,7 @@ const IRON_PLATE_BATCH_SECONDS := 1.0  # one tick, short of the 3 s batch so no 
 
 
 func run() -> bool:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	world.power.ratio = 1.0
 	var spot := _open_block(world, Vector2i(3, 3), 2)

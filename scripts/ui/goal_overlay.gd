@@ -4,8 +4,9 @@ extends Control
 ## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
 ## keeps running while the game is paused.
 
+const HUD_PANEL := {"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker", "gets": {"top_bar": "TopBar"}}
 const LINE_GAP := 6.0  # px under the top bar's clusters, or under its status chip
-const PILL_RADIUS := 10
+const PILL_RADIUS := UiSpace.RADIUS_HUD
 const SCREEN_MARGIN := 16.0  # kept free at both sides of a narrow view
 const LINE_H := 30.0
 const LINE_MAX_W := 520.0

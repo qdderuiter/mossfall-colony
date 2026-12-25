@@ -3,6 +3,8 @@ extends Control
 ## What fishing puts on screen: the cast power bar and the reel-in cue over a fishing player's head, and the
 ## catch card. Draws from each player's Fishing state; the HUD only adds the node and registers players.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "FishingHud", "when": "start", "order": 1300, "each_player": "add_player"}
 const HEAD_M := 2.4  # height above the ground (m) the bar floats at, clear of the helmet
 const BAR_SIZE := Vector2(84.0, 12.0)
 const BAR_PAD := 2.0

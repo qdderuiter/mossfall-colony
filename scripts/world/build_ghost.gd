@@ -203,7 +203,7 @@ func cost_parts() -> Array[Dictionary]:
 func placement_hint() -> String:
 	if player != null and player.placing_id != "" and Buildings.upgrade_from(player.placing_id) != "":
 		return UPGRADE_HINT
-	return InputSetup.with_keys(HINT_TEXT, player) if GameSettings.buildings_placed < HINT_LIMIT else ""
+	return InputSetup.with_keys(HINT_TEXT) if GameSettings.buildings_placed < HINT_LIMIT else ""
 
 
 ## Where the player's tag over the ghost should hang (3D).

@@ -33,7 +33,7 @@ func prev_interact(player: Player) -> String:
 
 
 func use_hint(player: Player) -> String:
-	return InputSetup.with_keys(HINT_SEPARATOR.join(["{use}: drive", "{load}: store", "{prev}: take"]), player)
+	return InputSetup.with_keys(HINT_SEPARATOR.join(["{use}: drive", "{load}: store", "{prev}: take"]))
 
 
 func info_text() -> String:

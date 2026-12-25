@@ -6,11 +6,11 @@ extends Node3D
 ## The deposit models changed: one appeared, went or swapped to another mesh.
 signal props_changed
 
-const LOADING_SLICE_MS := 50  # longest run of prop making between two frames of the loading screen
 const SPRITE_SHADE := Color(0.18, 0.2, 0.34)  # sprite tint at night (they are pre-lit, so we dim them by hand)
 const TINT_STEP := 0.02  # daylight change that triggers a sprite re-tint
 ## Models of a harvestable palm, picked per cell: two of each full palm to one pup, so most read as trees.
 const PALM_VARIANTS: Array[String] = ["palm_tall", "palm_tall", "palm_leaning", "palm_leaning", "palm_pup"]
+const PALM_MODEL := "res://assets/models/trees/%s.glb"  # the file of a PALM_VARIANTS entry
 const PALM_PUP_DEPOSIT_SCALE := 2.0  # the pup GLB is 0.38 m high: too small to read as a tree with wood in it
 const ALPHA_CUT := 0.4  # sprite pixels more transparent than this are cut away
 const CLUMP_TYPE := "rock"  # the only deposit that gets a grass clump beside it
@@ -50,6 +50,7 @@ const HASH_Y := 19349663
 const HASH_MASK := 0xFFFFFF  # keeps the hash small and positive
 const ROCK_PALETTE_SHIFT := 16  # Fold the high byte into the low bits to vary nearby boulder colours.
 const PROP_CHUNK := 64  # cells per side of a batch: the deposit models and clumps of one chunk share MultiMeshes (few per model, so big batches cost little)
+const NO_TASK := -1  # WorkerThreadPool hands out task ids from 0
 
 var world: World
 var terrain: TerrainView
@@ -68,6 +69,36 @@ var _clump_mesh: ArrayMesh  # shared by every clump, built on first use
 var _clump_mats: Array[StandardMaterial3D] = []  # one shared material per colour variant
 var _tint := -1.0
 
+static var _ahead_task := NO_TASK  # the WorkerThreadPool task of `load_models_ahead`
+static var _ahead_models: Array[Resource] = []  # what that task has read, held until the props have their meshes
+
+
+## Starts reading every deposit model on a worker thread and returns at once. The `setup` that follows finds them in
+## memory: read as the first prop of each kind came by, they took 0.4 s out of the loading screen's frames. One
+## thread reads them one after the other, because twenty at once held the screen still for a quarter of a second.
+static func load_models_ahead() -> void:
+	if _ahead_task != NO_TASK:
+		return
+	var paths := model_paths()
+	_ahead_task = WorkerThreadPool.add_task(func() -> void:
+		for path in paths:
+			_ahead_models.append(load(path)))
+
+
+## Every model file a deposit can be drawn with.
+static func model_paths() -> PackedStringArray:
+	var paths := {}  # path -> true, because PALM_VARIANTS names a model more than once
+	for palm in PALM_VARIANTS:
+		paths[PALM_MODEL % palm] = true
+	for type: String in Items.DEPOSITS:
+		if Items.is_tree(type):
+			continue  # the palms are in already, and the other trees are sprites
+		for variant in Items.VARIANTS:
+			var path := Items.model_path(type, variant)
+			if ResourceLoader.exists(path):
+				paths[path] = true
+	return PackedStringArray(paths.keys())
+
 
 ## With `frames` the props are made over several frames, for the loading screen.
 func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> void:
@@ -76,19 +107,81 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 	name = "PropView"
 	_palm_seed = world.gen.seed_value
 	_bulk = true
-	var slice_start := Time.get_ticks_msec()
-	for c: Vector2i in world.gen.deposits:
-		refresh_prop(c)
-		# by time, not count: the first prop of each model also loads it
-		if frames != null and Time.get_ticks_msec() - slice_start >= LOADING_SLICE_MS:
-			await frames.process_frame
-			slice_start = Time.get_ticks_msec()
+	if _ahead_task != NO_TASK:
+		while frames != null and not WorkerThreadPool.is_task_completed(_ahead_task):
+			await frames.process_frame  # a model still being read would hold up the first prop that asks for it
+		WorkerThreadPool.wait_for_task_completion(_ahead_task)
+		_ahead_task = NO_TASK
+	if frames == null and WorldReuse.on:
+		_reuse_props()
+	else:
+		var slice_end := FrameBudget.loading_slice_end()
+		for c: Vector2i in world.gen.deposits:
+			refresh_prop(c)
+			# by time, not count: the first prop of each model also loads it
+			if frames != null and FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 	_bulk = false
 	_flush_chunks()
+	_ahead_models.clear()  # `_prop_meshes` holds every mesh in use
 	world.deposit_depleted.connect(refresh_prop)
 	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
+
+
+## Takes where the models and clumps stand from an earlier view of the same world (see WorldReuse), or places them. The
+## copy is this view's own to change. The sprites are nodes, so every view makes its own.
+func _reuse_props() -> void:
+	_prop_meshes = WorldReuse.take("prop meshes", [], _read_models, _with_new_materials)
+	var placed: Array = WorldReuse.take("props", _prop_inputs(), func() -> Array:
+		for c: Vector2i in world.gen.deposits:
+			refresh_prop(c)
+		return [_models, _clumps, _batch_cells],
+		func(kept: Array) -> Array: return kept.duplicate(true))
+	_models = placed[0]
+	_clumps = placed[1]
+	_batch_cells = placed[2]
+	for chunk: Vector2i in _batch_cells:
+		_dirty_chunks[chunk] = true
+	if not _clumps.is_empty() and _clump_mesh == null:
+		_build_clump()
+	for c: Vector2i in world.gen.deposits:
+		if not has_prop(c) and world.building_at(c) == null:
+			_refresh_sprite_prop(c, world.sprite_info(c))
+
+
+## Every deposit model as {path: [mesh, the material of each surface]}. The files stay the same during a run, so
+## nothing goes in the key.
+func _read_models() -> Dictionary:
+	var models := {}
+	for path in model_paths():
+		var mesh := _prop_mesh(path)
+		models[path] = [mesh, range(mesh.get_surface_count()).map(
+			func(i: int) -> Material: return mesh.surface_get_material(i).duplicate())]
+	return models
+
+
+## The meshes of `models` by path. Godot shares a mesh between all who draw it, so each view puts new materials on it:
+## what an earlier test did to the old ones is gone.
+static func _with_new_materials(models: Dictionary) -> Dictionary:
+	var meshes := {}
+	for path: String in models:
+		var mesh: Mesh = models[path][0]
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i, (models[path][1][i] as Material).duplicate())
+		meshes[path] = mesh
+	return meshes
+
+
+## Everything `refresh_prop` reads for a model or a clump besides constants and the model files. What it reads from now
+## on belongs in here too, or a test can get the props of another world.
+func _prop_inputs() -> Array:
+	var gen := world.gen
+	var covered := gen.deposits.keys().filter(func(c: Vector2i) -> bool: return world.building_at(c) != null)
+	return [gen.seed_value, gen.grid, hash(gen.regions), hash(gen.deposits), terrain.height_hash(), covered,
+		_view_ppm, _view_fwd]
 
 
 ## The sprites are pre-lit, so they get a hand-made night tint. The sun lights the models.
@@ -181,7 +274,7 @@ func _model_path_for(cell: Vector2i, type: String) -> String:
 	if type == "tree_palm":
 		# Shifting x by the seed reshuffles the hash; the low byte is dropped because it barely varies.
 		var pick := (_cell_hash(cell + Vector2i(_palm_seed, 0)) >> 8) % PALM_VARIANTS.size()
-		return "res://assets/models/trees/%s.glb" % PALM_VARIANTS[pick]
+		return PALM_MODEL % PALM_VARIANTS[pick]
 	if Items.is_tree(type):
 		return ""
 	var variant_hash := _cell_hash(cell)

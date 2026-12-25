@@ -856,7 +856,7 @@ func _use_machine(machine: Building, action := "p1_use") -> void:
 	await _face(stand, cell)
 	await _press_use(2, action)
 	if player.panel_machine != null:
-		player.close_panel()
+		player.screen.close()
 
 
 # --- Report ---------------------------------------------------------------------

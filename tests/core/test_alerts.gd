@@ -157,18 +157,21 @@ func _test_alerts() -> void:
 	var strip_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON, strip.size.y))
 	var menu: BuildMenu = main.hud.menus[0]
 	var top_bar: TopBar = main.hud.top_bar
+	p.build_state = Player.BuildState.MENU
+	await get_tree().process_frame
 	for view in [Vector2(1600, 900), Vector2(1280, 720)]:
-		var dock_top: float = view.y - BuildMenu.BOTTOM - BuildMenu.DOCK_H
+		main.hud._fit_bars(view)
+		menu._place_dock(view)
+		var dock_top: float = menu.dock_rect().position.y
 		var bar_rect := Rect2(Vector2((view.x - top_bar.size.x) * 0.5, TopBar.TOP), top_bar.size)
 		var chip_rect := Rect2(Vector2((view.x - GoalOverlay.LINE_MAX_W) * 0.5, GoalOverlay.TOAST_Y), Vector2(GoalOverlay.LINE_MAX_W, 120.0))
 		var tall_rect := Rect2(AlertStrip.POS, Vector2(AlertStrip.ICON + 260.0, (Alerts.MAX_SHOWN + 1) * (AlertStrip.ICON + AlertStrip.GAP)))
 		check(strip_rect.end.y < dock_top and tall_rect.end.y < dock_top and not strip_rect.intersects(bar_rect) and not tall_rect.intersects(bar_rect)
 			and not tall_rect.intersects(chip_rect) and strip_rect.position.y > 30.0,
 			tag + "strip clear of the top bar, goal chip and build dock at %dx%d" % [view.x, view.y])
-	p.build_state = Player.BuildState.MENU
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(menu.visible and not Rect2(strip.position, strip.size).intersects(Rect2(menu.position, menu.size)), tag + "the strip does not overlap an open build dock")
+	check(menu.visible and not Rect2(strip.position, strip.size).intersects(menu.dock_rect()), tag + "the strip does not overlap an open build bar")
 	p.build_state = Player.BuildState.NONE
 	# Mute persists in settings.cfg; the chime is off by default.
 	strip.mute("drill_full")

@@ -15,7 +15,7 @@ func info_text() -> String:
 
 
 func use_hint(player: Player) -> String:
-	return InputSetup.with_keys("{use}: send everyone back to work" if world.colony.festivals.active else "{use}: sit", player)
+	return InputSetup.with_keys("{use}: send everyone back to work" if world.colony.festivals.active else "{use}: sit")
 
 
 func interact(player: Player) -> String:

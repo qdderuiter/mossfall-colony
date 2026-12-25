@@ -7,7 +7,8 @@ extends Node3D
 const WIRE_MODEL := "res://assets/models/buildings/power_cable.glb"  # one metre along +Z
 const RUN_SHADER := preload("res://scripts/world/cable_run.gdshader")
 const LENS_SHADER := preload("res://scripts/world/cable_lens.gdshader")
-const POLE_TOP_M := 2.88  # height of the pole's upper collar, where wires are tied
+const ARM_REACH_M := 0.80  # pylon middle arm: pole centre to each insulator, along the model's X
+const WIRE_HEIGHT_M := 2.58  # under those insulators
 const ROOF_MIN_M := 1.0  # wire height on a building that has no model to measure
 const GROUND_LIFT_M := 0.035  # half sunk, so grass hides part of the cable
 const CABLE_RADIUS_M := 0.055
@@ -17,6 +18,11 @@ const PLUG_HEIGHT_M := 0.12
 const INTO_BUILDING_M := 0.25  # how far a cable runs on past the cell edge, so it meets the model
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
+## Each pole and its turn about +Y (radians) after a rebuild. For the view only: `rot` is what is saved.
+signal poles_turned(yaws: Dictionary)
+
+var pole_yaws := {}
+var wire_ends: Array[PackedVector3Array] = []  # both ends of each wire; kept because headless cannot read a MultiMesh back
 var posts := {}  # cell of each cable with a plug -> true while its network has a power source
 var run_powered: Array[bool] = []  # per ground piece; kept because headless cannot read a MultiMesh back
 var world: World
@@ -80,10 +86,16 @@ static func _apart(a: Building, b: Building) -> float:
 
 
 func rebuild() -> void:
+	var pairs := wire_pairs(world)
+	pole_yaws = _yaws(pairs)
+	wire_ends.clear()
+	for pair in pairs:
+		_string(_tips(pair[0]), _tips(pair[1]))
 	var wires: Array[Transform3D] = []
-	for pair in wire_pairs(world):
-		wires.append(_between(_wire_end(pair[0]), _wire_end(pair[1])))
+	for ends in wire_ends:
+		wires.append(_between(ends[0], ends[1]))
 	_fill(_wires, wires)
+	poles_turned.emit(pole_yaws)
 	posts.clear()
 	var runs: Array[Transform3D] = []
 	run_powered.clear()
@@ -150,9 +162,60 @@ static func _set_powered(batch: MultiMesh, powered: Array[bool]) -> void:
 		batch.set_instance_custom_data(i, Color(1.0 if powered[i] else 0.0, 0.0, 0.0))
 
 
-func _wire_end(b: Building) -> Vector3:
-	var height := POLE_TOP_M if b is PowerPole else maxf(StatusLamps.model_bounds(b.id, b.rot).end.y, ROOF_MIN_M)
-	return _ground(b.global_position) + Vector3.UP * height
+## Turns every pole so that its arms (model X) are square to its pole-to-pole line. A pole with no other pole
+## keeps the way it was placed.
+func _yaws(pairs: Array[Array]) -> Dictionary:
+	var lines := {}  # pole -> directions (map px) to the poles it is wired to
+	for pair in pairs:
+		if pair[0] is PowerPole and pair[1] is PowerPole:
+			var way: Vector2 = (pair[1].global_position - pair[0].global_position).normalized()
+			lines.get_or_add(pair[0], []).append(way)
+			lines.get_or_add(pair[1], []).append(-way)
+	var out := {}
+	for b: Building in world.buildings.values():
+		if not b is PowerPole:
+			continue
+		if not lines.has(b):
+			out[b] = b.rot * -PI / 2.0
+			continue
+		var ways: Array = lines[b]
+		var sum := Vector2.ZERO  # doubled angles, so that both ways along one line count the same
+		for way: Vector2 in ways:
+			sum += Vector2.from_angle(way.angle() * 2.0)
+		var axis := Vector2.from_angle(sum.angle() / 2.0)
+		if sum.length() < 0.01:  # a right-angle corner: split it
+			var first: Vector2 = ways[0]
+			var across: Vector2 = first - (ways[1] as Vector2)
+			axis = first if across.is_zero_approx() else across.normalized()
+		out[b] = atan2(axis.x, axis.y)
+	return out
+
+
+## Where wires can be tied on `b`: both arm tips of a pole, else the middle of the roof.
+func _tips(b: Building) -> PackedVector3Array:
+	var ground := _ground(b.global_position)
+	if not b is PowerPole:
+		return PackedVector3Array([ground + Vector3.UP * maxf(StatusLamps.model_bounds(b.id, b.rot).end.y, ROOF_MIN_M)])
+	var arm := Basis(Vector3.UP, pole_yaws[b]) * Vector3(ARM_REACH_M, 0.0, 0.0)
+	var middle := ground + Vector3.UP * WIRE_HEIGHT_M
+	return PackedVector3Array([middle + arm, middle - arm])
+
+
+## Two poles get a wire from each tip, on the pairing that does not cross. Anything else gets one, between the
+## nearest tips.
+func _string(a: PackedVector3Array, b: PackedVector3Array) -> void:
+	if a.size() == 2 and b.size() == 2:
+		if a[0].distance_to(b[1]) + a[1].distance_to(b[0]) < a[0].distance_to(b[0]) + a[1].distance_to(b[1]):
+			b.reverse()
+		for i in 2:
+			wire_ends.append(PackedVector3Array([a[i], b[i]]))
+		return
+	var best := PackedVector3Array([a[0], b[0]])
+	for from in a:
+		for to in b:
+			if from.distance_to(to) < best[0].distance_to(best[1]):
+				best = PackedVector3Array([from, to])
+	wire_ends.append(best)
 
 
 ## Places a model of one metre along +Z so that it runs from `a` to `b`, keeping its thickness.

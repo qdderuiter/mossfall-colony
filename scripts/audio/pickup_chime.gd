@@ -6,18 +6,9 @@ extends Node
 const RESET_IDLE := 2.0  # game seconds without a pickup before the pitch streak resets to +0
 const MAX_SEMITONES := 8  # maximum pitch rise (+8 semitones, a minor sixth)
 const SEMITONES_PER_OCTAVE := 12.0  # equal-temperament semitones per octave
-const BASE_HZ := 587.33  # D5 fundamental frequency for the warm pickup chime
-const OCTAVE_MIX := 0.26  # amplitude of the soft octave harmonic relative to the fundamental
-const ATTACK_SECONDS := 0.005  # short fade-in to avoid clicks
-const DECAY_BASE := 24.0  # exponential decay rate of the fundamental
-const DECAY_OCTAVE := 38.0  # faster decay on the upper harmonic for a mellow bell tone
-const DURATION := 0.15  # clip length in seconds
-const MIX_RATE := 22050  # PCM sample rate in Hz
-const PEAK_AMP := 13500.0  # 16-bit PCM peak amplitude (out of 32767)
+const CLIP := preload("res://assets/audio/pickup.wav")  # the owner's pick (#1017)
 const VOLUME_DB := -14.0  # playback volume matching footsteps
 const VOICE_POOL := 4  # pooled AudioStreamPlayers so rapid pickups overlap cleanly
-
-static var _shared_stream: AudioStreamWAV
 
 var semitones := 0
 var idle_time := RESET_IDLE
@@ -28,10 +19,9 @@ var _voice_index := 0
 
 func _ready() -> void:
 	GameSettings.ensure_buses()
-	var stream := _stream()
 	for i in VOICE_POOL:
 		var p := AudioStreamPlayer.new()
-		p.stream = stream
+		p.stream = CLIP
 		p.bus = GameSettings.BUS_SFX
 		p.volume_db = VOLUME_DB
 		add_child(p)
@@ -85,25 +75,3 @@ func play_pickup() -> float:
 		voice.pitch_scale = pitch
 		voice.play()
 	return pitch
-
-
-static func _stream() -> AudioStreamWAV:
-	if _shared_stream != null:
-		return _shared_stream
-	var samples := int(MIX_RATE * DURATION)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in samples:
-		var t := float(i) / float(MIX_RATE)
-		var attack := clampf(t / ATTACK_SECONDS, 0.0, 1.0)
-		var tail := 1.0 - float(i) / float(samples)
-		var wave := sin(TAU * BASE_HZ * t) * exp(-t * DECAY_BASE) \
-			+ sin(TAU * BASE_HZ * 2.0 * t) * OCTAVE_MIX * exp(-t * DECAY_OCTAVE)
-		var sample := clampi(roundi(wave * attack * tail * PEAK_AMP), -32767, 32767)
-		data.encode_s16(i * 2, sample)
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = MIX_RATE
-	wav.data = data
-	_shared_stream = wav
-	return wav

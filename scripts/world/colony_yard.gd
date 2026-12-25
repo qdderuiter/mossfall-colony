@@ -117,6 +117,14 @@ func rebuild_dirty() -> void:
 	_rebuild(FrameBudget.NONE)
 
 
+## `rebuild_dirty` behind a loading screen: the tiles are made on their threads while `frames` go by, where waiting
+## for them held the screen still for a quarter of a second.
+func rebuild_dirty_over(frames: SceneTree) -> void:
+	while is_busy():
+		_rebuild(FrameBudget.loading_slice_end())
+		await frames.process_frame
+
+
 ## True while tiles wait for a rebuild (edge cover reads the soil, so it waits for them).
 func is_busy() -> bool:
 	return _trails_stale or not _dirty.is_empty() or not _tasks.is_empty() or not _compose.is_empty()
@@ -170,6 +178,17 @@ func soil_at(cell: Vector2i) -> float:
 	var img: Image = _images[t]
 	var local := cell - t * TILE_CELLS
 	return img.get_pixel(local.x * TEX_PPC + TEX_PPC / 2, local.y * TEX_PPC + TEX_PPC / 2).a
+
+
+## A hash of what `soil_at` returns for every cell.
+func soil_hash() -> int:
+	var soil := {}
+	for t: Vector2i in _images:
+		for y in TILE_CELLS:
+			for x in TILE_CELLS:
+				var cell := t * TILE_CELLS + Vector2i(x, y)
+				soil[cell] = soil_at(cell)
+	return hash(soil)
 
 
 ## A stable hash of every tile image, to compare yards built in different ways.

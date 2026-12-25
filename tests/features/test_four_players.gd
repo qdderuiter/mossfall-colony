@@ -77,7 +77,7 @@ func _test_four() -> void:
 		var apart := await _apart(main, i)
 		check(seats == [1, 2, 3, 4] and apart <= NEAR_PX,
 			"client %d sees all four players where the host has them (%s, %.1f px)" % [i, seats, apart])
-	check(main.coop.join_remote(9999) == 0 and not main.coop.can_join(), "a fifth player finds the colony full")
+	check(main.coop.join_remote(9999) == 0 and main.coop.free_index() == 0, "a fifth player finds the colony full")
 
 	var field := _open_block(world, FIELD, 3)
 	await _test_rover(main, field)

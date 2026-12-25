@@ -35,7 +35,8 @@ var _nodes := {}  # chunk -> Array[MultiMeshInstance3D]
 var _vents_shown := false  # did the last build keep clear of the vents?
 
 
-func setup(p_world: World, p_terrain: TerrainView) -> void:
+## With `frames` the plants are placed over several frames, for the loading screen.
+func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> void:
 	world = p_world
 	terrain = p_terrain
 	name = "ShoreScatter"
@@ -44,9 +45,13 @@ func setup(p_world: World, p_terrain: TerrainView) -> void:
 		_meshes[id] = ModelLoader.mesh_instances(model)[0].mesh
 		model.free()
 	_vents_shown = world.vents.enabled
-	_find_coast()
+	await FrameBudget.off_main(_find_coast, frames)
+	var slice_end := FrameBudget.loading_slice_end()
 	for chunk: Vector2i in _coast:
 		_build_chunk(chunk)
+		if frames != null and FrameBudget.passed(slice_end):
+			await frames.process_frame
+			slice_end = FrameBudget.loading_slice_end()
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
 	world.building_upgraded.connect(_on_building_changed)
@@ -65,6 +70,7 @@ func items() -> Array[Dictionary]:
 	return out
 
 
+## Reads the whole map and touches nothing but `_coast` and `_coast_cells`, so `setup` may run it on a worker thread.
 func _find_coast() -> void:
 	for y in world.gen.grid:
 		for x in world.gen.grid:
