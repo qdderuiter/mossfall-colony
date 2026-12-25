@@ -70,7 +70,7 @@ const MIN_BAR_CLEARANCE := 84.0  # px above the screen bottom the bags always ke
 const TOAST_ROOM := 60.0  # px a paste toast needs over the bars, kept free of world tags
 ## The row a panel declares on its own script as `HUD_PANEL`, with the value of each field it may leave out.
 const PANEL_SHAPE := {
-	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field (`TopBar` fills `top_bar`)
+	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field, if it has one (`TopBar` fills `top_bar`); a new panel needs no field, its script can give a typed `static func of(hud)`
 	"when": "",  # when the HUD builds it: "start" (with the HUD), "goals", "stats", or "player" (one for each, their number after the name)
 	"order": 0,  # its place in the draw order: over the children of a lower `order`
 	"anchor": Control.PRESET_TOP_LEFT,  # the screen corner or centre it hangs on...
@@ -83,7 +83,7 @@ const PANEL_SHAPE := {
 	"first_player": "",  # its method called with the first player's world and that player
 	"toggle": "",  # the input action that opens and closes it, with its method `toggle()`
 	"closes_on": "",  # the input action that closes it while it is visible, with its method `close()`: "p1_cancel", which is Esc and a pad's B
-	"cancel_order": 0,  # with more panels open, that action closes only the one with the highest; its `order` when left out
+	"cancel_order": 0,  # with more panels open, that action closes only the one with the highest, or of equal ones the one on top; its `order` when left out
 	"closes_in_menus": true,  # whether that action also closes it while someone types or a menu is open
 	"yields_to_players": false,  # whether it stays open while that action ends something of a player's own
 }
@@ -151,18 +151,11 @@ var juice: Juice
 var sfx: Sfx
 var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
-var _rows := {}  # panel script -> its row with every field of PANEL_SHAPE, in the order `add_panel` got them
+var panel_roots: PackedStringArray = ["res://scripts/ui", "res://scripts/features"]  # where the HUD finds its panels; a test adds a folder of its own before the HUD enters the tree
+var _rows := {}  # panel script -> its row with every field of PANEL_SHAPE, in draw order once the HUD is ready
 var _panels: Array[Control] = []  # the panels built so far
 var _toggles := {}  # each panel with a `toggle` -> that input action
 var _closers: Array[Control] = []  # the panels with a `closes_on`, the highest `cancel_order` first
-
-
-## Lists the panels every HUD builds, in draw order.
-func _init() -> void:
-	for script: Script in [QuickHotbar, TopBar, EventDialog, RecipeBook, AlertStrip, SettlerCard, NameDialog, DepositList,
-			PinnedRecipesPanel, WorkPanel, FishingHud, Minimap, WorldMap,
-			InventoryBar, RemoveDialog, BuildMenu, GoalOverlay, ColonyLog, MailboxDialog, TradeDialog, StatsPanel]:
-		add_panel(script)
 
 
 ## Lists `script`, a panel with a `HUD_PANEL` row, for this HUD to build. Call it before the HUD enters the tree.
@@ -170,6 +163,21 @@ func add_panel(script: Script) -> void:
 	var row: Dictionary = script.get_script_constant_map().HUD_PANEL
 	assert(PANEL_SHAPE.has_all(row.keys()), "%s: HUD_PANEL has a field PANEL_SHAPE does not know" % script.resource_path)
 	_rows[script] = PANEL_SHAPE.merged({"cancel_order": row.get("order", PANEL_SHAPE.order)}, true).merged(row, true)
+
+
+## Lists every panel below `panel_roots` and puts the list in draw order. Panels of one `order` keep the order of their
+## paths, after those `add_panel` got.
+func _find_panels() -> void:
+	for script in DeclaredScripts.with_constant(&"HUD_PANEL", panel_roots):
+		add_panel(script)
+	var places: Array[Array] = []
+	for script: Script in _rows:
+		places.append([_rows[script].order, places.size(), script])
+	places.sort()
+	var sorted := {}
+	for place in places:
+		sorted[place[2]] = _rows[place[2]]
+	_rows = sorted
 
 
 ## The help screen as plain text, with player 1's keys.
@@ -222,6 +230,7 @@ func _ready() -> void:
 	_help.visible = false
 	_place(_help, ORDER_NOTICES)
 	_build_weather_chips()
+	_find_panels()
 	_build_panels("start")
 	_update_key_texts()
 
@@ -281,7 +290,14 @@ func _build_panels(when: String, what: Object = null) -> void:
 			_toggles[panel] = row.toggle
 		if row.closes_on != "":
 			_closers.append(panel)
-	_closers.sort_custom(func(a: Control, b: Control) -> bool: return _rows[a.get_script()].cancel_order > _rows[b.get_script()].cancel_order)
+	_closers.sort_custom(_closes_before)
+
+
+## Whether a cancel closes `a` before `b`: by `cancel_order`, and at the same one the panel drawn on top.
+func _closes_before(a: Control, b: Control) -> bool:
+	var at_a: int = _rows[a.get_script()].cancel_order
+	var at_b: int = _rows[b.get_script()].cancel_order
+	return at_a > at_b if at_a != at_b else a.get_index() > b.get_index()
 
 
 ## Who has the member a row names: the HUD for "member", its child for "Child.member".
