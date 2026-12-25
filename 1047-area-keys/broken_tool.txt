@@ -1,0 +1,4 @@
+broken tool: files that run everything left out -> FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_file_that_runs_everything_changes_every_key FAIL: test_line_added_to_the_table_changes_the_keys FAIL: test_new_moved_and_deleted_files_change_the_keys 
+broken tool: sweep rule left out -> FAIL: test_script_that_the_sweeps_load_also_changes_the_sweep_keys 
+broken tool: new files left out -> FAIL: test_new_moved_and_deleted_files_change_the_keys 
+broken tool: Godot version left out -> FAIL: test_another_godot_version_changes_every_key 

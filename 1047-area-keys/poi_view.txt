@@ -1,0 +1,4 @@
+area keys that differ after one line added to scripts/world/poi_view.gd:
+> game_version 337aa2a52a3931d9636cf5687efbd1784146ea8872e953c887c9c5cd81355987
+> poi 6ca79905b687a7583ae635ccf7272f52399d53fe533e40b0da0ac96fc1fe872a
+of 121

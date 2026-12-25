@@ -1,0 +1,15 @@
+test_another_godot_version_changes_every_key (test_area_keys.AreaKeysTests.test_another_godot_version_changes_every_key) ... ok
+test_changed_file_changes_the_keys_that_the_picker_names (test_area_keys.AreaKeysTests.test_changed_file_changes_the_keys_that_the_picker_names) ... ok
+test_commit_does_not_change_a_key (test_area_keys.AreaKeysTests.test_commit_does_not_change_a_key) ... ok
+test_edit_that_the_index_hides_changes_the_keys (test_area_keys.AreaKeysTests.test_edit_that_the_index_hides_changes_the_keys) ... ok
+test_empty_godot_version_is_an_error (test_area_keys.AreaKeysTests.test_empty_godot_version_is_an_error) ... ok
+test_every_area_has_a_key (test_area_keys.AreaKeysTests.test_every_area_has_a_key) ... ok
+test_file_that_runs_everything_changes_every_key (test_area_keys.AreaKeysTests.test_file_that_runs_everything_changes_every_key) ... ok
+test_line_added_to_the_table_changes_the_keys (test_area_keys.AreaKeysTests.test_line_added_to_the_table_changes_the_keys) ... ok
+test_new_moved_and_deleted_files_change_the_keys (test_area_keys.AreaKeysTests.test_new_moved_and_deleted_files_change_the_keys) ... ok
+test_script_that_the_sweeps_load_also_changes_the_sweep_keys (test_area_keys.AreaKeysTests.test_script_that_the_sweeps_load_also_changes_the_sweep_keys) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 8.250s
+
+OK
