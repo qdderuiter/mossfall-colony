@@ -218,7 +218,7 @@ AREAS_BY_PATH = {
     "scripts/world/poi.gd": (
         "mining_feel mover_stream palms poi requests roads save trade_items world_events world_reuse worldgen"),
     "scripts/world/poi_view.gd": "poi",
-    "scripts/world/prop_view.gd": "building intro lod_switch menus mining_feel palms scenery tutorial",
+    "scripts/world/prop_view.gd": "building intro lod_switch menus mining_feel palms scenery tutorial world_reuse",
     "scripts/world/road_view.gd": "depots mover_stream roads rover script_errors",
     "scripts/world/rover_view.gd": "rover",
     "scripts/world/sky_drops.gd": (
