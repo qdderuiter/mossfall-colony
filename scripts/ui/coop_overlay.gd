@@ -5,7 +5,7 @@ extends CanvasLayer
 
 const LAYER := PauseMenu.LAYER + 1  # the banner stays readable over the pause menu a disconnect opens
 const EDGE := 24.0  # px kept from the screen edge
-const BANNER_TOP := 96.0  # px from the top: under the top bar and the goal line
+const BANNER_TOP := 96.0  # px from the top: under the goal line
 const NAME_HEAD_M := 2.0  # metres above the ground of the head box the HUD keeps clear of tags (hud.gd HEAD_M)
 const NAME_LIFT := 74.0  # px above that point: the top of that head box (hud.gd HEAD_CLEAR.y - 4)
 const NAME_FONT := 15

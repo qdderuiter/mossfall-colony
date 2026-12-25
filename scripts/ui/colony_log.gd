@@ -11,9 +11,9 @@ const HUD_PANEL := {
 }
 const WIDTH := 400.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const TOP := 88.0  # below the clock, power readout, and toast
+const TOP := 88.0  # below the help badge and the last-event chip
 const BOTTOM_GAP := float(UiSpace.S)  # clearance above the bottom-right minimap
-const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
+const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + StatusBlock.MAX_H + BOTTOM_GAP  # keeps the status and minimap clear
 const PAD := UiSpace.M
 const TITLE_SIZE := 21
 const CHAPTER_SIZE := 13

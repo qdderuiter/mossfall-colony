@@ -6,7 +6,7 @@ extends CenterContainer
 ## [heading, [[key placeholders of `InputSetup.with_keys`], what they do]]
 const GROUPS := [
 	["BASICS", [[["{up}", "{left}", "{down}", "{right}"], "Move"], [["{slow}"], "Walk slowly"], [["{use}"], "Mine, collect, use"], [["{build}"], "Build"], [["{cancel}"], "Back / menu"]]],
-	["LOOK", [[["{camera_rotate_left}", "{camera_rotate_right}"], "Turn camera"], [["Wheel"], "Zoom"], [["{toggle_world_map}"], "Map"], [["{toggle_zones}"], "Zones"], [["{toggle_names}"], "Names"], [["{toggle_stats}"], "Stats"], [["{toggle_recipe_book}"], "Recipes"]]],
+	["LOOK", [[["{camera_rotate_left}", "{camera_rotate_right}"], "Turn camera"], [["Wheel"], "Zoom"], [["{toggle_world_map}"], "Map"], [["{toggle_zones}"], "Zones"], [["{toggle_names}"], "Names"], [["{toggle_goal}"], "Goal"], [["{toggle_stats}"], "Stats"], [["{toggle_recipe_book}"], "Recipes"]]],
 	["SHORTCUTS", [[["Shift", "drag"], "Copy an area"], [["{copy}"], "Copy one building"], [["{paste_layout}"], "Paste"], [["{undo}"], "Undo"], [["{scan}"], "Scanner"], [["{game_pause}"], "Pause"], [["Ctrl", "1-3"], "Speed"]]],
 ]
 const FOOTER := "Walk up to a building to see what it can do.     {toggle_help}  close"

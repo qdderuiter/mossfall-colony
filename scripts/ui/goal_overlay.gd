@@ -1,49 +1,64 @@
 class_name GoalOverlay
 extends Control
-## The HUD's goal chip under the top bar (the next goal and `2 / 5` when it counts) and the
-## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
-## keeps running while the game is paused.
+## The goal line in the HUD's top-left corner (#988): the next goal and `2 / 5` when it counts, opened by a click or
+## `toggle_goal` into its hint and the chapter's goals. A finished goal ticks the line in teal with its reward under
+## it, and the goal that closes a chapter also names it across the view. Medals and milestones queue on the same line.
+## Real-time, so it keeps running while the game is paused.
 
-const HUD_PANEL := {"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker", "gets": {"top_bar": "TopBar"}}
-const LINE_GAP := 6.0  # px under the top bar's clusters, or under its status chip
-const PILL_RADIUS := UiSpace.RADIUS_HUD
-const SCREEN_MARGIN := 16.0  # kept free at both sides of a narrow view
-const LINE_H := 30.0
-const LINE_MAX_W := 520.0
-const LINE_PAD := 12.0
-const GOAL_LABEL := "Goal"
-const LABEL_GAP := 8.0
-const TITLE_FONT := 16
+const HUD_PANEL := {
+	"name": "GoalOverlay", "when": "goals", "order": 1900, "takes": "set_tracker", "gets": {"settler_card": "SettlerCard"},
+	"gives": ["AlertStrip.goal_overlay"], "toggle": "toggle_goal",
+}
+const POS := Vector2(16.0, 14.0)
+const WIDTH := 360.0
+const PAD := Vector2(12.0, 8.0)
+const BELOW_GAP := 10.0  # what the HUD keeps free under the line, see `bottom`
+const SHADE_ALPHA := 0.62  # at the left edge of the folded line; it fades out to the right
+const OPEN_ALPHA := 0.8
+const OPEN_END_ALPHA := 0.55
+const TITLE_FONT := 17
 const COUNT_FONT := 14
+const CHAPTER_FONT := 13
+const ROW_FONT := 14
+const REWARD_FONT := 14
+const HINT_GAP := 6.0
+const ROW_GAP := 4.0
+const TICK_W := 24.0  # the tick or ring before a goal, with its gap
+const CHEVRON_W := 14.0
 const SLIDE_SECONDS := 0.45  # the line slides in when the goal changes
 const SLIDE_DIST := 14.0  # px it drops
-const HINT_GAP := 4.0  # px between the title row and the how-to line
-const HINT_TEXT_ALPHA := 0.75
 const REFRESH_SECONDS := 0.1  # real seconds between looks at the goal: nothing signals when a counter moves
-const TOAST_SECONDS := 3.0
-const TOAST_FADE := 0.5
-const TOAST_Y := TopBar.TOP + TopBar.HEIGHT + LINE_GAP  # where the chip sits, unless the top bar reaches lower
-const TOAST_FONT := 19
-const TOAST_H := 34.0
-const TOAST_PAD := 22.0  # px each side of the text
-const TOAST_RISE := 6.0  # px it drops while fading in
-const COL_LINE_BG := Color(0.06, 0.07, 0.16, 0.82)
-const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
-const COL_TOAST_END := Color(1.0, 0.83, 0.5)
+const TOAST_SECONDS := 3.5
+const TOAST_FADE := 0.3
+const BAND_Y := 150.0  # top of the chapter title
+const BAND_H := 108.0
+const BAND_FONT := 34
+const BAND_SUB_FONT := 15
+const CHAPTER_DONE := "Chapter complete"
+const NEXT_CHAPTER := "Next chapter: %s"
+const AT_POD := "at the crash pod"
 
 var tracker: GoalTracker
-var top_bar: TopBar  # set by the HUD; the chip sits centred under it
-var toasts: Array[Dictionary] = []  # {text, age}; the first one is showing
+var settler_card: SettlerCard  # set by the HUD; the line folds while the card is open
+var stand_in: Control  # what stands in the line's place, the tutorial's lesson card
+var open_choice: Variant = null  # true or false once the player opened or folded the line
+var toasts: Array[Dictionary] = []  # {text, reward, detail, chapter, age}; the first one is showing
 var _shown_id := ""
 var _slide := 1.0
 var _since_draw := 0.0
-var _bottom := TOAST_Y
+var _rect := Rect2()  # the line as last laid out; no area when there is nothing to show
 var _drawn_layout := []  # `_layout_state()` at the last redraw
+var _hit := Control.new()
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hit.name = "LineButton"
+	_hit.mouse_filter = Control.MOUSE_FILTER_STOP  # a click on the line must not mine behind it
+	_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_hit.gui_input.connect(_on_line_input)
+	add_child(_hit)
 
 
 func set_tracker(t: GoalTracker) -> void:
@@ -52,24 +67,75 @@ func set_tracker(t: GoalTracker) -> void:
 	t.medal_earned.connect(_on_medal_earned)
 
 
-## The text of the toast on screen ("" when none).
+## The headline of the notice on the line ("" when none).
 func toast_text() -> String:
 	return toasts[0].text if not toasts.is_empty() else ""
 
 
-func show_toast(text: String) -> void:
-	toasts.append({"text": text, "age": 0.0})
+## Queues a notice on the line: `text` with a teal tick, `reward` and `detail` under it, and `chapter` (1-based)
+## when it closes that chapter.
+func show_toast(text: String, reward := "", detail := "", chapter := 0) -> void:
+	toasts.append({"text": text, "reward": reward, "detail": detail, "chapter": chapter, "age": 0.0})
+
+
+## Opens or folds the line.
+func toggle() -> void:
+	open_choice = not _wants_open()
+	queue_redraw()
+
+
+## Whether the line shows its hint and the chapter's goals now. It folds for the build menu and the settler card.
+func is_open() -> bool:
+	return _wants_open() and not _menu_open() and not _card_open()
+
+
+## y under the line, or under what stands in its place, for what the HUD puts below it.
+func bottom() -> float:
+	if is_instance_valid(stand_in) and stand_in.is_visible_in_tree():
+		return stand_in.position.y + stand_in.size.y
+	return _rect.end.y if _rect.has_area() else POS.y - BELOW_GAP
+
+
+## The first y free for something centred that spans `left` to `right`: under the chapter title while it shows, and
+## under the line only when they share a column.
+func clear_y(left: float, right: float) -> float:
+	var y := BAND_Y + BAND_H if _band_chapter() > 0 else 0.0
+	if left < POS.x + WIDTH and right > POS.x:
+		y = maxf(y, bottom())
+	return y
+
+
+static func chapter_name(chapter: int) -> String:
+	return Goals.CHAPTERS[chapter - 1]
+
+
+## The chapter `g` closes by being done, or 0.
+func closes_chapter(g: Dictionary) -> int:
+	var chapter: int = g.get("chapter", 0)
+	if chapter == 0 or Goals.is_optional(g) or tracker.chapters_closed.has(str(chapter)):
+		return 0
+	return chapter if tracker.current_chapter() > chapter else 0
 
 
 func _on_goal_done(g: Dictionary, reward: Dictionary) -> void:
-	var text: String = "Goal done: " + InputSetup.with_keys(g.title)
-	if not reward.is_empty():
-		text += "   +" + Goals.reward_text(reward) + " at the crash pod"
-	show_toast(text)
+	var gain := "" if reward.is_empty() else "+" + Goals.reward_text(reward)
+	show_toast(InputSetup.with_keys(g.title), gain, "" if gain == "" else AT_POD, closes_chapter(g))
 
 
 func _on_medal_earned(m: Dictionary) -> void:
 	show_toast("Medal earned: " + str(m.name))
+
+
+func _on_line_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Sfx.trigger("ui_click")
+		toggle()
+
+
+func _wants_open() -> bool:
+	if open_choice != null:
+		return open_choice
+	return tracker != null and tracker.current_chapter() == 1
 
 
 func _process(delta: float) -> void:
@@ -78,7 +144,7 @@ func _process(delta: float) -> void:
 	if _slide < 1.0 or not toasts.is_empty() or _since_draw >= REFRESH_SECONDS or layout != _drawn_layout:
 		_since_draw = 0.0
 		_drawn_layout = layout
-		queue_redraw()
+		relayout()
 	_slide = minf(_slide + delta / SLIDE_SECONDS, 1.0)
 	if not toasts.is_empty():
 		toasts[0].age += delta
@@ -86,26 +152,16 @@ func _process(delta: float) -> void:
 			toasts.remove_at(0)
 
 
-## What the chip's place and size follow. A change shows on the same frame, so the chip never trails the top bar.
+## What the line's size follows. A change shows on the same frame.
 func _layout_state() -> Array:
-	return [get_viewport_rect().size, _centre_x(), top_y(), _menu_open()]
+	return [get_viewport_rect().size, is_open(), toasts.size(), _card_open(), GameSettings.hint_font_px()]
 
 
-## y of the chip's top edge: LINE_GAP under everything the top bar shows.
-func top_y() -> float:
-	return top_bar.bottom() + LINE_GAP if is_instance_valid(top_bar) else TOAST_Y
-
-
-## y under the chip as last drawn, for what the HUD places below it.
-func bottom() -> float:
-	return _bottom
-
-
-func _centre_x() -> float:
-	return top_bar.position.x + top_bar.size.x * 0.5 if is_instance_valid(top_bar) else get_viewport_rect().size.x * 0.5
-
-
-func _draw() -> void:
+## Measures the line again, places its click target and redraws.
+func relayout() -> void:
+	queue_redraw()
+	_rect = Rect2()
+	_hit.visible = false
 	if tracker == null:
 		return
 	var goal := tracker.next_goal()
@@ -114,79 +170,168 @@ func _draw() -> void:
 		_shown_id = id
 		_slide = 0.0
 	if not toasts.is_empty():
-		_draw_toast(toasts[0])  # takes the chip's place
+		_rect = Rect2(POS, Vector2(WIDTH, _notice(toasts[0], false)))
 	elif not goal.is_empty():
-		_draw_line(goal)
-	else:
-		_bottom = top_y()
+		var head := _head_height(goal)
+		_rect = Rect2(POS, Vector2(WIDTH, _open_body(goal, false, head) if is_open() else head + PAD.y * 2.0))
+		_hit.visible = true
+		_hit.position = POS
+		_hit.size = Vector2(WIDTH, head + PAD.y * 2.0)
+	if _card_open() and settler_card.get_rect().intersects(_rect):
+		_rect = Rect2()  # a short view: the card has the corner
+		_hit.visible = false
 
 
-## The chip's box at rest for a content width of `w`, centred under the top bar and kept inside the view.
-func pill_rect(w: float, h: float) -> Rect2:
-	var view_w := get_viewport_rect().size.x
-	var fit_w := minf(w, view_w - SCREEN_MARGIN * 2.0)
-	var x := clampf(_centre_x() - fit_w * 0.5, SCREEN_MARGIN, view_w - SCREEN_MARGIN - fit_w)
-	return Rect2(x, top_y(), fit_w, h)
+func _draw() -> void:
+	if _rect.has_area():
+		if not toasts.is_empty():
+			_notice(toasts[0], true)
+		else:
+			_draw_line(tracker.next_goal())
+	if _band_chapter() > 0:
+		_draw_band(_band_chapter())
 
 
-func _draw_pill(r: Rect2, bg: Color, border: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(PILL_RADIUS)
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.anti_aliasing = true
-	draw_style_box(sb, r)
+func _counter(goal: Dictionary) -> String:
+	var count := Goals.count_of(goal)
+	return "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
 
 
-## Pixel font size currently used for the goal hint line (follows GameSettings.hint_text_size).
-func hint_font_size() -> int:
-	return GameSettings.hint_font_px()
-
-
-## Height in pixels of the hint line box for `hint` at `max_w`.
-func hint_box_height(hint: String, max_w: float) -> float:
-	if hint == "":
-		return 0.0
+func _title_width(goal: Dictionary) -> float:
+	var counter := _counter(goal)
 	var font := MenuTheme.font(1, 0.2)
-	return font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, max_w, hint_font_size()).y + HINT_GAP
+	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 8.0 if counter != "" else 0.0
+	return WIDTH - PAD.x * 2.0 - count_w - CHEVRON_W - 8.0
+
+
+func _head_height(goal: Dictionary) -> float:
+	var font := MenuTheme.font(1, 0.2)
+	return font.get_multiline_string_size(InputSetup.with_keys(goal.title), HORIZONTAL_ALIGNMENT_LEFT, _title_width(goal), TITLE_FONT).y
+
+
+func _draw_shade(alpha: float, end_alpha: float) -> void:
+	MenuTheme.draw_fade_box(self, _rect, UiSpace.RADIUS_HUD, Color(MenuTheme.HUD_SHADE, alpha), Color(MenuTheme.HUD_SHADE, end_alpha))
+
+
+## Wrapped text with its top at `y`, outlined so it reads on grass; returns its height.
+func _paragraph(text: String, at: Vector2, width: float, font_size: int, col: Color, paint: bool) -> float:
+	var font := MenuTheme.font(1, 0.2)
+	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size).y
+	if paint:
+		var base := at + Vector2(0.0, font.get_ascent(font_size))
+		draw_multiline_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, -1, 4, Color(MenuTheme.HUD_SHADE, col.a * 0.7))
+		draw_multiline_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, -1, col)
+	return h
 
 
 func _draw_line(goal: Dictionary) -> void:
+	var open := is_open()
+	_draw_shade(OPEN_ALPHA if open else SHADE_ALPHA, OPEN_END_ALPHA if open else 0.0)
+	var k := 1.0 - pow(1.0 - _slide, 3.0)
+	var at := POS + PAD - Vector2(0.0, (1.0 - k) * SLIDE_DIST)
+	var title_w := _title_width(goal)
+	_paragraph(InputSetup.with_keys(goal.title), at, title_w, TITLE_FONT, Color(MenuTheme.TEXT, k), true)
 	var font := MenuTheme.font(1, 0.2)
-	var title := InputSetup.with_keys(goal.title)
-	var count := Goals.count_of(goal)
-	var counter := "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
-	var slide_k := 1.0 - pow(1.0 - _slide, 3.0)
-	var label_w := font.get_string_size(GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x + LABEL_GAP
-	var title_w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT).x
-	var count_w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x + 12.0 if counter != "" else 0.0
-	var natural_w := minf(LINE_PAD * 2.0 + label_w + title_w + count_w, LINE_MAX_W)
-	var hint: String = "" if _menu_open() else InputSetup.with_keys(Goals.hint_of(goal))  # the build menu covers the area and has its own help
-	var waiting := waiting_note(tracker)
-	if hint != "" and waiting != "":
-		hint += "\n" + waiting
-	var w := pill_rect(LINE_MAX_W if hint != "" else natural_w, LINE_H).size.x
-	var hint_font := hint_font_size()
-	var hint_size := Vector2.ZERO
-	if hint != "":
-		hint_size = font.get_multiline_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font)
-	var h := LINE_H + (hint_size.y + HINT_GAP if hint != "" else 0.0)
-	var r := pill_rect(w, h)
-	_bottom = r.end.y
-	r.position.y -= (1.0 - slide_k) * SLIDE_DIST
-	var a := slide_k
-	_draw_pill(r, Color(COL_LINE_BG, COL_LINE_BG.a * a), Color(MenuTheme.SUN, 0.4 * a))
-	var x := r.position.x + LINE_PAD
-	var base := r.position.y + LINE_H * 0.5 + TITLE_FONT * 0.35
-	draw_string(font, Vector2(x, base), GOAL_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT, Color(MenuTheme.SUN, a))
-	x += label_w
-	draw_string(font, Vector2(x, base), title, HORIZONTAL_ALIGNMENT_LEFT, w - (x - r.position.x) - count_w - LINE_PAD, TITLE_FONT, Color(MenuTheme.TEXT, a))
+	var counter := _counter(goal)
+	var right := POS.x + WIDTH - PAD.x
+	var mid := at.y + font.get_height(TITLE_FONT) * 0.5
+	_draw_chevron(Vector2(right - CHEVRON_W * 0.5, mid), open, Color(MenuTheme.DIM, k))
 	if counter != "":
-		draw_string(font, Vector2(r.end.x - LINE_PAD - count_w + 12.0, base), counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, a))
+		var w := font.get_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT).x
+		draw_string(font, Vector2(right - CHEVRON_W - 8.0 - w, mid + COUNT_FONT * 0.35), counter,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, COUNT_FONT, Color(MenuTheme.TEAL, k))
+	if open:
+		_open_body(goal, true, _head_height(goal))
+
+
+## The opened part: chapter and its count, hint, and the chapter's other goals. Returns the line's whole height.
+func _open_body(goal: Dictionary, paint: bool, head: float) -> float:
+	var x := POS.x + PAD.x
+	var w := WIDTH - PAD.x * 2.0
+	var y := POS.y + PAD.y + head + HINT_GAP
+	var chapter := mini(tracker.current_chapter(), Goals.chapter_count())
+	var rows := Goals.in_chapter(chapter)
+	var required := rows.filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g))
+	var done := required.filter(func(g: Dictionary) -> bool: return tracker.is_done(g.id))
+	y += _paragraph("%s   %d / %d" % [chapter_name(chapter), done.size(), required.size()], Vector2(x, y), w, CHAPTER_FONT, MenuTheme.SUN, paint) + HINT_GAP
+	var hint: String = InputSetup.with_keys(Goals.hint_of(goal))
+	var waiting := waiting_note(tracker)
+	if waiting != "":
+		hint += ("\n" if hint != "" else "") + waiting
 	if hint != "":
-		draw_multiline_string(font, Vector2(r.position.x + LINE_PAD, r.position.y + LINE_H - 2.0 + hint_font), hint,
-			HORIZONTAL_ALIGNMENT_LEFT, w - 2.0 * LINE_PAD, hint_font, -1, Color(MenuTheme.TEXT, HINT_TEXT_ALPHA * a))
+		y += _paragraph(hint, Vector2(x, y), w, hint_font_size(), MenuTheme.TEXT, paint) + HINT_GAP
+	if paint:
+		draw_line(Vector2(x, y), Vector2(x + w, y), Color(1, 1, 1, 0.14), 1.0)
+	y += HINT_GAP
+	for g: Dictionary in rows:
+		if g.id == goal.id:
+			continue
+		var ticked := tracker.is_done(g.id)
+		var title := InputSetup.with_keys(g.title) + (" (optional)" if Goals.is_optional(g) else "")
+		if paint:
+			_draw_tick(Vector2(x + 8.0, y + 10.0), ticked)
+		y += _paragraph(title, Vector2(x + TICK_W, y), w - TICK_W, ROW_FONT, MenuTheme.DIM if ticked else MenuTheme.TEXT, paint) + ROW_GAP
+	return y + PAD.y - POS.y
+
+
+## The finished goal (or medal, or milestone) on the line. Returns its height.
+func _notice(t: Dictionary, paint: bool) -> float:
+	if paint:
+		_draw_shade(SHADE_ALPHA, 0.0)
+	var age: float = t.age
+	var fade := clampf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 0.0, 1.0)
+	var x := POS.x + PAD.x
+	var w := WIDTH - PAD.x * 2.0
+	var y := POS.y + PAD.y
+	if paint:
+		_draw_tick(Vector2(x + 8.0, y + 12.0), true)
+	y += _paragraph(t.text, Vector2(x + TICK_W, y), w - TICK_W, TITLE_FONT, Color(MenuTheme.TEXT, fade), paint)
+	if t.reward != "":
+		var font := MenuTheme.font(1, 0.2)
+		var reward_w := font.get_string_size(t.reward, HORIZONTAL_ALIGNMENT_LEFT, -1, REWARD_FONT).x
+		_paragraph(t.reward, Vector2(x + TICK_W, y + HINT_GAP), -1.0, REWARD_FONT, Color(MenuTheme.TEAL, fade), paint)
+		y += _paragraph(t.detail, Vector2(x + TICK_W + reward_w + 6.0, y + HINT_GAP), -1.0, REWARD_FONT, Color(MenuTheme.TEXT, fade), paint) + HINT_GAP
+	return y + PAD.y - POS.y
+
+
+func _draw_tick(c: Vector2, ticked: bool) -> void:
+	if ticked:
+		draw_polyline(PackedVector2Array([c + Vector2(-6, 0), c + Vector2(-2, 4), c + Vector2(6, -5)]), MenuTheme.TEAL, 2.4, true)
+	else:
+		draw_arc(c, 4.5, 0.0, TAU, 20, MenuTheme.DIM, 1.6, true)
+
+
+func _draw_chevron(c: Vector2, up: bool, col: Color) -> void:
+	var dir := -1.0 if up else 1.0
+	draw_polyline(PackedVector2Array([c + Vector2(-5, -2.5 * dir), c + Vector2(0, 2.5 * dir), c + Vector2(5, -2.5 * dir)]), col, 2.0, true)
+
+
+func _band_chapter() -> int:
+	return int(toasts[0].chapter) if not toasts.is_empty() else 0
+
+
+## The chapter title across the view: what was finished and what comes next (none after the last chapter).
+func _draw_band(chapter: int) -> void:
+	var view_w := get_viewport_rect().size.x
+	var age: float = toasts[0].age
+	var fade := clampf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 0.0, 1.0)
+	var clear := Color(MenuTheme.HUD_SHADE, 0.0)
+	var dark := Color(MenuTheme.HUD_SHADE, 0.78 * fade)
+	MenuTheme.draw_fade_box(self, Rect2(0.0, BAND_Y, view_w * 0.32, BAND_H), 0.0, clear, dark)
+	draw_rect(Rect2(view_w * 0.32, BAND_Y, view_w * 0.36, BAND_H), dark)
+	MenuTheme.draw_fade_box(self, Rect2(view_w * 0.68, BAND_Y, view_w * 0.32, BAND_H), 0.0, dark, clear)
+	for y: float in [BAND_Y, BAND_Y + BAND_H]:
+		draw_line(Vector2(view_w * 0.3, y), Vector2(view_w * 0.7, y), Color(MenuTheme.TEAL, 0.5 * fade), 1.0)
+	var font := MenuTheme.font(2, 0.3)
+	draw_string(font, Vector2(0.0, BAND_Y + 30.0), CHAPTER_DONE, HORIZONTAL_ALIGNMENT_CENTER, view_w, BAND_SUB_FONT, Color(MenuTheme.TEAL, fade))
+	draw_string(font, Vector2(0.0, BAND_Y + 70.0), chapter_name(chapter), HORIZONTAL_ALIGNMENT_CENTER, view_w, BAND_FONT, Color(MenuTheme.TEXT, fade))
+	if chapter < Goals.chapter_count():
+		draw_string(font, Vector2(0.0, BAND_Y + 96.0), NEXT_CHAPTER % chapter_name(chapter + 1), HORIZONTAL_ALIGNMENT_CENTER, view_w, BAND_SUB_FONT, Color(MenuTheme.TEXT, fade))
+
+
+## Pixel font size currently used for the goal hint (follows GameSettings.hint_text_size).
+func hint_font_size() -> int:
+	return GameSettings.hint_font_px()
 
 
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
@@ -197,23 +342,13 @@ static func waiting_note(t: GoalTracker) -> String:
 	return ""
 
 
-## Is this screen's own build menu open (it sits under the goal line, so the how-to line steps aside)?
+func _card_open() -> bool:
+	return is_instance_valid(settler_card) and settler_card.visible
+
+
+## Is this screen's own build menu open?
 func _menu_open() -> bool:
 	for p: Player in get_tree().get_nodes_in_group("players"):
 		if p.owns_screen and p.build_state == Player.BuildState.MENU:
 			return true
 	return false
-
-
-func _draw_toast(t: Dictionary) -> void:
-	var font := MenuTheme.font(1, 0.3)
-	var text: String = t.text
-	var age: float = t.age
-	var fade := minf(minf(age / TOAST_FADE, (TOAST_SECONDS - age) / TOAST_FADE), 1.0)
-	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, TOAST_FONT).x
-	var r := pill_rect(tw + TOAST_PAD * 2.0, TOAST_H)
-	_bottom = r.end.y
-	r.position.y -= (1.0 - fade) * TOAST_RISE
-	_draw_pill(r, Color(MenuTheme.SUN, fade), Color(COL_TOAST_END, fade))
-	draw_string(font, Vector2(r.position.x, r.position.y + TOAST_H * 0.5 + TOAST_FONT * 0.35), text,
-		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, TOAST_FONT, Color(COL_TOAST_TEXT, fade))

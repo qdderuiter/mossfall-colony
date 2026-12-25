@@ -170,7 +170,7 @@ AREAS_BY_PATH = {
         "labels pause paused_world photo_mode place_stroke remove_confirm requests roads scenery tutorial"),
     "scripts/ui/tip_views.gd": (
         "audio colony_identity coop gamepad hud labels mood pause paused_world requests settlers sleep tips tutorial"),
-    "scripts/ui/top_bar.gd": (
+    "scripts/ui/status_block.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
     "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
@@ -476,7 +476,7 @@ SWEEP_SCRIPTS = (
     "scripts/ui/settler_card.gd",
     "scripts/ui/status_lamps.gd",
     "scripts/ui/tip_views.gd",
-    "scripts/ui/top_bar.gd",
+    "scripts/ui/status_block.gd",
     "scripts/ui/tutorial_card.gd",
     "scripts/ui/tutorial_panel.gd",
     "scripts/ui/ui_space.gd",

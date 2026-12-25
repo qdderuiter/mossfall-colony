@@ -53,7 +53,8 @@ const BADGE_H := 26.0
 const BADGE_MARGIN := float(UiSpace.M)
 const BADGE_OUTLINE_ALPHA := 0.3
 const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
-const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
+const BADGE_Y := 16.0  # top of the help badge
+const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the chapter title or the goal line reaches there
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
 const PAUSE_TITLE_FONT := 38
@@ -61,7 +62,7 @@ const PAUSE_HINT_FONT := 17
 const PAUSE_KEY_RADIUS := UiSpace.RADIUS_CONTROL
 const PAUSE_CARD_AT := 0.19  # share of the screen height the pause card starts at
 const PAUSE_SHADER := preload("res://scripts/ui/menu/pause_shade.gdshader")
-const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
+const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of StatusBlock.FORECAST_SLOT_W
 const FORECAST_HOVER_RADIUS := UiSpace.RADIUS_CONTROL
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
@@ -70,7 +71,7 @@ const MIN_BAR_CLEARANCE := 84.0  # px above the screen bottom the bags always ke
 const TOAST_ROOM := 60.0  # px a paste toast needs over the bars, kept free of world tags
 ## The row a panel declares on its own script as `HUD_PANEL`, with the value of each field it may leave out.
 const PANEL_SHAPE := {
-	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field, if it has one (`TopBar` fills `top_bar`); a new panel needs no field, its script can give a typed `static func of(hud)`
+	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field, if it has one (`StatusBlock` fills `status_block`); a new panel needs no field, its script can give a typed `static func of(hud)`
 	"when": "",  # when the HUD builds it: "start" (with the HUD), "goals", "stats", or "player" (one for each, their number after the name)
 	"order": 0,  # its place in the draw order: over the children of a lower `order`
 	"anchor": Control.PRESET_TOP_LEFT,  # the screen corner or centre it hangs on...
@@ -87,7 +88,7 @@ const PANEL_SHAPE := {
 	"closes_in_menus": true,  # whether that action also closes it while someone types or a menu is open
 	"yields_to_players": false,  # whether it stays open while that action ends something of a player's own
 }
-const ORDER_NOTICES := 300  # the pause banner, the Creative tag, the big message and the help screen: over the top bar
+const ORDER_NOTICES := 300  # the pause banner, the Creative tag, the big message and the help screen: over the status block
 const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the recipe book, under the alert strip
 const ORDER_META := &"hud_order"  # on each child `_place` added: its `order`
 var players: Array[Player] = []
@@ -107,7 +108,7 @@ var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
-var top_bar: TopBar
+var status_block: StatusBlock
 var pause_banner: PanelContainer
 var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
 var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, on the backdrop
@@ -198,7 +199,6 @@ func _update_key_texts() -> void:
 		return
 	_badge_text = text
 	_badge_canvas.queue_redraw()
-	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	_place_event_chip()
 
 
@@ -431,7 +431,7 @@ func _place_pause_card() -> void:
 	var sz: Vector2 = pause_card.get_combined_minimum_size()
 	pause_card.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	var top := maxf(view.y * PAUSE_CARD_AT, _below_goal())
+	var top := maxf(view.y * PAUSE_CARD_AT, _below_goal((view.x - sz.x) * 0.5, sz.x))
 	if pause_banner.visible:
 		top = maxf(top, pause_banner.position.y + pause_banner.size.y + UiSpace.M)
 	pause_card.position = Vector2((view.x - sz.x) * 0.5, top)
@@ -484,22 +484,22 @@ func _place_pause_banner() -> void:
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, _below_goal()))
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, _below_goal((view.x - sz.x) * 0.5, sz.x)))
 
 
-## The first free y under the goal chip, or under the tutorial's lesson panel that takes its place.
-func _below_goal() -> float:
-	var end := goal_overlay.bottom() if goal_overlay != null else 0.0
-	if tutorial_panel != null:
+## The first free y for something centred at `x`, `width` wide: clear of the goal line, or of the tutorial's lesson
+## panel that takes its place, and of the chapter title.
+func _below_goal(x: float, width: float) -> float:
+	var end := goal_overlay.clear_y(x, x + width) if goal_overlay != null else 0.0
+	if tutorial_panel != null and x < tutorial_panel.position.x + tutorial_panel.size.x:
 		end = maxf(end, tutorial_panel.position.y + tutorial_panel.size.y)
 	return end + HUD_GAP
 
 
-## The "Creative" tag in the top-left corner, above the alert strip.
+## The "Creative" tag, left of the help badge.
 func _build_creative_label() -> void:
 	creative_label = _outlined_label()
 	creative_label.text = "Creative"
-	creative_label.position = Vector2(BADGE_MARGIN, TopBar.TOP)
 	creative_label.add_theme_stylebox_override("normal", _glass(UiSpace.RADIUS_HUD, 0.75, MenuTheme.SUN))
 	creative_label.visible = false
 	_place(creative_label, ORDER_NOTICES)
@@ -638,8 +638,8 @@ func _update_weather() -> void:
 			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
 			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
 	_update_forecast()
-	_place_on(_forecast_chip, top_bar.forecast_rect())
-	_place_on(speed_chip, top_bar.speed_rect())
+	_place_on(_forecast_chip, status_block.forecast_rect())
+	_place_on(speed_chip, status_block.speed_rect())
 
 
 ## The forecast chip's days and hover text, worked out again only when something they depend on changed.
@@ -648,7 +648,7 @@ func _update_forecast() -> void:
 	if inputs == _forecast_for:
 		return
 	_forecast_for = inputs
-	_forecast_days = Weather.forecast(GameClock.day_number(), TopBar.FORECAST_DAYS)
+	_forecast_days = Weather.forecast(GameClock.day_number(), StatusBlock.FORECAST_DAYS)
 	var tips: Array[String] = []
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
@@ -667,7 +667,7 @@ func _draw_forecast_chip() -> void:
 		var entry: Dictionary = _forecast_days[i] if i < _forecast_days.size() else {}
 		var id := str(entry.get("primary_id", ""))
 		var c := Vector2.ZERO  # the icon is drawn round the origin, which the transform puts in its slot
-		var at := Vector2((i + 0.5) * TopBar.FORECAST_SLOT_W, _forecast_chip.size.y * 0.5)
+		var at := Vector2((i + 0.5) * StatusBlock.FORECAST_SLOT_W, _forecast_chip.size.y * 0.5)
 		_forecast_chip.draw_set_transform(at, 0.0, Vector2.ONE * FORECAST_ICON_SCALE)
 		match id:
 			"dust_storm":
@@ -857,6 +857,9 @@ func show_big(text: String) -> void:
 func _process(delta: float) -> void:
 	# Not set in _ready: main picks a loaded run's rules after the HUD is ready.
 	creative_label.visible = GameRules.is_creative(GameSession.rules)
+	if creative_label.visible:
+		var badge := log_badge_rect(_panel.get_viewport_rect().size.x)
+		creative_label.position = Vector2(badge.position.x - creative_label.size.x - HUD_GAP, badge.position.y)
 	_near_age += delta
 	_big_time -= delta
 	_big_label.modulate.a = clampf(_big_time, 0.0, 1.0)
@@ -865,8 +868,8 @@ func _process(delta: float) -> void:
 		show_big(SignalSpire.MESSAGE)
 	_msg_time -= delta
 	if not players.is_empty() and players[0].world:
-		top_bar.grid = players[0].world.power
-		top_bar.focus = players[0].world.building_at(players[0].target_cell)
+		status_block.grid = players[0].world.power
+		status_block.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
 	_update_speed_chip(delta)
 	_update_pause_banner()
@@ -912,11 +915,14 @@ func _fit_build_bars(span: Vector2) -> void:
 
 
 ## The left (x) and right (y) limits of the bottom bars on a `view`: the screen margins, cut short by the minimap
-## when it is shown in the bottom half.
+## when it is shown in the bottom half, or by the status block when there is no minimap.
 func _bar_span(view: Vector2) -> Vector2:
 	var margin := InventoryBar.EDGE - InventoryBar.PAD
 	var span := Vector2(margin, view.x - margin)
 	if minimap == null or not minimap.visible:
+		# The status block then has the bottom-right corner by itself.
+		if status_block != null and status_block.visible:
+			span.y = minf(span.y, view.x - Minimap.MARGIN_PX - StatusBlock.WIDTH - InventoryBar.GAP)
 		return span
 	var map := minimap_rect(view)
 	if map.get_center().y < view.y * 0.5:
@@ -1134,12 +1140,12 @@ func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 ## Where the "H help  L log" badge sits in a view `view_width` wide.
 func log_badge_rect(view_width: float) -> Rect2:
 	var w := MenuTheme.font(1, 0.2).get_string_size(badge_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
-	return Rect2(view_width - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
+	return Rect2(view_width - w - BADGE_MARGIN, BADGE_Y, w, BADGE_H)
 
 
 ## The pill behind the top-right badge and the last-event chip under it.
 func _draw_badge_frame(ci: CanvasItem, r: Rect2, outline_alpha := BADGE_OUTLINE_ALPHA) -> void:
-	MenuTheme.draw_gradient_box(ci, r, BADGE_H * 0.5, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
+	MenuTheme.draw_gradient_box(ci, r, BADGE_H * 0.5, Color(MenuTheme.HUD_GLASS, 0.82), Color(MenuTheme.DEEP, 0.85))
 	MenuTheme.draw_rounded_outline(ci, r, BADGE_H * 0.5, Color(MenuTheme.SUN, outline_alpha), 1.0)
 
 
@@ -1243,7 +1249,7 @@ func _paint_toast(rows: Array[Array], at: Vector2, accent: Color, fade: float) -
 	var font := MenuTheme.font(1, 0.2)
 	var r := Rect2(at, Vector2(_toast_width(rows), _toast_height(rows)))
 	var radius := minf(UiSpace.RADIUS_PANEL, r.size.y * 0.5)  # one row stays a capsule
-	MenuTheme.draw_gradient_box(_panel, r, radius, Color(TopBar.COL_BG, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
+	MenuTheme.draw_gradient_box(_panel, r, radius, Color(MenuTheme.HUD_GLASS, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
 	MenuTheme.draw_rounded_outline(_panel, r, radius, Color(accent, 0.5 * fade), 1.0)
 	var y := r.position.y + TOAST_PAD.y
 	for row: Array[Dictionary] in rows:
