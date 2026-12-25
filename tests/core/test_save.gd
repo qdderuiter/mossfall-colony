@@ -30,7 +30,7 @@ func run() -> bool:
 ## One of every building id, with some state in each: snapshot, JSON text, clear, restore, same again.
 func _test_save() -> void:
 	print("Save-ready state")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
@@ -267,7 +267,7 @@ func _test_save_deposits() -> void:
 ## The world finds its parts by their rows, which drive the snapshot, the load and the join check (#1029, #1051).
 func _test_world_parts() -> void:
 	print("World parts")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var in_save := func(key: String) -> bool: return key in PART_KEYS
 	var with_vents: Array = world.snapshot().keys().filter(in_save)
@@ -291,7 +291,7 @@ func _test_stub_world_parts() -> void:
 	print("World parts of one more folder")
 	var own_roots := World.part_roots
 	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var early: EARLY_PART = world.part("test_early")
 	var late := LATE_PART.of(world)
@@ -346,7 +346,7 @@ func _test_part_tick() -> void:
 
 	var own_roots := World.part_roots
 	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	world.set_process(false)  # only the frames below count
 	var host_only: EARLY_PART = world.part("test_early")

@@ -1426,7 +1426,7 @@ func _test_part_blocks() -> void:
 	print("World parts that block building")
 	var own_roots := World.part_roots
 	World.part_roots = own_roots + PackedStringArray(["res://tests/fixtures/blocking_part"])
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 
 	var stub_cell := BLOCKING_PART.CELL
