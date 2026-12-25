@@ -30,6 +30,7 @@ JOB_BUDGET_SECONDS = 900
 # The audio and ui/menu entries name the areas that check them, not every area that happens to run a sound or a widget.
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
+    "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
     "scripts/features/building_panel/*.gd": "building_panel building hud machine_queue requests",
     "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
@@ -414,6 +415,7 @@ SWEEP_SCRIPTS = (
     "scripts/core/tutorial.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/goal_marker/goal_marker.gd",
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",

@@ -11,6 +11,8 @@ class_name Goals
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
 ## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
 ## An event check with a "reset" name starts its counter over whenever that event happens.
+## A "place" is where the goal happens, for the world marker (see `GoalMarker`): {deposit: item} the nearest deposit that
+## yields it, {building: id} the nearest such building, {maker: item} the nearest machine that makes it. No place, no marker.
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
@@ -21,10 +23,10 @@ const HAND_WORK := "hand_work"  # a player loaded or emptied a drill or machine
 const GOALS: Array[Dictionary] = [
 	{"id": "mine_regolith", "chapter": 1, "title": "Mine 15 rock", "count": 15,
 		"hint": "Mine the nearby rocks: face one and hold {use}.",
-		"check": {"kind": "collect", "item": "regolith"}},
+		"check": {"kind": "collect", "item": "regolith"}, "place": {"deposit": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
 		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
-		"check": {"kind": "collect", "item": "iron_ore"}},
+		"check": {"kind": "collect", "item": "iron_ore"}, "place": {"deposit": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
 		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
@@ -33,7 +35,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
-		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
+		"check": {"kind": "make", "item": "iron_plate"}, "place": {"maker": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
 		"hint": "Press {build}, Gather, Drill (10 rock, 4 iron plate). Place it on an iron deposit.",
@@ -43,7 +45,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build", "id": "drone_hub"}},
 	{"id": "hands_off", "chapter": 2, "title": "Let drones store 10 iron plates while nobody touches a machine", "count": 10,
 		"hint": "Put a drill, a smelter and a crate near the hub. Loading or emptying a drill or machine by hand sets the count back to 0.",
-		"check": {"kind": "event", "name": STORED_PLATE, "reset": HAND_WORK}, "reward": {"iron_plate": 6}},
+		"check": {"kind": "event", "name": STORED_PLATE, "reset": HAND_WORK}, "place": {"building": "drone_hub"}, "reward": {"iron_plate": 6}},
 	{"id": "build_crate", "chapter": 2, "title": "Build a crate or silo to store things",
 		"hint": "Press {build}, Base, Storage crate or Silo.",
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
@@ -75,7 +77,7 @@ const GOALS: Array[Dictionary] = [
 
 	{"id": "first_glass", "chapter": 4, "title": "Make glass",
 		"hint": "Smelter recipe Glass: 2 rock and 1 salt.",
-		"check": {"kind": "make", "item": "glass"}},
+		"check": {"kind": "make", "item": "glass"}, "place": {"maker": "glass"}},
 	{"id": "build_refinery", "chapter": 4, "title": "Build a refinery",
 		"hint": "Needs glass first. Press {build}, Make, Refinery.",
 		"check": {"kind": "build", "id": "refinery"}},
@@ -84,7 +86,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build", "id": "fabricator"}},
 	{"id": "first_circuit", "chapter": 4, "title": "Make a circuit",
 		"hint": "Fabricator recipe Circuit: 3 copper wire, 1 gold bar and 1 glass.",
-		"check": {"kind": "make", "item": "circuit"}, "reward": {"circuit": 2}},
+		"check": {"kind": "make", "item": "circuit"}, "place": {"maker": "circuit"}, "reward": {"circuit": 2}},
 
 	{"id": "aurora_charge", "chapter": 4, "title": "Let an aurora night top up a battery", "optional": true,
 		"hint": "Some nights the sky glows green and trickle-charges your batteries. Just keep one built.",
@@ -129,7 +131,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build", "id": "signal_spire"}},
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
-		"check": {"kind": "event", "name": "signal_sent"}},
+		"check": {"kind": "event", "name": "signal_sent"}, "place": {"building": "signal_spire"}},
 
 	{"id": "six_settlers", "chapter": 7, "title": "Grow the colony to 6 settlers", "count": 6,
 		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
@@ -211,6 +213,11 @@ static func buildings_of(g: Dictionary) -> Array[String]:
 
 static func is_optional(g: Dictionary) -> bool:
 	return g.get("optional", false)
+
+
+## Where goal `g` happens, {} when it has no place in the world.
+static func place_of(g: Dictionary) -> Dictionary:
+	return g.get("place", {})
 
 
 ## How many of this goal are needed.
