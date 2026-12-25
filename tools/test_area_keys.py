@@ -250,6 +250,7 @@ class PassStoreTests(unittest.TestCase):
                 "stopped from outside": passed.split("ALL PASSED")[0],
                 "time limit": passed.replace("EXIT 0 ===", "TIMEOUT: stopped ==="),
                 "crash on quit": passed.replace("EXIT 0", "EXIT -1073741819"),
+                "crash after a failed check": failed.replace("EXIT 1", "EXIT -1073741819"),
                 "no result": passed.replace("ALL PASSED", ""),
                 "script error": passed.replace("  ok something", "[stderr] SCRIPT ERROR: Invalid call", 1),
                 "failure outside an area": failed.replace("FAILED AREAS: gear", "")}.items():
