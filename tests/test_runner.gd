@@ -297,6 +297,7 @@ func _run_area(path: String) -> void:
 		check(false, "failed on purpose")
 	if await area.run() != true:
 		check(false, "%s stopped before its last test" % path)
+	await get_tree().process_frame  # what the area queued to free goes now, not in the first timed frame of the next area
 	if area is MODEL_TESTS:
 		_test_hand_scanner(area as MODEL_TESTS)
 	if _problem_count() > problems_before:
