@@ -403,6 +403,18 @@ class FakeClient extends NetSession:
 			get_tree().node_added.disconnect(crawl)
 
 
+## Notes [unix seconds, GameClock.elapsed] at the end of each frame, on the host's side and the client's. Read any
+## earlier, before the clock has ticked, a long frame would count as drift that no player sees.
+class ClockTrace extends Node:
+	var times: Array = []
+
+	func _init() -> void:
+		process_priority = 1000  # after the clock and the streams
+
+	func _process(_delta: float) -> void:
+		times.append([Time.get_unix_time_from_system(), GameClock.elapsed])
+
+
 ## Survives the scene change into the joined run.
 class Driver extends Node:
 	var args := {}
@@ -410,7 +422,7 @@ class Driver extends Node:
 	var joined := false
 	var ended := ""  # why the session closed
 	var updates: Array = []  # this side's networks after each update of the building stream
-	var times: Array = []  # [unix seconds, GameClock.elapsed] each frame
+	var clock_trace := ClockTrace.new()
 	var toasts: Array = []
 	var told: Array = []  # messages to this side's own colonist
 	var trail := {"pressed": 0, "ticks": [], "spots": []}  # pressed: the tick after which the last "do hold" came
@@ -430,7 +442,7 @@ class Driver extends Node:
 			lost_at = Time.get_unix_time_from_system())
 		get_tree().process_frame.connect(_note_waiting)
 		session.buildings.applied.connect(func() -> void: updates.append(Built.nets(get_tree().current_scene.world)))
-		get_tree().process_frame.connect(func() -> void: times.append([Time.get_unix_time_from_system(), GameClock.elapsed]))
+		add_child(clock_trace)
 		get_tree().physics_frame.connect(_note_spot)
 		watchdog = get_tree().create_timer(_watchdog_seconds())
 		watchdog.timeout.connect(get_tree().quit.bind(1))
@@ -545,7 +557,7 @@ class Driver extends Node:
 				reply["told"] = told
 				reply["placing"] = (main.coop.player(main.seat) as Player).placing_id
 			_:
-				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
+				reply = {"buildings": Built.of(main.world), "updates": updates, "times": clock_trace.times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
 					"banner": main.hud.pause_banner_text()}
 		_write(reply, str(args.out) + ".reply")

@@ -31,7 +31,7 @@ Status: proposed (issue #522). Investigated on 2026-12-21 at `7d4feb18`; line nu
 | Pickups on the ground | `scripts/world/pickup.gd` | Snapshot (`pickups`) | Event: appeared (with its pop direction), taken |
 | Meteors and craters | `World.spawn_meteor` | Landed ones in the snapshot; a **falling one is not saved** | Event with the salt; the spot follows from seed and salt |
 | Weather and seasons | `scripts/core/weather.gd`, `seasons.gd` | Recomputed from seed, clock and the host's `seasons` setting | Recomputed |
-| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time twice a second; pause and speed are events |
+| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time 20 times a second, the client at most 75 ms past it; pause and speed are events |
 | Goals, daily tasks, letters, medals | `scripts/core/goal_tracker.gd` and records in `World.snapshot()` | Snapshot | Event per changed entry |
 | Statistics | `scripts/core/stats.gd` | Snapshot | On request, when the panel opens |
 | Alerts | `scripts/core/alerts.gd` | Recomputed from world state | Recomputed |
