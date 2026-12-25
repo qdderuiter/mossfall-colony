@@ -185,7 +185,7 @@ static func _stock(sources: Array[Inventory], cost: Dictionary) -> Dictionary:
 	return out
 
 
-## Takes `cost` out of the `stock` counts, making hand-made items as Player._take_cost does. False, and nothing
+## Takes `cost` out of the `stock` counts, making hand-made items as BuildPayment.take_cost does. False, and nothing
 ## taken, when it is short.
 static func _spend(stock: Dictionary, cost: Dictionary) -> bool:
 	var left := stock.duplicate()

@@ -183,7 +183,7 @@ func prev_interact(player: Player) -> String:
 	if up.is_empty():
 		restock_batches = RESTOCK_BATCHES[(RESTOCK_BATCHES.find(restock_batches) + 1) % RESTOCK_BATCHES.size()]
 		return "Machines are kept stocked for %s" % _stock_level_text()
-	var short := player.pay_for(self, up.cost)
+	var short := player.payment.pay_for(self, up.cost)
 	if short != "":
 		return short
 	world.upgrade_building(self)
