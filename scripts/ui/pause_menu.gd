@@ -264,7 +264,7 @@ func _build_tip_card() -> void:
 	var text := row.get_child(1) as Label
 	text.custom_minimum_size.x = 0.0  # its usual width would push the card past the columns; it wraps instead
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_add_button(Tips.OPEN_BUTTON, _show_tips, row)
+	_add_button(Tips.OPEN_BUTTON, _show_tips, row).fit_width()  # flush with the box's right edge
 	_tip_card.add_child(row)
 
 
