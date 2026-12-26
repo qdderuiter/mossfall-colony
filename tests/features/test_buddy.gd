@@ -214,6 +214,11 @@ func _test_buddy_bot() -> void:
 	check(p.buddy == bot and p.inventory.count("buddy_bot") == 1, "a second kit stays in the inventory")
 	bot.set_physics_process(false)
 	p.inventory.clear()
+	main.views._sync_buddy(p)
+	var shown: Node3D = main.views._buddies[p].model
+	var clips: AnimationPlayer = main.views._buddies[p].anim
+	check(shown.is_visible_in_tree() and shown.scene_file_path == StopgapViews.BUDDY_MODEL and clips.current_animation == "happy",
+		"the game shows the buddy bot model, playing its happy clip (#1277)")
 
 	var cell := World.TILE
 	var dt := 1.0 / 60.0
@@ -311,6 +316,8 @@ func _test_buddy_bot() -> void:
 	check(bot.reaction() == "", "and it calms down again")
 	world.weather_started.emit("dust_storm")
 	check(bot.reaction() == "storm", "it shivers in a storm")
+	main.views._sync_buddy(p)
+	check(clips.current_animation == "shiver", "and its model plays the shiver clip")
 	world.weather_ended.emit("dust_storm")
 	check(bot.reaction() == "", "until the storm is over")
 	var ping := world.cell_of(bot.global_position) + Vector2i(3, 0)
