@@ -680,7 +680,7 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
-const SETTLER_CLIPS: Array[String] = ["idle_a", "idle_b", "sit", "wave", "cheer"]
+const SETTLER_CLIPS: Array[String] = ["idle_a", "idle_b", "sleep", "eat", "garden", "carry", "sit", "wave", "cheer"]
 
 
 func _test_buddy_model() -> void:
@@ -923,12 +923,26 @@ func _check_settler_clips(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 		ap.advance(0)
 		check(head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE, clip + " blends from idle without a pop")
 		ap.advance(BLEND_SECONDS)
+		check(ap.is_playing() and ap.current_animation == clip, clip + " plays after a 0.2 s blend")
 		var planted := absf(left.y) < JOINT_TOLERANCE and absf(right.y) < JOINT_TOLERANCE
 		for frame in roundi(ap.current_animation_length * COLONIST_FPS):
 			ap.seek(float(frame) / COLONIST_FPS, true)
 			planted = planted and left.distance_to(_joint_position(rig, "socket_boot_l")) < JOINT_TOLERANCE
 			planted = planted and right.distance_to(_joint_position(rig, "socket_boot_r")) < JOINT_TOLERANCE
 		check(planted, clip + " keeps both boots planted throughout the loop")
+		if clip == "carry":
+			_check_box_grip(rig, ap)
+
+
+func _check_box_grip(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_WIDTH := 0.60  # metres between the palms, before species scaling
+	var level := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var left := rig.to_local(_joint_position(rig, "anim_glove_l"))
+		var right := rig.to_local(_joint_position(rig, "anim_glove_r"))
+		level = level and (left - right).distance_to(Vector3.RIGHT * GRIP_WIDTH) < JOINT_TOLERANCE
+	check(level, "carry keeps a level box between the palms")
 
 
 func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:

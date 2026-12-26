@@ -229,7 +229,7 @@ def export_colonist(species=None):
 	import colonist_motion
 
 	rig = colonist_model.build(species)
-	colonist_motion.animate(rig)
+	colonist_motion.animate(rig, has_backpack=species is None)
 	path = _out("characters", species or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
