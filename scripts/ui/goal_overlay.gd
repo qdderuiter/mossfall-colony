@@ -282,9 +282,10 @@ func _price_of(id: String, world: World) -> Dictionary:
 	return Buildings.price(total)
 
 
+## What stands at the end of the line: `2 / 5`, or how long until the storm the goal waits for.
 func _counter(goal: Dictionary) -> String:
 	var count := Goals.count_of(goal)
-	return "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else ""
+	return "%d / %d" % [tracker.progress_of(goal), count] if count > 1 else tracker.countdown_of(goal)
 
 
 func _title_width(goal: Dictionary) -> float:
@@ -379,7 +380,7 @@ func _open_body(goal: Dictionary, paint: bool, head: float) -> float:
 	var w := WIDTH - PAD.x * 2.0
 	var y := POS.y + PAD.y + head + HINT_GAP
 	var chapter := mini(tracker.current_chapter(), Goals.chapter_count())
-	var rows := Goals.in_chapter(chapter)
+	var rows := tracker.goals_shown(chapter)
 	var required := rows.filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g))
 	var done := required.filter(func(g: Dictionary) -> bool: return tracker.is_done(g.id))
 	y += _paragraph("%s   %d / %d" % [chapter_name(chapter), done.size(), required.size()], Vector2(x, y), w, CHAPTER_FONT, MenuTheme.SUN, paint) + HINT_GAP

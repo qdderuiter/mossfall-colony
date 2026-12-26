@@ -5,7 +5,8 @@ class_name Goals
 ## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
 ## A save that holds a goal's "medal" has done the goal, see `GoalTracker.from_save`.
 ## A goal with "optional" never holds its chapter back. Goals that wait for random weather or a calendar day are optional, only
-## `storm_survived` is not. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
+## `storm_survived` is not: the story calls its storm. A "called" goal waits for that weather event (see `Weather.called`)
+## and is optional too in a run where nothing is called. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
 ## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
@@ -67,11 +68,11 @@ const GOALS: Array[Dictionary] = [
 	{"id": "storm_survived", "chapter": 3, "title": "Survive your first dust storm with batteries",
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
-		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
+		"check": {"kind": "event", "name": "storm_survived"}, "called": "dust_storm", "reward": {"regolith": 6}},
 
 	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm", "optional": true,
 		"hint": "Wind turbines make power day and night, and more in a dust storm. Press {build}, Power, Wind turbine, and keep it standing through one.",
-		"check": {"kind": "event", "name": "turbine_storm"}},
+		"check": {"kind": "event", "name": "turbine_storm"}, "called": "dust_storm"},
 	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}", "optional": true,
 		"hint": "Press {toggle_zones} to see veins, springs, fertile and sunny ground.",
 		"check": {"kind": "event", "name": "zones_opened"}},
@@ -215,7 +216,7 @@ static func buildings_of(g: Dictionary) -> Array[String]:
 
 
 static func is_optional(g: Dictionary) -> bool:
-	return g.get("optional", false)
+	return g.get("optional", false) or (g.has("called") and not Weather.has_calls())
 
 
 ## Where goal `g` happens, {} when it has no place in the world.

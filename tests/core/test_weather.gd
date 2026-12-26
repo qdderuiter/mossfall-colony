@@ -1,11 +1,21 @@
 extends "res://tests/test_base.gd"
 ## Weather events.
 
+const STORM := "dust_storm"
+const STORM_GOALS: Array[String] = ["build_solar", "build_battery", "night_power"]
+const NIGHT_OVER_HOUR := 5.0  # `night_power` is done at 05:00
+const STORM_HOUR := 6.0
+const WARNING_HOURS := 12.0
+const NIGHT_DAY := 6  # the day `night_power` is done in the test; the storm then starts on the next
+const SHOWN_HOURS := 9.0  # the ticket's "Storm in 9 h"
+const LOOK_DAYS := 40  # days a schedule is compared over
+
 
 func run() -> bool:
 	await _test_weather()
 	_test_schedule_cache()
 	await _test_sky_events()
+	await _test_first_storm()
 	return true
 
 
@@ -71,6 +81,118 @@ func _test_sky_events() -> void:
 	_clear_test_saves()
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The first dust storm waits for three goals (#932): one check per acceptance bullet.
+func _test_first_storm() -> void:
+	print("First dust storm")
+	var seed_days := _storm_days()
+	var calls_before := Weather.new_run_calls
+	Weather.new_run_calls = {STORM: Weather.UNCALLED}  # as in the game; the runner turns the wait off for other tests
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var line: GoalOverlay = main.hud.goal_overlay
+
+	var none_at_first := _storm_days().is_empty()
+	var early := true
+	for missing in STORM_GOALS:
+		_log_with(tracker, STORM_GOALS.filter(func(id: String) -> bool: return id != missing))
+		early = early and _storm_days().is_empty()
+	_log_with(tracker, STORM_GOALS.slice(0, 2))
+	_set_hours((NIGHT_DAY - 1) * Weather.HOURS_PER_DAY + NIGHT_OVER_HOUR)
+	tracker.note("night_powered")
+	var start := NIGHT_DAY * Weather.HOURS_PER_DAY + STORM_HOUR
+	var called: Dictionary = Weather.called.duplicate()
+	var days := _storm_days()
+	var later := seed_days.filter(func(d: int) -> bool: return d > NIGHT_DAY + 1)
+	var forecast: Dictionary = Weather.forecast(NIGHT_DAY, 1)[0]
+	var forecast_ok: bool = forecast.events.any(func(e: Dictionary) -> bool: return e.id == STORM and e.start == STORM_HOUR)
+	_set_hours(start - WARNING_HOURS - 1.0)
+	var turbine_hidden := not tracker.goals_shown(3).has(Goals.row("turbine_storm"))
+	_set_hours(start - SHOWN_HOURS)
+	var countdown := line._counter(tracker.next_goal())
+	var turbine_shown := tracker.goals_shown(3).has(Goals.row("turbine_storm"))
+	var warned: bool = Weather.warning(Weather.world_seed, GameClock.absolute_hours()).get("id", "") == STORM
+	_set_hours(start + Weather.RAMP_HOURS)
+	var blowing := Weather.storm_now() == 1.0 and line._counter(tracker.next_goal()) == ""
+	Weather.call_event(STORM, start - WARNING_HOURS)
+	var just_in_time: float = Weather.called[STORM]
+	Weather.call_event(STORM, start - WARNING_HOURS + 0.5)
+	var too_late: float = Weather.called[STORM]
+	check(none_at_first and early and called == {STORM: start} and days == [NIGHT_DAY + 1] + later and forecast_ok
+		and tracker.next_goal().id == "storm_survived" and countdown == "Storm in 9 h" and warned and turbine_hidden and turbine_shown
+		and blowing and just_in_time == start and too_late == start + Weather.HOURS_PER_DAY,
+		"no dust storm before the three goals; done on day %d at 05:00 it starts on day %d at 06:00 and the goal line says '%s' (storm days %s)" % [
+			NIGHT_DAY, days[0] if not days.is_empty() else 0, countdown, days])
+
+	Weather.called = called
+	_set_hours(start - SHOWN_HOURS)
+	var save: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	Weather.called = {}
+	world.restore(save.duplicate(true))
+	var saved := Weather.called == called and _storm_days() == days
+	var stream := SectionStream.new()
+	var record := [SectionStream.WEATHER, SectionStream.ONLY, "called"]
+	var sent: Dictionary = stream._records(main)[record]
+	Weather.called = {STORM: Weather.UNCALLED}  # what a client that joined earlier has
+	stream._mirror[[record[0], record[1]]] = {record[2]: sent}
+	stream._apply(main, record[0], record[1])
+	var mirrored := Weather.called == called
+	stream.free()
+	var old := save.duplicate(true)
+	old.weather.erase("called")
+	old.elapsed = 0.0
+	old.goals = {}
+	world.restore(old.duplicate(true))
+	var waits := Weather.is_uncalled(STORM)
+	old.weather.seen = {STORM: 1.0}
+	world.restore(old.duplicate(true))
+	var kept := _storm_days() == seed_days
+	old.weather.seen = {}
+	_set_hours(Weather.start_hour(STORM, seed_days[0]) + Weather.RAMP_HOURS)
+	old.elapsed = GameClock.elapsed
+	world.restore(old.duplicate(true))
+	var kept_mid_storm := _storm_days() == seed_days and Weather.storm_now() == 1.0
+	check(saved and mirrored and waits and kept and kept_mid_storm,
+		"the first storm's day is saved and reaches a co-op client; an old save that had a dust storm keeps its days %s, one that had none waits (%s)" % [
+			seed_days, [saved, mirrored, waits, kept, kept_mid_storm]])
+
+	var runs := {}
+	for run: Array in [["creative", 1.0], ["standard", 0.0], ["standard", 1.0]]:
+		GameSession.apply_preset(run[0])
+		GameSession.rules["storm_frequency"] = run[1]
+		Weather.called = {STORM: Weather.UNCALLED}
+		_set_hours(NIGHT_OVER_HOUR)
+		_log_with(tracker, STORM_GOALS)
+		var optional := Goals.is_optional(Goals.row("storm_survived")) and Goals.is_optional(Goals.row("turbine_storm"))
+		runs[run] = [Weather.called == {STORM: Weather.UNCALLED}, optional, tracker.current_chapter(),
+			Weather.next_full_hour(Weather.world_seed, STORM, GameClock.absolute_hours()) > 0.0]
+	check(runs.values() == [[true, true, 4, true], [true, true, 4, false], [false, false, 3, true]],
+		"in Creative or at storm frequency 0 no storm is called and chapter 3 finishes without one ([not called, optional, chapter, a storm to skip to]: %s)" % [runs])
+
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	Weather.new_run_calls = calls_before
+	Weather.called = calls_before.duplicate()
+	GameClock.elapsed = 0.0
+	_clear_test_saves()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _storm_days() -> Array:
+	return range(1, LOOK_DAYS).filter(func(day: int) -> bool: return Weather.is_on_day(42, STORM, day))
+
+
+## Loads a colony log with chapters 1 and 2 and the goals `ids` done.
+func _log_with(tracker: GoalTracker, ids: Array) -> void:
+	var finished := {}
+	for g: Dictionary in Goals.in_chapter(1) + Goals.in_chapter(2):
+		finished[g.id] = 1.0
+	for id: String in ids:
+		finished[id] = 1.0
+	tracker.from_save({"done": finished, "chapters_closed": {}, "medals_done": {}})
 
 
 func _sky_days(seed_value: int) -> Dictionary:

@@ -93,6 +93,13 @@ func _test_name_tags() -> void:
 	await get_tree().process_frame
 
 
+## The texts of `player`'s building panel once it has been drawn again.
+func _panel_labels(player: Player) -> Array:
+	for i in 2:
+		await get_tree().process_frame
+	return player.building_panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+
+
 func _test_beacon_list() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
@@ -100,13 +107,17 @@ func _test_beacon_list() -> void:
 		world.note_item(item)  # the beacon is locked until its parts were seen
 	var near := world.place_building("beacon", _spot_near(world, "beacon", world.find_building("crash_pod").cell)) as Beacon
 	var far := world.place_building("beacon", _spot_near(world, "beacon", near.cell + Vector2i(6, 0))) as Beacon
-	var before := near.info_text()
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	BeaconScreen.open(player, near)
+	var before := await _panel_labels(player)
 	far.set_given_name("Frost camp")
+	var after := await _panel_labels(player)
+	player.screen = null
 	main.hud.world_map.open(world, main.get_node("Logic/Objects/Player1"))
 	var listed: Array = near.destinations().map(func(b: Beacon) -> String: return b.given_name())
 	var on_map: Array = main.hud.world_map.named_places().map(func(p: Dictionary) -> String: return p.text)
-	check("Beacon 2" in before and listed == ["Frost camp"] and "Frost camp" in near.info_text() and on_map.has("Frost camp"),
-		"a new beacon name shows at once in the travel list and on the map (%s)" % near.info_text())
+	check(before.has("Beacon 2") and listed == ["Frost camp"] and after.has("Frost camp") and on_map.has("Frost camp"),
+		"a new beacon name shows at once in the travel list and on the map (%s)" % [after])
 	main.hud.world_map.close()
 	main.queue_free()
 	await get_tree().process_frame
