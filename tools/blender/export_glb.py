@@ -355,9 +355,13 @@ import model_lods
 import fishing_models
 import hand_scanner
 import vent_model
+import poi_ancient_models
 
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
 ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
+
+for _poi in poi_ancient_models.BUILDERS:
+	ASSETS[_poi] = lambda n=_poi: poi_ancient_models.export(n, _out("buildings", n), _export_plain)
 
 for _item in fishing_models.ITEMS:
 	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
@@ -377,6 +381,7 @@ GROUPS = {
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
+	"pois_ancient": list(poi_ancient_models.BUILDERS),
 	"vehicles": list(VEHICLES),
 	"garden": ["garden_plot"] + list(garden_models.CROP_MODELS),
 	"all": list(ASSETS),

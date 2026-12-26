@@ -67,6 +67,8 @@ def _parse_args():
 	p.add_argument("--pitch", type=float, default=PITCH, help="0 = elevations, 48 = game camera, 90 = top")
 	p.add_argument("--ground", type=int, default=1, help="0 hides the ground, as model_sheet's ground=0")
 	p.add_argument("--zoom", type=float, default=1.0)
+	p.add_argument("--spacing", type=float, default=None,
+		help="metres between columns; overrides --homes (4.6 matches model_sheet's homes=1)")
 	p.add_argument("--light", choices=("game", "studio"), default="game",
 		help="game = model_sheet lighting (step 5); studio = neutral light-grey, to compare with a mockup (step 4)")
 	p.add_argument("--homes", type=int, default=0, help="1 spaces three-cell buildings apart, as model_sheet's homes=1")
@@ -195,7 +197,7 @@ def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	paths = args.glb.split(",")
 	rows = len(paths)
-	spacing = HOME_SPACING if args.homes else SPACING
+	spacing = args.spacing if args.spacing is not None else (HOME_SPACING if args.homes else SPACING)
 	for r, path in enumerate(paths):
 		for h in range(HEADINGS):
 			holder = _import_glb(path)

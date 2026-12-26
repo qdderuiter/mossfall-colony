@@ -79,4 +79,6 @@ Runtime hookups: `emit_crystal` emissive material on the interior and flanking c
 
 ## Accepted deviations (owner)
 
-None yet.
+- **2026-12-26 (PR #1184, Loop A cap):** Accepted the remaining Loop A numeric gaps and intentional game-camera readability adjustments for both models:
+  - **Ruin ring:** Loop A proportion deltas (14–26% in game, three-quarter, and top from mockup cast shadows widening the outline); carved grooves built as 8 mm proud dark strips rather than recessed cuts; portal stones carved on both faces; left-flank monolith rotated 48° so its stepped L-notch reads toward the game camera.
+  - **Glowing grotto:** Loop A elevation/game proportion deltas (13–26% because the model follows the spec's 2.10 m height while the mockup draws the mound closer to ~2.86 m tall) and top-view lit-rock ivory/slate palette delta; entrance arch leans slightly back with height instead of overhanging forward so the interior crystal cluster stays visible at the 48° game camera; cave cavity ~0.8 m deep (vs 1.30 m); warm brown `#70645E` (vs `#665B56`).
