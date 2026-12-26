@@ -1550,7 +1550,7 @@ func _test_part_blocks() -> void:
 		check("_part_error(" in body, "%s asks the parts" % method)
 		named.append_array(names.filter(func(part_name: String) -> bool:
 			return part_name != "" and RegEx.create_from_string("\\b%s\\b" % part_name).search(body) != null))
-	check(blocking.size() == 6 and "SkyDrops" in names and named.is_empty(),
+	check(blocking.size() == 7 and "SkyDrops" in names and named.is_empty(),
 		"placement_error and upgrade_error name none of the %d parts that block building (named: %s)" % [blocking.size(), named])
 	World.part_roots = own_roots
 	await _free_run(main)

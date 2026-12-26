@@ -88,12 +88,19 @@ func bind(p_world: World, p_player: Player) -> void:
 	if p_world != null and not p_world.building_placed.is_connected(_on_buildings_changed):
 		p_world.building_placed.connect(_on_buildings_changed)
 		p_world.building_removed.connect(_on_buildings_changed)
+		p_world.survey_map.changed.connect(_show_if_found)
 	world = p_world
 	player = p_player
 	_on_buildings_changed()
+	_show_if_found()
 	if world != null and world.gen != null and texture == null and not is_building:
 		start_build(world.gen)
 	queue_redraw()
+
+
+## No minimap before the colony has its survey map (#476).
+func _show_if_found() -> void:
+	visible = world == null or world.survey_map.has_map()
 
 
 func _on_buildings_changed(_b: Building = null) -> void:
