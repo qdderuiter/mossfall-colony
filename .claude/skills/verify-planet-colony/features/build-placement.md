@@ -13,7 +13,7 @@ The build bar (B) replaces the bag bar: group buttons, then the open group's bui
 
 ## How to get to it (user POV)
 
-- Press B, switch group with Q/E, pick with 1-9, a click, or WASD and Space, rotate with R, place with Space. Esc goes back to the bar, Esc again closes it. Placing from the hotbar shows no bar. The card names the bound keys (`Q E group · Space pick · Esc close`).
+- Press B, switch group with Q/E, pick with 1-9, a click, or WASD and Space, rotate with R, place with Space. Esc goes back to the bar, Esc again closes it. Placing from the hotbar shows no bar. The card draws key caps for the bound keys (`Q E` group, `Space` pick, `Esc` close). A building that an open goal asks for is listed even while locked.
 
 ## Driving it with verify.ps1
 
@@ -30,4 +30,4 @@ The build bar (B) replaces the bag bar: group buttons, then the open group's bui
 - The harness stages the ghost and sends no B or Space press. `drag=` and `cables=` do place and pay for pieces, but by calling `place_here()`: use the `building` test area to prove input.
 - `rot=<0..3>` sets the ghost rotation; `drag=<n>` is ignored with `ghost_bad=1` and lays a row only for the row pieces (`Buildings.is_draggable`: crate, solar, power_pole, road, lamp_post, planter); a machine stays one.
 - Building ids come from `scripts/core/buildings.gd`; an unknown id raises a `SCRIPT ERROR` and the shot fails.
-- `place_stroke` has a wall-clock limit (20 placements each of smelter, drill, fabricator and silo; the second-worst frame under 16 ms). On 2026-12-23 it measured about 17 ms on the owner's PC with a game window open. Compare with the base revision before blaming a change.
+- `place_stroke` has a wall-clock limit (20 placements each of smelter, drill, fabricator and silo; the second-worst frame under 16 ms). On 2026-12-23 it measured about 17 ms on the owner's PC with a game window open, and on 2026-12-26 19 to 23 ms in the retry, on plain `main`. Compare with the base revision before blaming a change.

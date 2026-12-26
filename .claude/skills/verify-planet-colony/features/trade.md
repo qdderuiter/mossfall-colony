@@ -1,6 +1,6 @@
 # Trade pad
 
-A trade ship lands on the trade pad every 2 days for half a day and offers swaps.
+A trade ship lands on the trade pad every 2 days for half a day and offers swaps: 3 or 4 usual ones and one `EXCLUSIVE` item sold nowhere else.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ A trade ship lands on the trade pad every 2 days for half a day and offers swaps
 
 ## Driving it with verify.ps1
 
-- **Offers.** `-ShotArgs "seed=42 demo=1 trade=panel"`. A `Trade ship` dialog with three offers, `Not enough Crystal` under the first, and `Space: accept · Esc: close`.
+- **Offers.** `-ShotArgs "seed=42 demo=1 trade=panel"`. A `Trade ship` dialog with four offers at seed 42, the last under `EXCLUSIVE`, `Not enough Crystal` under the first, and `Space: accept · Esc: close`.
 - **Logic.** `verify.ps1 -Cmd tests -Areas trade`.
 
 ## Gotchas
