@@ -84,6 +84,8 @@ func sync() -> void:
 		_open(screen)
 	var b := screen.building
 	page.refresh()
+	# empty, it would still take its gap and hold Close off the corner
+	_foot_right.visible = _foot_right.get_children().any(func(b: Control) -> bool: return b.visible)
 	_icon.texture = icons.icon_for(b.id)
 	_name.text = b.tag_name()
 	_state.text = page.state_text()
