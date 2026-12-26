@@ -154,7 +154,7 @@ func fit(bar: InventoryBar, top: float, bottom: float, view_width: float) -> voi
 ## Every button that shows, in reading order.
 func _buttons() -> Array[PanelButton]:
 	var out: Array[PanelButton] = []
-	for part: Node in [_scroll, _foot]:
+	for part: Node in [_head, _scroll, _foot]:
 		for node in part.find_children("*", "PanelButton", true, false):
 			if (node as PanelButton).is_visible_in_tree():
 				out.append(node)
@@ -234,7 +234,8 @@ func _places() -> Dictionary:
 	var out := {}
 	for b in _buttons():
 		var r := b.get_global_rect()
-		r.position += scrolled if _scroll.is_ancestor_of(b) else hidden
+		if not _head.is_ancestor_of(b):  # the header stays where it is
+			r.position += scrolled if _scroll.is_ancestor_of(b) else hidden
 		out[b] = r
 	if _bar != null:
 		for i in player.inventory.slots.size():

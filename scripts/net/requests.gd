@@ -9,8 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER, ROVER }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -68,6 +68,7 @@ var _handlers := {
 	Act.CRATE_LABEL: [_crate_label, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.TRAVEL: [_travel, [TYPE_VECTOR2I, TYPE_VECTOR2I]],
 	Act.LOAD_FUEL: [_load_fuel, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.DRIVE: [_drive, [TYPE_VECTOR2I]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -220,6 +221,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var burner := player.world.building_at(cell) as BurnerGen
 		if burner != null:
 			BurnerScreen.open(player, burner)
+	elif view == View.ROVER:
+		var rover := player.world.building_at(cell) as Rover
+		if rover != null:
+			RoverScreen.open(player, rover)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -587,10 +592,19 @@ func _store_matching(player: Player, cell: Vector2i) -> void:
 		StorageScreen.store_matching(player, crate)
 
 
+## Also a rover's trunk.
 func _crate_stack(player: Player, slot: int, item: String, cell: Vector2i, is_take: bool) -> void:
-	var crate := _usable_storage(player, cell)
-	if crate != null and _holds(crate.storage if is_take else player.inventory, slot, item):
-		StorageScreen.move_stack(player, crate, slot, is_take)
+	var b: Building = _usable_storage(player, cell)
+	if b == null and not GameClock.is_paused():
+		b = _building_in_reach(player, cell) as Rover
+	if b != null and _holds(b.storage if is_take else player.inventory, slot, item):
+		StorageScreen.move_stack(player, b, slot, is_take)
+
+
+func _drive(player: Player, cell: Vector2i) -> void:
+	var rover := _building_in_reach(player, cell) as Rover
+	if rover != null:
+		RoverScreen.drive(player, rover)
 
 
 func _crate_priority(player: Player, cell: Vector2i, priority: int) -> void:

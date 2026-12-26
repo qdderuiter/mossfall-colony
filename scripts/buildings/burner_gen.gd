@@ -38,6 +38,11 @@ func is_burning() -> bool:
 	return _left > 0.0 or fuel_count() > 0
 
 
+## What the bottleneck view shows over it (#917), at any distance: its warning sign.
+func bottleneck_sign() -> String:
+	return warning_sign()
+
+
 func power_output() -> float:
 	return POWER if is_burning() else 0.0
 

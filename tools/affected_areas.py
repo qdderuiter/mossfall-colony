@@ -31,14 +31,20 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
+    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests rover storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
         "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage"),
+    "scripts/features/build_removal/*.gd": (
+        "beacon_panel build_menu building building_panel burner_panel creative daily_tasks depots drill_panel garden_panel geothermal goals "
+        "habitat_panel hub_panel hud letters machine_queue machine_sparkle remove_confirm requests roads storage"),
     "scripts/features/build_undo/*.gd": (
         "blueprint build_menu building building_paint cables charter coop creative depots drill_deposit_label first_minutes gamepad "
         "geothermal goals machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage tutorial"),
+    "scripts/features/cable_laying/*.gd": (
+        "blueprint build_menu building building_stream cables charter creative drill_deposit_label drone_restock first_minutes gamepad "
+        "hud machine_queue pause photo_mode place_stroke power remove_confirm requests roads rover storage tutorial"),
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/buildings/battery.gd": (
@@ -385,12 +391,15 @@ SWEEP_SCRIPTS = (
     "scripts/buildings/road.gd",
     "scripts/buildings/rover.gd",
     "scripts/buildings/rover_model.gd",
+    "scripts/buildings/shore_pump.gd",
+    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/sign_post.gd",
     "scripts/buildings/signal_spire.gd",
     "scripts/buildings/smelter.gd",
     "scripts/buildings/spire_model.gd",
     "scripts/buildings/trade_pad.gd",
     "scripts/buildings/truck.gd",
+    "scripts/buildings/vein_extractor.gd",
     "scripts/core/alerts.gd",
     "scripts/core/blueprint.gd",
     "scripts/core/boot_clock.gd",
@@ -431,7 +440,9 @@ SWEEP_SCRIPTS = (
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
     "scripts/features/build_payment/build_payment.gd",
+    "scripts/features/build_removal/build_removal.gd",
     "scripts/features/build_undo/build_undo.gd",
+    "scripts/features/cable_laying/cable_laying.gd",
     "scripts/features/goal_marker/goal_marker.gd",
     "scripts/features/building_panel/beacon_page.gd",
     "scripts/features/building_panel/beacon_screen.gd",
@@ -461,6 +472,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",
+    "scripts/features/building_panel/rover_page.gd",
+    "scripts/features/building_panel/rover_screen.gd",
     "scripts/features/building_panel/storage_page.gd",
     "scripts/features/building_panel/storage_screen.gd",
     "scripts/features/building_panel/upgrade_block.gd",

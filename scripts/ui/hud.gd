@@ -777,6 +777,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		GameSettings.save()
 		_near_age = 1.0e9
 		show_message("Names always shown" if GameSettings.always_names else "Names shown on hover")
+	if event.is_action_pressed("toggle_bottlenecks") and status_lamps != null:
+		status_lamps.bottlenecks = not status_lamps.bottlenecks
+		show_message("Bottleneck view on" if status_lamps.bottlenecks else "Bottleneck view off")
 
 
 ## The open panels that a cancel closes, the one it closes first in front.
@@ -874,7 +877,7 @@ func _process(delta: float) -> void:
 	_update_speed_chip(delta)
 	_update_pause_banner()
 	_update_status_toasts(delta)
-	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
+	machine_tags.update(get_viewport().get_camera_3d(), players, icons, status_lamps != null and status_lamps.bottlenecks)
 	if status_lamps != null:
 		status_lamps.leave_to_tags(machine_tags.buildings())
 	_update_key_texts()

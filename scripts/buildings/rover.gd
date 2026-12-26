@@ -1,7 +1,8 @@
 class_name Rover
 extends Building
-## A parked rover (#197): a 2x2 building with a trunk. Use drives off with it (see RoverDrive), which takes it off the
-## map until the driver gets out. The load key stores what you carry and Q takes it all back.
+## A parked rover (#197): a 2x2 building with a trunk. Use opens its panel (RoverScreen), whose Drive button drives off
+## with it (see RoverDrive) and takes it off the map until the driver gets out. The load key stores what you carry and Q
+## takes it all back.
 
 const ID := "rover"
 const KIT := "rover_kit"  # the fabricator item the rover is built from
@@ -33,7 +34,7 @@ func prev_interact(player: Player) -> String:
 
 
 func use_hint(player: Player) -> String:
-	return InputSetup.with_keys(HINT_SEPARATOR.join(["{use}: drive", "{load}: store", "{prev}: take"]))
+	return InputSetup.with_keys(HINT_SEPARATOR.join(["{use}: open", "{load}: store", "{prev}: take"]))
 
 
 func info_text() -> String:

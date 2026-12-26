@@ -1,7 +1,7 @@
 class_name RemoveDialog
 extends GlassPanel
-## "Are you sure you want to delete X?" for one colonist, up while `Player.removal_cell` is set. The buttons are for
-## the mouse; the player's use and cancel keys (Space / Esc, A / B on a pad) answer it in Player.
+## "Are you sure you want to delete X?" for one colonist, up while `Player.removal` is asking. The buttons are for
+## the mouse; the player's use and cancel keys (Space / Esc, A / B on a pad) answer it in BuildRemoval.
 
 const HUD_PANEL := {
 	"name": "RemoveDialog", "when": "player", "order": 1700, "anchor": Control.PRESET_CENTER, "at": Vector2(-WIDTH * 0.5, TOP),
@@ -58,15 +58,15 @@ func _init() -> void:
 
 func set_player(p: Player) -> void:
 	player = p
-	cancel_button.pressed.connect(p.cancel_removal)
-	delete_button.pressed.connect(p.confirm_removal)
+	cancel_button.pressed.connect(p.removal.cancel)
+	delete_button.pressed.connect(p.removal.confirm)
 
 
 func _process(delta: float) -> void:
 	super(delta)
-	var asked := is_instance_valid(player) and player.removal_cell != Player.NO_CELL
+	var asked := is_instance_valid(player) and player.removal.is_asking()
 	if asked and not visible:
-		title.text = "Are you sure you want to delete %s?" % player.removal_name()
+		title.text = "Are you sure you want to delete %s?" % player.removal.asked_name()
 		_hint.text = InputSetup.with_keys("{use} delete    {cancel} keep it")
 		reset_size()
 	visible = asked

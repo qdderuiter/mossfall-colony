@@ -19,6 +19,8 @@ var goods := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
 var action := outlined_text()
 var _sign_icon := MenuTheme.picture(SIGN_ICON)
 var _bolt := PanelGlyph.new(PanelGlyph.Shape.BOLT, SIGN_ICON, MenuTheme.TEXT, true)
+var _warning := PanelGlyph.new(PanelGlyph.Shape.WARNING, SIGN, MenuTheme.SUN, true)
+var _full := PanelGlyph.new(PanelGlyph.Shape.FULL, SIGN, StatusLamps.state_color(Building.State.OUTPUT_FULL), true)
 var _row := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
 var _action_row := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 var _key := ""
@@ -32,9 +34,10 @@ func _init() -> void:
 	problem.custom_minimum_size = Vector2(SIGN_ICON, SIGN_ICON)
 	problem.size_flags_horizontal = SIZE_SHRINK_CENTER
 	problem.mouse_filter = MOUSE_FILTER_IGNORE
-	var warning := PanelGlyph.new(PanelGlyph.Shape.WARNING, SIGN, MenuTheme.SUN, true)
-	warning.position = Vector2(SIGN_ICON - SIGN, SIGN_ICON - SIGN)
-	for part: Control in [_sign_icon, _bolt, warning]:
+	for corner: PanelGlyph in [_warning, _full]:
+		corner.position = Vector2(SIGN_ICON - SIGN, SIGN_ICON - SIGN)
+	_full.visible = false
+	for part: Control in [_sign_icon, _bolt, _warning, _full]:
 		part.size = part.custom_minimum_size
 		problem.add_child(part)
 	clock.add_child(PanelGlyph.new(PanelGlyph.Shape.CLOCK, CLOCK, MenuTheme.TEAL, true))
@@ -46,6 +49,12 @@ func _init() -> void:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 	for part: Control in [problem, _row, _action_row]:
 		add_child(part)
+
+
+## In the bottleneck view a full output has its crate in the corner of the sign instead of the triangle.
+func mark_full(full: bool) -> void:
+	_full.visible = full
+	_warning.visible = not full
 
 
 ## `is_open`: its panel is open, which says the rest; only the sign stays.
@@ -73,9 +82,9 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 func show_sign(warning: String, icons: ModelIcons, is_open: bool) -> void:
 	show_open(is_open)
 	problem.visible = warning != ""
-	_bolt.visible = false
-	_sign_icon.visible = true
-	if problem.visible:
+	_bolt.visible = warning == Building.BOLT_SIGN
+	_sign_icon.visible = not _bolt.visible
+	if problem.visible and _sign_icon.visible:
 		_sign_icon.texture = icons.icon_for(warning)
 
 

@@ -73,6 +73,7 @@ extends Node
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
 ## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
 ## all on one grid, with the player facing one that misses ore.
+## bottlenecks=1 presses the bottleneck view key; on a revision without the view it does nothing.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
 ## pod=<face|open> puts a few stacks in the crash pod and stands the player beside it; open presses use on it.
@@ -315,7 +316,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -335,6 +336,8 @@ func _ready() -> void:
 		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
 	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
 		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
+	if args.has("trunk"):
+		_demo_trunk(main, args.trunk == "panel")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -360,6 +363,11 @@ func _ready() -> void:
 		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
 	if args.get("stopped_base", "0") == "1":
 		_stopped_base(main)
+	if args.get("bottlenecks", "0") == "1":
+		var view := InputEventAction.new()
+		view.action = "toggle_bottlenecks"
+		view.pressed = true
+		Input.parse_input_event(view)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
 	if args.has("pod"):
@@ -844,6 +852,24 @@ func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
 	p.target_cell = cell
 	if open_panel:
 		p.use_building(burner, ["use"], false)
+
+
+## trunk=1 faces player 1 to a rover with a few stacks in its trunk; trunk=panel also presses use.
+func _demo_trunk(main: Node, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.note_item("rover_kit")
+	var cell := _free_spot(world, "rover", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var rover := world.place_building("rover", cell) as Rover
+	for stack: Array in [["iron_ore", 50], ["iron_ore", 22], ["wood", 35], ["glass", 6]]:
+		rover.storage.add(stack[0], stack[1])
+	p.inventory.add("biomass", 12)
+	p.inventory.add("coal", 8)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(rover, ["use"], false)
 
 
 ## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
