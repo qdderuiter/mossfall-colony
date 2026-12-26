@@ -640,7 +640,7 @@ func _stand_for(cell: Vector2i) -> Vector2i:
 	var best_d := 1e9
 	for edge in edges:
 		var s: Vector2i = edge.cell
-		if world.gen.is_walkable(s) and world.building_at(s) == null and here.distance_to(s) < best_d:
+		if _can_stand(s) and here.distance_to(s) < best_d:
 			best_d = here.distance_to(s)
 			best = s
 	return best
@@ -810,12 +810,17 @@ func _keeps_access(id: String, anchor: Vector2i) -> bool:
 	var taken := Buildings.footprint(id, anchor, 0)
 	var spots: Array[Array] = [Logistics.edge_cells(anchor, Buildings.size_of(id, 0))]
 	for b: Building in world.buildings.values():
-		if b.id != Buildings.CABLE:  # nobody uses a cable, and people walk over it
+		if b.id != Buildings.CABLE:  # nobody uses a cable
 			spots.append(Logistics.edge_cells(b.cell, b.size))
 	return spots.all(func(edges: Array) -> bool:
 		return edges.any(func(edge: Dictionary) -> bool:
-			var there := world.building_at(edge.cell)
-			return world.gen.is_walkable(edge.cell) and (there == null or there.id == Buildings.CABLE) and not taken.has(edge.cell)))
+			return _can_stand(edge.cell) and not taken.has(edge.cell)))
+
+
+## Open ground, or a cable: people walk over those.
+func _can_stand(cell: Vector2i) -> bool:
+	var there := world.building_at(cell)
+	return world.gen.is_walkable(cell) and (there == null or there.id == Buildings.CABLE)
 
 
 ## Loads what the colonist carries into the machine (the load key on it).
