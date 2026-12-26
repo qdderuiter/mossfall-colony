@@ -43,7 +43,7 @@ func _test_spire_shared() -> void:
 	spire.repaired = true
 	spire.deliver("frame", 4)
 	GameClock.set_speed_index(1)
-	await _paced(WITHIN)
+	await _play(WITHIN)
 	GameClock.set_speed_index(0)
 	var theirs := await _ask("built")
 	lines.append(theirs.get("spire_line", ""))
@@ -172,12 +172,17 @@ func _change_buildings(world: World, crate: Building) -> void:
 ## Returns what `trace` noted in those frames.
 func _paced(trace: Node, seconds: float) -> Array:
 	trace.times.clear()
+	await _play(seconds)
+	return trace.times.duplicate()
+
+
+## Runs the game for `seconds` of real time.
+func _play(seconds: float) -> void:
 	var next := Time.get_ticks_usec()
 	for frame in roundi(seconds * FPS):
 		next += roundi(1000000.0 / FPS)
 		OS.delay_usec(maxi(0, next - Time.get_ticks_usec()))
 		await get_tree().process_frame
-	return trace.times.duplicate()
 
 
 ## The most the client's clock was off the host's at the same moment, INF without samples to compare.

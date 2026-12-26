@@ -109,11 +109,12 @@ func _test_spire_charges_and_sends() -> void:
 	spire.deliver("frame", 1)
 	check(spire.power_use() == SignalSpire.CHARGE_POWER, "with all parts in it draws %d power" % roundi(spire.power_use()))
 	world.power.ratio = 1.0
-	spire._tick(spire.charge_seconds() / 2.0)
+	var half_time := spire.charge_seconds() / 2.0 / spire.charge_speed()  # spare power speeds it up
+	spire._tick(half_time)
 	var half: String = main.hud.goal_overlay.spire_text()
-	spire._tick(spire.charge_seconds() / 2.0)
+	spire._tick(half_time)
 	check(half == "Signal: 33/33 parts, charging 50%" and spire.signal_sent and world.colony.signal_sent and main.hud.goal_overlay.spire_text() == "",
-		"two days of charging send the signal (halfway: \"%s\")" % half)
+		"a full charge sends the signal (halfway: \"%s\")" % half)
 	await _leave(main)
 
 

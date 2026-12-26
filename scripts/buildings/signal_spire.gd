@@ -156,10 +156,10 @@ func _repair(player: Player) -> String:
 	return "Spire base repaired. It takes parts now"
 
 
-func use_hint(player: Player) -> String:
+func use_hint(_player: Player) -> String:
 	if repaired:
 		return ""
-	return InputSetup.with_keys("{use}: Repair base, %s" % Buildings.list_text(_repair_cost()), player)
+	return InputSetup.with_keys("{use}: Repair base, %s" % Buildings.list_text(_repair_cost()))
 
 
 ## Repairs the base of a broken spire, then loads the parts the player carries.
