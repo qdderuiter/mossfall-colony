@@ -4,6 +4,7 @@ extends Control
 ## `toggle_goal` into its hint and the chapter's goals. A goal that asks for a building shows its icon and cost under
 ## the title. A finished goal ticks the line in teal with its reward under
 ## it, and the goal that closes a chapter also names it across the view. Medals and milestones queue on the same line.
+## Under all of those stands how far the Signal spire is (#854), until the signal is out.
 ## Real-time, so it keeps running while the game is paused.
 
 const HUD_PANEL := {
@@ -23,6 +24,7 @@ const COUNT_FONT := 14
 const CHAPTER_FONT := 13
 const ROW_FONT := 14
 const REWARD_FONT := 14
+const SPIRE_FONT := 14
 const HINT_GAP := 6.0
 const ROW_GAP := 4.0
 const TICK_W := 24.0  # the tick or ring before a goal, with its gap
@@ -177,7 +179,7 @@ func _process(delta: float) -> void:
 
 ## What the line's size follows. A change shows on the same frame.
 func _layout_state() -> Array:
-	return [get_viewport_rect().size, is_open(), toasts.size(), _card_open(), is_covered(), GameSettings.hint_font_px()]
+	return [get_viewport_rect().size, is_open(), toasts.size(), _menu_open(), _card_open(), is_covered(), GameSettings.hint_font_px()]
 
 
 ## Measures the line again, places its click target and redraws.
@@ -201,6 +203,10 @@ func relayout() -> void:
 		_hit.visible = not is_covered()
 		_hit.position = POS
 		_hit.size = Vector2(WIDTH, head + PAD.y * 2.0)
+	if _shows_spire():
+		if not _rect.has_area():
+			_rect = Rect2(POS, Vector2(WIDTH, PAD.y))  # no goal left: the spire line stands alone
+		_rect.size.y += _spire_line_height() + PAD.y
 	if _card_open() and settler_card.get_rect().intersects(_rect):
 		_rect = Rect2()  # a short view: the card has the corner
 		_hit.visible = false
@@ -210,10 +216,30 @@ func _draw() -> void:
 	if _rect.has_area():
 		if not toasts.is_empty():
 			_notice(toasts[0], true)
-		else:
+		elif not tracker.next_goal().is_empty():
 			_draw_line(tracker.next_goal())
+		else:
+			_draw_shade(SHADE_ALPHA, 0.0)
+		if _shows_spire():
+			var at := Vector2(POS.x + PAD.x, _rect.end.y - PAD.y - _spire_line_height())
+			_paragraph(spire_text(), at, -1.0, SPIRE_FONT, MenuTheme.TEAL, true)
 	if _band_chapter() > 0:
 		_draw_band(_band_chapter())
+
+
+## "Signal: 12/33 parts" until the signal is out, then "".
+func spire_text() -> String:
+	var spire := tracker.world.find_building(SignalSpire.ID) as SignalSpire
+	return spire.goal_text() if spire != null else ""
+
+
+## The spire line folds for the same things as the goal line, so a building's panel keeps its full height.
+func _shows_spire() -> bool:
+	return spire_text() != "" and not _menu_open() and not _card_open()
+
+
+func _spire_line_height() -> float:
+	return MenuTheme.font(1, 0.2).get_height(SPIRE_FONT)
 
 
 ## What `goal` asks you to build: [{id, costs: Buildings.cost_lines}], one per building, counted over this screen's
@@ -234,10 +260,10 @@ func build_costs(goal: Dictionary) -> Array[Dictionary]:
 	return out
 
 
-## What building `id` still costs. A home tier is no build menu card: it costs the upgrades up from the highest tier
-## below it that stands, or from the first.
+## What building `id` still costs; for the Signal spire, which stands already, the repair of its base. A home tier is
+## no build menu card: it costs the upgrades up from the highest tier below it that stands, or from the first.
 func _price_of(id: String, world: World) -> Dictionary:
-	if Buildings.menu_ids().has(id):
+	if Buildings.menu_ids().has(id) or Buildings.is_fixed(id):
 		return Buildings.cost_of(id)
 	var total := {}
 	var at := id
@@ -441,7 +467,7 @@ func hint_font_size() -> int:
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
 static func waiting_note(t: GoalTracker) -> String:
 	for g in Goals.in_chapter(t.current_chapter() + 1):
-		if g.check.kind in ["build", "build_any"] and not t.is_done(g.id) and t.progress_of(g) > 0:
+		if g.check.kind in ["build", "build_any", "spire_base"] and not t.is_done(g.id) and t.progress_of(g) > 0:
 			return "Already done, waiting on this chapter: %s" % InputSetup.with_keys(g.title)
 	return ""
 

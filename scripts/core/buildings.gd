@@ -23,7 +23,7 @@ const MENU_ORDER: Array[String] = [
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
+	"bonfire", "beacon", "sign_post", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
@@ -487,8 +487,8 @@ const DEFS := {
 		"color": Color(0.86, 0.72, 0.50),
 		"info": "Your own words on a post.",
 	},
+	# Not in the build menu: it stands broken by the crash pod when a run starts, and `cost` repairs its base.
 	"signal_spire": {
-		"category": "base",
 		"name": "Signal spire",
 		"cost": {"frame": 6, "titanium_bar": 6},
 		"size": Vector2i(3, 3),
@@ -496,7 +496,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/signal_spire.glb",
 		"power": 20,
 		"unique": true,
-		"unlock": {"item": "circuit"},
+		"fixed": true,
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal: send the signal home.",
 	},

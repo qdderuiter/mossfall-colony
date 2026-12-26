@@ -185,7 +185,7 @@ func _test_sums_count_every_building() -> void:
 		elif world.find_building(id) == null:
 			unplaced.append(id)
 	world.find_building("burner_gen").deliver("coal", 1)
-	(world.find_building("signal_spire") as SignalSpire).delivered = SignalSpire.NEEDS.duplicate()  # full: it charges
+	(world.find_building("signal_spire") as SignalSpire).from_save({"delivered": SignalSpire.NEEDS})  # full: it charges
 	(world.find_building("smelter") as Machine).crystal = Items.CRYSTAL_AZURE  # draws less than its definition says
 	world.power.legacy_shared_grid = true  # the pole ended it; one network makes every sum count
 	world.power.rebuild(world.buildings.values())
@@ -255,12 +255,11 @@ func _test_spare_power_charges_spire() -> void:
 	print("Spare power charges the spire")
 	var main := await _fresh_run()
 	var world: World = main.world
-	world.note_item("circuit")
 	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
 	var pod := world.find_building("crash_pod")
-	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(-6, -4))) as SignalSpire
+	var spire := world.find_building("signal_spire") as SignalSpire
 	var solar := world.place_building("solar", _spot_near(world, "solar", pod.cell + Vector2i(4, 0)))
-	spire.delivered = SignalSpire.NEEDS.duplicate()
+	spire.from_save({"delivered": SignalSpire.NEEDS})
 	# Scales the one solar panel so the network makes exactly `supply`.
 	var make := func(supply: float) -> void:
 		solar.zone_mult = 1.0

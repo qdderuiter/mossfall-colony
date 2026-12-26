@@ -40,7 +40,8 @@ extends Node
 ## home_bag=1 puts 6 biomass, 6 glass and 4 iron plate in the bag and home_panel=1 presses use on the home.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
-## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## spire_parts=<n> stands the player by the Signal spire with n parts in; -1 leaves its base broken.
+## spire=<0..1> (with demo=1) stands the player by the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
 ## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
@@ -318,7 +319,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -328,6 +329,8 @@ func _ready() -> void:
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
 		_demo_drone_ranges(main)
+	if args.has("spire_parts"):
+		_demo_spire(main, int(args.spire_parts), 0.0)
 	if args.has("restock"):
 		_demo_restock(main, args.restock)
 	if args.has("hub"):
@@ -1663,7 +1666,7 @@ func _demo_base(main: Node) -> void:
 		if args.get("work", "0") == "1":
 			_demo_work(main)
 	if args.has("spire"):
-		_demo_spire(main, float(args.spire))
+		_demo_spire(main, _spire_of(main).parts_total(), float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	if args.get("paint", "0") == "1":
@@ -1728,26 +1731,23 @@ func _demo_turbine(world: World, near: Vector2i) -> void:
 	push_warning("screenshot: no room for a wind turbine")
 
 
-## The Signal spire a few cells from the player, stocked with every part and charged to `fraction`.
-func _demo_spire(main: Node, fraction: float) -> void:
+func _spire_of(main: Node) -> SignalSpire:
+	return main.world.find_building(SignalSpire.ID) as SignalSpire
+
+
+## Stands the player by the Signal spire with `parts` parts in (-1: broken) and charged to `fraction`.
+func _demo_spire(main: Node, parts: int, fraction: float) -> void:
 	var world: World = main.world
-	world.note_item("circuit")
-	var p: Player = main.get_node("Logic/Objects/Player1")
-	var near := world.cell_of(p.global_position) + Vector2i(-4, -5)
-	var spot := Vector2i(-1, -1)
-	for r in range(0, 20):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if spot.x < 0 and (absi(dx) == r or absi(dy) == r) and world.placement_error("signal_spire", near + Vector2i(dx, dy)) == "":
-					spot = near + Vector2i(dx, dy)
-	var spire := world.place_building("signal_spire", spot) as SignalSpire
+	var spire := _spire_of(main)
+	spire.repaired = parts >= 0
 	for item: String in SignalSpire.NEEDS:
-		spire.deliver(item, SignalSpire.NEEDS[item])
+		spire.deliver(item, parts - spire.parts_done())
 	spire.charge = fraction * spire.charge_seconds()
 	if fraction >= 1.0:
 		spire.signal_sent = true
 		world.colony.signal_sent = true
-	p.global_position = world.center_of(spot + Vector2i(4, 4))
+	spire.parts_changed.emit()
+	main.get_node("Logic/Objects/Player1").global_position = world.center_of(spire.cell + Vector2i(4, -1))  # the HUD hides nothing of the spire
 
 
 ## A habitat in front of the player with `count` settlers standing about its door.

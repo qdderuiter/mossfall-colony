@@ -202,8 +202,10 @@ func _build_world() -> bool:
 		world.place_building("crash_pod", gen.spawn_cell)  # a save already holds the pod
 		world.daily.place_board()
 		world.letters.place_mailbox()
+		SignalSpire.stand_broken(world)
 	else:
 		world.restore(_save.world)
+		SignalSpire.stand_broken(world, _saved_player_cells(_save))  # saves from before #854 may have none
 		GameSession.set_colony_identity(world.colony_name, world.colony_emblem, world.colony_palette)
 		GameClock.sync_day()
 	$Terrain.add_child(world.terrain_view)
@@ -543,6 +545,14 @@ func _open_to_network(port := NetSession.DEFAULT_PORT, bind_ip := "*") -> void:
 				else "A friend can join from Multiplayer"
 		text = "Hosting on port %d. %s" % [session.bound_port(), note]
 	hud.show_message(text, HOST_TOAST_SECONDS)
+
+
+func _saved_player_cells(save: Dictionary) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for saved: Dictionary in save.get("players", []):
+		if saved.has("x") and saved.has("y"):
+			cells.append(world.cell_of(Vector2(float(saved.x), float(saved.y))))
+	return cells
 
 
 ## Player 1 (chosen on the character select screen) or every player in the save. Returns the first one on this screen.

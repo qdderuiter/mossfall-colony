@@ -1,5 +1,5 @@
 class_name RecipeBook
-extends PanelContainer
+extends GlassPanel
 ## Recipe book page (#391): look up unlocked items to see machine, inputs, raw needs and uses.
 ## Locked recipes render as dark silhouettes with "???" and never leak names, ids or ingredients.
 
@@ -11,14 +11,8 @@ const HUD_PANEL := {
 	"sends": {"pins_changed": "PinnedPanel.refresh"}, "first_player": "bind",
 	"toggle": "toggle_recipe_book", "closes_on": "p1_cancel",
 }
-const PANEL_SIZE := Vector2(760, 520)
-const BG_COLOR := Color(0.06, 0.09, 0.14, 0.94)
-const BORDER_COLOR := Color(0.28, 0.44, 0.62, 0.75)
-const CARD_BG := Color(0.10, 0.14, 0.21, 0.90)
-const LOCKED_BG := Color(0.05, 0.07, 0.10, 0.95)
+const PANEL_SIZE := Vector2(760, 580)
 const SILHOUETTE_COLOR := Color(0.04, 0.06, 0.09, 1.0)
-const TEXT_COLOR := Color(0.92, 0.95, 0.98)
-const MUTED_COLOR := Color(0.62, 0.70, 0.80)
 const LOCKED_TEXT := "???"
 const MACHINE_ORDER: Array[String] = ["smelter", "refinery", "fabricator", "grow_dome", "hand"]  # "hand" is Recipes.HAND
 
@@ -31,12 +25,12 @@ var search_query := ""
 var _search: LineEdit
 var _list_box: VBoxContainer
 var _detail_box: VBoxContainer
-var _title: Label
-var _close_btn: Button
+var _close_btn: PanelButton
 var _count_label: Label
 
 
 func _init() -> void:
+	super()
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
@@ -44,16 +38,7 @@ func _init() -> void:
 
 
 func _build_ui() -> void:
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = BG_COLOR
-	panel_style.border_color = BORDER_COLOR
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
-	panel_style.content_margin_left = UiSpace.M
-	panel_style.content_margin_right = UiSpace.M
-	panel_style.content_margin_top = UiSpace.M
-	panel_style.content_margin_bottom = UiSpace.M
-	add_theme_stylebox_override("panel", panel_style)
+	theme = MenuTheme.make_dialog()
 
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", UiSpace.M)
@@ -63,22 +48,14 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", UiSpace.S)
 	root.add_child(header)
 
-	_title = Label.new()
-	_title.text = "Recipe book"
-	_title.add_theme_font_size_override("font_size", 20)
-	_title.add_theme_color_override("font_color", TEXT_COLOR)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_title)
+	var title := MenuTheme.title_row("Recipe book", MenuTheme.DIALOG_TITLE_SIZE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
 
 	_count_label = Label.new()
 	_count_label.add_theme_font_size_override("font_size", 13)
-	_count_label.add_theme_color_override("font_color", MUTED_COLOR)
+	_count_label.add_theme_color_override("font_color", MenuTheme.DIM)
 	header.add_child(_count_label)
-
-	_close_btn = Button.new()
-	_close_btn.text = "Close"
-	_close_btn.pressed.connect(close)
-	header.add_child(_close_btn)
 
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search unlocked recipes..."
@@ -109,14 +86,7 @@ func _build_ui() -> void:
 	var detail_panel := PanelContainer.new()
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var d_style := StyleBoxFlat.new()
-	d_style.bg_color = CARD_BG
-	d_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
-	d_style.content_margin_left = UiSpace.M
-	d_style.content_margin_right = UiSpace.M
-	d_style.content_margin_top = UiSpace.M
-	d_style.content_margin_bottom = UiSpace.M
-	detail_panel.add_theme_stylebox_override("panel", d_style)
+	detail_panel.add_theme_stylebox_override("panel", MenuTheme.flat_box(MenuTheme.BLOCK, UiSpace.RADIUS_PANEL, UiSpace.M, UiSpace.M))
 	body.add_child(detail_panel)
 
 	var d_scroll := ScrollContainer.new()
@@ -127,6 +97,14 @@ func _build_ui() -> void:
 	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_box.add_theme_constant_override("separation", UiSpace.M)
 	d_scroll.add_child(_detail_box)
+
+	_close_btn = PanelButton.new("Close")
+	_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_close_btn.focus_mode = Control.FOCUS_ALL  # Tab reaches it, unlike in a building panel
+	_close_btn.focus_entered.connect(func() -> void: _close_btn.is_focused = true)
+	_close_btn.focus_exited.connect(func() -> void: _close_btn.is_focused = false)
+	_close_btn.chosen.connect(close)
+	root.add_child(_close_btn)
 
 
 func bind(p_world: World, _player: Player) -> void:
@@ -245,7 +223,7 @@ func refresh() -> void:
 		var hdr := Label.new()
 		hdr.text = m_name
 		hdr.add_theme_font_size_override("font_size", 12)
-		hdr.add_theme_color_override("font_color", MUTED_COLOR)
+		hdr.add_theme_color_override("font_color", MenuTheme.DIM)
 		_list_box.add_child(hdr)
 		for row: Control in rows:
 			_list_box.add_child(row)
@@ -262,20 +240,15 @@ func _make_row(id: String, unlocked: bool) -> Control:
 	var btn := Button.new()
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.custom_minimum_size = Vector2(0, 36)
-	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
-	style.content_margin_left = UiSpace.L
+	var style := MenuTheme.flat_box(MenuTheme.BUTTON if unlocked else MenuTheme.BUTTON_QUIET, UiSpace.RADIUS_CONTROL)
+	style.content_margin_left = UiSpace.XL  # clear of the colour square
 	style.content_margin_right = UiSpace.S
 
 	if unlocked:
-		style.bg_color = CARD_BG
 		btn.text = Recipes.recipe_name(id)
-		btn.add_theme_color_override("font_color", TEXT_COLOR)
 		btn.pressed.connect(func() -> void: select_recipe(id))
 	else:
-		style.bg_color = LOCKED_BG
 		btn.text = LOCKED_TEXT
-		btn.add_theme_color_override("font_color", MUTED_COLOR)
 		btn.disabled = true
 	btn.add_theme_stylebox_override("normal", style)
 	btn.add_theme_stylebox_override("disabled", style)
@@ -304,8 +277,8 @@ func _render_detail() -> void:
 		sil.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		sil.color = SILHOUETTE_COLOR
 		_detail_box.add_child(sil)
-		_add_detail_label(LOCKED_TEXT, 20, MUTED_COLOR)
-		_add_detail_label("Discover the required materials to unlock this recipe.", 13, MUTED_COLOR)
+		_add_detail_label(LOCKED_TEXT, 20, MenuTheme.DIM)
+		_add_detail_label("Discover the required materials to unlock this recipe.", 13, MenuTheme.DIM)
 		return
 
 	var info := entry_data(selected_id, seen_items)
@@ -317,7 +290,7 @@ func _render_detail() -> void:
 	swatch.color = Items.ITEMS.get(out_item, {}).get("color", Color(0.55, 0.72, 0.88))
 	_detail_box.add_child(swatch)
 
-	_add_detail_label(String(info.label), 22, TEXT_COLOR)
+	_add_detail_label(String(info.label), 22, MenuTheme.TEXT)
 	var pin_btn := Button.new()
 	var is_pinned := GameSettings.is_recipe_pinned(selected_id)
 	var at_cap := not is_pinned and GameSettings.pinned_recipes.size() >= GameSettings.MAX_PINNED_RECIPES
@@ -331,25 +304,25 @@ func _render_detail() -> void:
 		_render_detail()
 	)
 	_detail_box.add_child(pin_btn)
-	_add_detail_label("Made in: %s (%d s)" % [String(info.machine), roundi(float(info.time))], 13, MUTED_COLOR)
+	_add_detail_label("Made in: %s (%d s)" % [String(info.machine), roundi(float(info.time))], 13, MenuTheme.DIM)
 
-	_add_detail_label("Inputs", 14, TEXT_COLOR)
+	_add_detail_label("Inputs", 14, MenuTheme.TEXT)
 	var in_parts: PackedStringArray = []
 	var inputs: Dictionary = info.inputs
 	for k: String in inputs:
 		in_parts.append("%d %s" % [int(inputs[k]), Items.item_name(k)])
-	_add_detail_label(", ".join(in_parts), 13, MUTED_COLOR)
+	_add_detail_label(", ".join(in_parts), 13, MenuTheme.DIM)
 
-	_add_detail_label("Raw needs (per batch)", 14, TEXT_COLOR)
+	_add_detail_label("Raw needs (per batch)", 14, MenuTheme.TEXT)
 	var raw_parts: PackedStringArray = []
 	var raw: Dictionary = info.raw_needs
 	for k: String in raw:
 		raw_parts.append("%d %s" % [int(raw[k]), Items.item_name(k)])
-	_add_detail_label(", ".join(raw_parts), 13, MUTED_COLOR)
+	_add_detail_label(", ".join(raw_parts), 13, MenuTheme.DIM)
 
-	_add_detail_label("Used in", 14, TEXT_COLOR)
+	_add_detail_label("Used in", 14, MenuTheme.TEXT)
 	var uses: Array = info.used_in
-	_add_detail_label(", ".join(PackedStringArray(uses)) if not uses.is_empty() else "End product", 13, MUTED_COLOR)
+	_add_detail_label(", ".join(PackedStringArray(uses)) if not uses.is_empty() else "End product", 13, MenuTheme.DIM)
 
 
 func _add_detail_label(txt: String, font_size: int, col: Color) -> void:

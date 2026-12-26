@@ -125,7 +125,7 @@ spire stands, because chapter 6 opens only after chapter 5.
 - Every deposit resource is reachable over land from the crash pod. Nothing stalled and no building ended up
   without a power link.
 - Lowest power ratio was 0.27, on a night before the batteries and burner were up: machines slow down, nothing stops.
-- The spire build card stays locked until a first circuit has been made (its goal hint says so).
+- Since #854 the spire stands broken by the crash pod from the start; the bot repairs its base instead of building it.
 - A smelter has two output slots. Leftover plates and wire fill both and the next recipe waits at "Output full"
   until the player takes them.
 

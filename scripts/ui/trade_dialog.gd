@@ -1,5 +1,5 @@
 class_name TradeDialog
-extends PanelContainer
+extends GlassPanel
 ## The trade ship's offers, one row each with give and receive icons (#199). Player's open TradeScreen holds the
 ## highlighted offer, so keys, mouse and co-op all drive the same panel.
 
@@ -8,10 +8,8 @@ const HUD_PANEL := {
 	"each_player": "add_player", "first_player": "bind",
 }
 const WIDTH := 520.0  # at least; a longer row widens the panel
-const PAD := UiSpace.L
 const GAP := UiSpace.S
 const ICON := Vector2(34, 34)
-const TITLE_SIZE := 22
 const TEXT_SIZE := 16
 const HINT_SIZE := 15
 const SUBHEADING_SIZE := 13  # like the chapter titles in the colony log
@@ -24,19 +22,15 @@ var players: Array[Player] = []
 var world: World
 var icons: ModelIcons
 var rows: Array[Button] = []  # one per offer, in Trade.offers() order
+var close_button: PanelButton
 var _box := VBoxContainer.new()
 var _shown := ""  # what the rows were built from
 
 
 func _ready() -> void:
-	theme = MenuTheme.make()
+	theme = MenuTheme.make_dialog()
 	visible = false
 	custom_minimum_size.x = WIDTH
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.09, 0.15, 0.96)
-	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
-	style.set_content_margin_all(PAD)
-	add_theme_stylebox_override("panel", style)
 	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
 
@@ -57,7 +51,8 @@ func _reader() -> Player:
 	return null
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	super(delta)
 	var player := _reader()
 	visible = player != null
 	if player == null:
@@ -78,7 +73,7 @@ func _rebuild(player: Player, offers: Array[Dictionary]) -> void:
 		_box.remove_child(c)
 		c.queue_free()
 	rows.clear()
-	_box.add_child(MenuTheme.title_row("Trade ship", TITLE_SIZE))
+	_box.add_child(MenuTheme.title_row("Trade ship", MenuTheme.DIALOG_TITLE_SIZE))
 	for i in offers.size():
 		var block := VBoxContainer.new()
 		block.add_theme_constant_override("separation", UiSpace.S)
@@ -86,8 +81,21 @@ func _rebuild(player: Player, offers: Array[Dictionary]) -> void:
 			block.add_child(_subheading("EXCLUSIVE"))
 		block.add_child(_row(player, offers[i], i))
 		_box.add_child(block)
-	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close"),
-		HINT_SIZE, MenuTheme.DIM))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", GAP)
+	var hint := MenuTheme.label(InputSetup.with_keys("{use}: accept"), HINT_SIZE, MenuTheme.DIM)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(hint)
+	close_button = PanelButton.new("Close")  # it takes no focus, so Space keeps meaning "use"
+	close_button.chosen.connect(_close)
+	foot.add_child(close_button)
+	_box.add_child(foot)
+
+
+func _close() -> void:
+	var player := _reader()
+	if player != null:  # or closed in this same frame
+		player.screen.close()
 
 
 ## Centred text between two lines, above the offer it names.

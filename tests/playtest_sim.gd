@@ -33,7 +33,7 @@ const SPIRE_BATTERIES := 4
 const SPIRE_CRATES := 4
 # Built after the collection tour, so their raw materials come along on it.
 const TOUR_BUILDINGS: Array[String] = ["fabricator", "refinery", "habitat", "habitat", "grow_dome", "wind_turbine",
-	"vein_extractor", "solar", "solar", "solar", "solar", "battery", "battery", "burner_gen", "signal_spire"]
+	"vein_extractor", "solar", "solar", "solar", "solar", "battery", "battery", "burner_gen", SignalSpire.ID]  # the spire stands already: its cost repairs it
 const BATCHES_PER_LOAD := 5  # a machine buffers five batches of an input (Machine.INPUT_CAP_BATCHES)
 const WAIT_STEP := 5.0  # game seconds between looks while waiting for something
 const MACHINE_SLACK := 120.0  # game seconds a batch load may overrun four times its recipe time
@@ -231,11 +231,12 @@ func _play_spire() -> void:
 	await _ensure("battery", SPIRE_BATTERIES)
 	await _ensure("burner_gen", 1)
 	await _fuel_burner()
-	await _obtain("circuit", 1)  # the spire card stays locked until a first circuit is made
-	await _ensure("signal_spire", 1)
 	var spire := world.find_building("signal_spire") as SignalSpire
-	if spire == null:
-		_stall("the Signal spire was never built")
+	if await _obtain_all(Buildings.def(SignalSpire.ID).cost):
+		await _use_machine(spire)
+		print("    %s  repaired the spire's base" % GameClock.clock_text())
+	if not spire.repaired:
+		_stall("the Signal spire's base was never repaired")
 		GameSettings.adjacent_handoff = handoff
 		return
 	for part: String in SignalSpire.NEEDS:
@@ -639,7 +640,7 @@ func _stand_for(cell: Vector2i) -> Vector2i:
 	var best_d := 1e9
 	for edge in edges:
 		var s: Vector2i = edge.cell
-		if world.gen.is_walkable(s) and world.building_at(s) == null and here.distance_to(s) < best_d:
+		if _can_stand(s) and here.distance_to(s) < best_d:
 			best_d = here.distance_to(s)
 			best = s
 	return best
@@ -754,15 +755,12 @@ func _place(id: String, near: Vector2i) -> Building:
 
 
 ## Places a footprint bigger than one cell the way a mouse player does: standing outside it, with the
-## cursor on its middle. Facing it cannot work for 3x3 (see `_probe_keyboard_aim`).
+## cursor on its middle.
 func _build_with_mouse(id: String, anchor: Vector2i) -> Building:
 	var stand := _stand_outside(anchor, Buildings.size_of(id, 0))
 	if stand == Vector2i(-1, -1):
 		return null
 	await _walk_near(anchor, stand)
-	if id == "signal_spire":
-		await _probe_keyboard_aim(id, anchor)
-		player.global_position = world.center_of(stand)
 	await get_tree().physics_frame
 	player.open_menu()
 	if not id in player.menu.card_ids():
@@ -786,26 +784,6 @@ func _stand_outside(anchor: Vector2i, size: Vector2i) -> Vector2i:
 		if world.gen.is_walkable(edge.cell) and world.building_at(edge.cell) == null:
 			return edge.cell
 	return Vector2i(-1, -1)
-
-
-## Aims by facing from all four sides, as a keyboard or gamepad player must, and logs what the ghost says.
-func _probe_keyboard_aim(id: String, anchor: Vector2i) -> void:
-	var size := Buildings.size_of(id, 0)
-	var middle := anchor + (size - Vector2i.ONE) / 2
-	var covered := 0
-	for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		# From the nearest cell outside the footprint on that side, looking back at the middle.
-		var stand := middle + dir * (size.x / 2 + 1)
-		player.global_position = world.center_of(stand)
-		await _face(stand, stand - dir)  # one cell long, like a real player's facing
-		player.start_placing(id)
-		# Two frames: the signal fires before the player moves the cursor to the faced cell.
-		await get_tree().physics_frame
-		await get_tree().physics_frame
-		if Buildings.footprint(id, player.ghost_anchor(), 0).has(world.cell_of(player.global_position)):
-			covered += 1
-		player.close_build()
-	print("    keyboard aim at the %s: the ghost covers the colonist from %d of 4 sides" % [id, covered])
 
 
 func _free_cell(id: String, near: Vector2i) -> Vector2i:
@@ -832,10 +810,17 @@ func _keeps_access(id: String, anchor: Vector2i) -> bool:
 	var taken := Buildings.footprint(id, anchor, 0)
 	var spots: Array[Array] = [Logistics.edge_cells(anchor, Buildings.size_of(id, 0))]
 	for b: Building in world.buildings.values():
-		spots.append(Logistics.edge_cells(b.cell, b.size))
+		if b.id != Buildings.CABLE:  # nobody uses a cable
+			spots.append(Logistics.edge_cells(b.cell, b.size))
 	return spots.all(func(edges: Array) -> bool:
 		return edges.any(func(edge: Dictionary) -> bool:
-			return world.gen.is_walkable(edge.cell) and world.building_at(edge.cell) == null and not taken.has(edge.cell)))
+			return _can_stand(edge.cell) and not taken.has(edge.cell)))
+
+
+## Open ground, or a cable: people walk over those.
+func _can_stand(cell: Vector2i) -> bool:
+	var there := world.building_at(cell)
+	return world.gen.is_walkable(cell) and (there == null or there.id == Buildings.CABLE)
 
 
 ## Loads what the colonist carries into the machine (the load key on it).

@@ -86,7 +86,6 @@ AREAS_BY_PATH = {
     "scripts/buildings/shore_pump.gd": (
         "build_menu building building_stream mover_stream power rain_fog save script_errors"),
     "scripts/buildings/sign_post.gd": "labels power requests save script_errors worldgen",
-    "scripts/buildings/signal_spire.gd": "blueprint building colony power save script_errors storage trade",
     "scripts/buildings/silo.gd": (
         "build_menu building building_stream drone_restock drones labels machine_queue models mover_stream palms "
         "pause place_stroke power requests save scenery script_errors settlers shared_icons storage validation"),
@@ -151,7 +150,7 @@ AREAS_BY_PATH = {
     "scripts/ui/beacon_fade.gd": "hud",
     "scripts/ui/build_menu.gd": (
         "alerts build_menu building building_paint coop creative drill_deposit_label drone_restock first_minutes "
-        "gamepad hud pause paused_world requests shared_icons tutorial wishes"),
+        "gamepad goal_marker hud pause paused_world requests shared_icons tutorial wishes"),
     "scripts/ui/catch_card.gd": (
         "blueprint build_menu building coop creative event_dialog fishing four_players gamepad hud intro labels pause "
         "prediction remove_confirm requests settlers sit sleep storage tutorial"),
@@ -173,7 +172,7 @@ AREAS_BY_PATH = {
     "scripts/ui/quick_hotbar.gd": (
         "blueprint build_menu building cables creative depots drill_deposit_label first_minutes gamepad gear hud "
         "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
-    "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
+    "scripts/ui/recipe_book.gd": "dialog_style hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
     "scripts/ui/reward_marker.gd": "daily_tasks letters requests",
     "scripts/ui/scanner_hud.gd": "perks scanner",
@@ -193,12 +192,12 @@ AREAS_BY_PATH = {
     "scripts/ui/status_block.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
-    "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
+    "scripts/ui/trade_dialog.gd": "dialog_style four_players trade trade_items",
     "scripts/ui/tutorial_card.gd": "fishing tutorial",
     "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
     "scripts/ui/vent_journal.gd": "geothermal",
     "scripts/ui/work_panel.gd": "menus requests settlers",
-    "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
+    "scripts/ui/world_map.gd": "dev_chat dialog_style gamepad hud labels minimap pause photo_mode storage worldgen",
     "scripts/world/build_ghost.gd": (
         "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
         "power remove_confirm requests roads shared_icons storage tutorial"),
@@ -275,6 +274,8 @@ AREAS_BY_PATH = {
 SHARED_SCRIPTS = (
     "scripts/buildings/building.gd",
     "scripts/buildings/crash_pod.gd",
+    "scripts/buildings/signal_spire.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/crate.gd",
     "scripts/buildings/decor.gd",
     "scripts/buildings/drill.gd",
@@ -394,9 +395,10 @@ SWEEP_SCRIPTS = (
     "scripts/buildings/rover.gd",
     "scripts/buildings/rover_model.gd",
     "scripts/buildings/shore_pump.gd",
-    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/sign_post.gd",
+    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/smelter.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/trade_pad.gd",
     "scripts/buildings/truck.gd",
     "scripts/buildings/vein_extractor.gd",

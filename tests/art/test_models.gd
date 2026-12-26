@@ -320,6 +320,32 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## Split Gantry (#1201) switches whole meshes as deliveries arrive. The rotor and lens appear with their parts.
+func _test_spire_model() -> void:
+	const PARTS := 33
+	const HALF_FOOTPRINT := 1.5 * Space.CELL_M
+	var model := ModelLoader.instance(Buildings.DEFS[SignalSpire.ID].model)
+	add_child(model)
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	var stages := ["stage_broken", "stage_base"]
+	for i in range(1, PARTS + 1):
+		stages.append("part_%02d" % i)
+	var missing := stages.filter(func(id: String) -> bool: return model.find_child(id, true, false) == null)
+	check(missing.is_empty() and absf(bounds.position.y) < GROUND_TOLERANCE_M
+		and maxf(-bounds.position.x, bounds.end.x) <= HALF_FOOTPRINT and maxf(-bounds.position.z, bounds.end.z) <= HALF_FOOTPRINT,
+		"spire stands within 3x3 cells with both stages and all 33 parts: %s, missing %s" % [bounds, missing])
+	var ring := model.find_child("anim_ring", true, false)
+	var lens := model.find_child("emit_lens", true, false)
+	check(ring != null and ring.get_parent().name.begins_with("part_") and lens is MeshInstance3D
+		and lens.get_parent().name.begins_with("part_") and stats.features.has("emit_lens")
+		and stats.features.has("emit_lamp") and stats.features.has("lamp_door"),
+		"spire retains the turning ring, lens and door lamp hooks")
+	var overlaps := _coplanar_overlaps(model)
+	check(overlaps.is_empty(), "no two spire surfaces share a plane: %s" % [overlaps])
+	model.free()
+
+
 ## The kitchen (#939): hooks, a fan that turns on the spot, footprint, draw cost and no surfaces that flicker.
 func _test_kitchen_model() -> void:
 	const PIVOTS := {"anim_fan": Vector3(-0.62, 1.765, -0.66), "emit_steam": Vector3(0.66, 2.37, -0.78),
@@ -566,6 +592,7 @@ func _test_models() -> void:
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_spire_model()
 	_test_kitchen_model()
 
 	_test_observatory_model()
