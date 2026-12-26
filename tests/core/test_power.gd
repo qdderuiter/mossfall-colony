@@ -433,10 +433,13 @@ func _test_power_returns() -> void:
 	var lit := users.filter(func(b: Building) -> bool: return b.power_ratio() > 0.0)
 	for gen in burners:
 		gen.deliver("coal", 5)
-	_run_colony(world, WORK_SECONDS)
+	_run_colony(world, WORK_SECONDS, false)  # drones would change a drill's storage without it working
+	var alone := users.map(func(b: Building) -> String: return _work_of(b, crate))
+	_run_colony(world, WORK_SECONDS)  # the hub's work is its drones'
 	var stuck: Array[String] = []
 	for i in users.size():
-		if _work_of(users[i], crate) == during[i]:
+		var now: String = _work_of(users[i], crate) if users[i] is DroneHub else alone[i]
+		if now == during[i]:
 			stuck.append(users[i].id)
 	check(untested.is_empty() and lit.is_empty() and before == during and stuck.is_empty(),
 		"every other building that uses power stops in a cut and goes on after it (stuck: %s, untested: %s)" % [stuck, untested])
@@ -445,13 +448,13 @@ func _test_power_returns() -> void:
 	await _free_run(main)
 
 
-## Runs the grid, every building and every drone for `seconds` of game time, as their frames do.
-func _run_colony(world: World, seconds: float) -> void:
+## Runs the grid, every building and, with `fly`, every drone for `seconds` of game time, as their frames do.
+func _run_colony(world: World, seconds: float, fly := true) -> void:
 	for _i in ceili(seconds / STEP):
 		world.power.update(world.buildings.values(), STEP)
 		for b: Building in world.buildings.values():
 			b._step(STEP)
-			if b is DroneHub:
+			if fly and b is DroneHub:
 				for drone: Drone in (b as DroneHub).drones:
 					drone._process(STEP)
 
