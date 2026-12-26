@@ -541,17 +541,8 @@ func centre_view_on_cell(cell: Vector2i) -> void:
 
 ## Centres the active CameraRig on `cell` and emits `jump_requested`.
 func jump_to_cell(cell: Vector2i) -> void:
-	if world == null:
-		return
-	var clamped := Vector2i(
-		clampi(cell.x, 0, _grid() - 1),
-		clampi(cell.y, 0, _grid() - 1)
-	)
-	var cam := get_viewport().get_camera_3d() as CameraRig if is_inside_tree() else null
-	if cam != null:
-		cam.centre_on(world.center_of(clamped), true)
-	Sfx.trigger("ui_click")
-	jump_requested.emit(clamped)
+	if world != null:
+		jump_requested.emit(CameraRig.jump_from_map(self, world, cell))
 
 
 func _gui_input(event: InputEvent) -> void:

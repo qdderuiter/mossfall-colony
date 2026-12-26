@@ -26,8 +26,7 @@ var buttons := {}  # charter id -> Button
 var later_button: Button
 var _since := CHECK_SECONDS
 var _clicks_from := 0  # Time.get_ticks_msec() when the options start taking the mouse
-var _holds_clock := false
-var _return_speed := 1
+var _held_speed := GameClock.NOT_HELD
 
 
 func _init() -> void:
@@ -170,17 +169,8 @@ func _hide() -> void:
 	_sync_clock_hold()
 
 
-## Stops time while the dialog is open offline, and puts the speed back when that no longer holds.
 func _sync_clock_hold() -> void:
-	var hold := visible and not GameClock.is_shared_online()
-	if hold == _holds_clock:
-		return
-	_holds_clock = hold
-	if hold:
-		_return_speed = GameClock.speed_index
-		GameClock.set_speed_index(0)
-	else:
-		GameClock.set_speed_index(_return_speed)
+	_held_speed = GameClock.hold_for_menu(visible, _held_speed)
 
 
 func _set_clickable(on: bool) -> void:

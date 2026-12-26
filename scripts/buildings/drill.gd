@@ -113,19 +113,6 @@ func status_text() -> String:
 	return "Output full" if is_full() else super()
 
 
-## Q: upgrade to the next tier. The footprint stays one cell, so there is no room to check.
-func prev_interact(player: Player) -> String:
-	var up := Buildings.upgrade_of(id)
-	if up.is_empty():
-		return ""
-	var short := player.payment.pay_for(self, up.cost)
-	if short != "":
-		return short
-	world.upgrade_building(self)
-	PlacePulse.spawn(world, self)
-	return "Upgraded to %s" % display_name()
-
-
 func interact(player: Player) -> String:
 	return collect_output(player, item_id(), "Drill is still working")
 

@@ -14,6 +14,7 @@ signal speed_changed(speed_index: int)
 signal pause_asked(paused: bool)
 
 const SPEEDS := [0.0, 1.0, 2.0, 3.0]
+const NOT_HELD := -1  # see `hold_for_menu`
 const ANIM_TIME_WRAP := 3600.0  # seconds, the same rollover as the shaders' built-in TIME
 const HOST_OVERRIDE := 0  # owner of a followed host's speed in `_speed_overrides`; players are 1 to Coop.MAX_PLAYERS
 const SLEEP_OVERRIDE := -1  # owner of the night's fast-forward (see NightSleep)
@@ -95,6 +96,18 @@ func jump_to_hours(hours: float) -> void:
 ## `day_started` fires for the jump.
 func sync_day() -> void:
 	_last_day = day_number()
+
+
+## Stops time while a menu is open (`on`) and the run is offline, and puts the speed back when that no longer holds.
+## Call it again when a friend may have joined or left. `held` is what the last call returned, first NOT_HELD: the
+## speed to go back to.
+func hold_for_menu(on: bool, held: int) -> int:
+	on = on and not is_shared_online()
+	if on == (held != NOT_HELD):
+		return held
+	var before := speed_index
+	set_speed_index(0 if on else held)
+	return before if on else NOT_HELD
 
 
 func speed() -> float:

@@ -51,8 +51,7 @@ var _shade: ColorRect  # the blur backdrop
 var _box: VBoxContainer
 var _card: GlassPanel  # the colony card on the right
 var _badges := 0  # buttons added on this page, to colour their badges
-var _return_speed := 1
-var _holds_clock := false  # true while this menu is what keeps time stopped
+var _held_speed := GameClock.NOT_HELD
 var _page := "main"
 var _title_label: Label  # the current page's title
 
@@ -168,19 +167,11 @@ func _process(_delta: float) -> void:
 	_sync_clock_hold()  # a player on another machine may join or leave while the menu is open
 
 
-## Stops time while the menu is open offline, and puts the speed back when that no longer holds.
 func _sync_clock_hold() -> void:
-	var hold := is_open and not GameClock.is_shared_online()
-	if hold == _holds_clock:
-		return
-	_holds_clock = hold
-	if _page == "main" and is_instance_valid(_title_label):
+	var before := _held_speed
+	_held_speed = GameClock.hold_for_menu(is_open, _held_speed)
+	if _held_speed != before and _page == "main" and is_instance_valid(_title_label):
 		_title_label.text = _main_title()
-	if hold:
-		_return_speed = GameClock.speed_index
-		GameClock.set_speed_index(0)
-	else:
-		GameClock.set_speed_index(_return_speed)
 
 
 ## Empties the panel and starts a new page with a title.

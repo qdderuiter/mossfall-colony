@@ -34,8 +34,7 @@ var is_open := false
 var filter_index := 0
 var depth_of_field := true
 var _hidden: Array[Node] = []  # what `open` hid, shown again by `close`
-var _holds_clock := false
-var _return_speed := 1
+var _held_speed := GameClock.NOT_HELD
 var _leaving := false  # the leave key is down; leaving waits for its release so the game never sees the press
 var _taking := false
 var _toast_left := 0.0
@@ -210,17 +209,8 @@ func _process(delta: float) -> void:
 	cam.photo_zoom_by(pow(ZOOM_RATE, zoom * delta))
 
 
-## Stops time while open offline, and puts the speed back when that no longer holds (as PauseMenu does).
 func _sync_clock_hold() -> void:
-	var hold := is_open and not GameClock.is_shared_online()
-	if hold == _holds_clock:
-		return
-	_holds_clock = hold
-	if hold:
-		_return_speed = GameClock.speed_index
-		GameClock.set_speed_index(0)
-	else:
-		GameClock.set_speed_index(_return_speed)
+	_held_speed = GameClock.hold_for_menu(is_open, _held_speed)
 
 
 func _is_leave(event: InputEvent) -> bool:

@@ -77,6 +77,17 @@ const STATE_TILES := {
 }
 
 const RIM_COLOR := Color(0.08, 0.12, 0.16, 0.94)
+## Turns a quad to the camera, in vertex().
+const BILLBOARD := """	float sx = length(MODEL_MATRIX[0].xyz);
+	float sy = length(MODEL_MATRIX[1].xyz);
+	float sz = length(MODEL_MATRIX[2].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
+		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
+		vec4(INV_VIEW_MATRIX[2].xyz * sz, 0.0),
+		MODEL_MATRIX[3]
+	);
+"""
 const LAMP_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -104,16 +115,7 @@ void vertex() {
 	v_overdrive = INSTANCE_CUSTOM.b;
 	v_sign = step(1.5, INSTANCE_CUSTOM.a);
 	v_full = step(2.5, INSTANCE_CUSTOM.a);
-	float sx = length(MODEL_MATRIX[0].xyz);
-	float sy = length(MODEL_MATRIX[1].xyz);
-	float sz = length(MODEL_MATRIX[2].xyz);
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
-		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
-		vec4(INV_VIEW_MATRIX[2].xyz * sz, 0.0),
-		MODEL_MATRIX[3]
-	);
-}
+""" + BILLBOARD + """}
 
 float segment_distance(vec2 p, vec2 a, vec2 b) {
 	vec2 ab = b - a;
@@ -272,7 +274,7 @@ void fragment() {
 """
 
 ## Output badge: the lamp's dark-slate disc and hairline rim around one atlas glyph, centred above the
-## machine and its lamp. The billboard basis matches LAMP_SHADER's vertex(); keep the two in step.
+## machine and its lamp.
 const ICON_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
@@ -283,16 +285,7 @@ varying float v_tile;
 
 void vertex() {
 	v_tile = floor(INSTANCE_CUSTOM.b + 0.5);
-	float sx = length(MODEL_MATRIX[0].xyz);
-	float sy = length(MODEL_MATRIX[1].xyz);
-	float sz = length(MODEL_MATRIX[2].xyz);
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
-		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
-		vec4(INV_VIEW_MATRIX[2].xyz * sz, 0.0),
-		MODEL_MATRIX[3]
-	);
-}
+""" + BILLBOARD + """}
 
 void fragment() {
 	vec2 p = UV * 2.0 - vec2(1.0);

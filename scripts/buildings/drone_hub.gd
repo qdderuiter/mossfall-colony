@@ -166,18 +166,5 @@ func bottleneck_sign() -> String:
 	return BOLT_SIGN if power_ratio() <= 0.0 else warning_sign()
 
 
-## Q: upgrade a first tier hub.
-func prev_interact(player: Player) -> String:
-	var up := Buildings.upgrade_of(id)
-	if up.is_empty():
-		return ""
-	var short := player.payment.pay_for(self, up.cost)
-	if short != "":
-		return short
-	world.upgrade_building(self)
-	PlacePulse.spawn(world, self)
-	return "Upgraded to %s" % display_name()
-
-
 func info_text() -> String:
 	return "%s: %s" % [display_name(), status_line()]

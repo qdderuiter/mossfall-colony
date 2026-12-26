@@ -288,15 +288,7 @@ func _rebuild_board(picked: int) -> void:
 func _task_row(daily: DailyTasks, index: int, picked: bool) -> Control:
 	var task := daily.tasks[index]
 	var done := DailyTasks.is_done(task)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UiSpace.S)
-	var tick := Control.new()
-	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
-	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	tick.draw.connect(_draw_tick.bind(tick, done))
-	row.add_child(tick)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var title := DailyTasks.text_of(task)
 	if not done:
 		title += "   %d / %d" % [task.progress, task.count]
@@ -317,8 +309,7 @@ func _task_row(daily: DailyTasks, index: int, picked: bool) -> Control:
 		button.pressed.connect(LogScreen.claim_task.bind(player, index))
 		claim_buttons[index] = button
 		col.add_child(button)
-	row.add_child(col)
-	return row
+	return _ticked_row(done, col)
 
 
 func _chapter_line(chapter: int, chapter_name: String, note: String, color: Color) -> Control:
@@ -333,15 +324,7 @@ func _chapter_line(chapter: int, chapter_name: String, note: String, color: Colo
 
 func _goal_row(g: Dictionary) -> Control:
 	var done := tracker.is_done(g.id)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UiSpace.S)
-	var tick := Control.new()
-	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
-	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	tick.draw.connect(_draw_tick.bind(tick, done))
-	row.add_child(tick)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", UiSpace.TIGHT)
 	var count := Goals.count_of(g)
 	var title := InputSetup.with_keys(g.title)
 	if count > 1 and not done:
@@ -352,6 +335,19 @@ func _goal_row(g: Dictionary) -> Control:
 		var reward := Goals.reward_of(g)
 		if not reward.is_empty():
 			col.add_child(_wrapped("Reward: " + Goals.reward_text(reward), HINT_SIZE, MenuTheme.SUN))
+	return _ticked_row(done, col)
+
+
+## `col` beside its tick box.
+func _ticked_row(done: bool, col: VBoxContainer) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UiSpace.S)
+	var tick := Control.new()
+	tick.custom_minimum_size = Vector2(TICK_W, TICK_W)
+	tick.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	tick.draw.connect(_draw_tick.bind(tick, done))
+	row.add_child(tick)
+	col.add_theme_constant_override("separation", UiSpace.TIGHT)
 	row.add_child(col)
 	return row
 

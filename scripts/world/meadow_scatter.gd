@@ -717,10 +717,7 @@ func _flush_render() -> void:
 ## Every framing palm drawn as scenery (see PalmFraming.palms_in).
 func palm_items() -> Array[Dictionary]:
 	finish_pending()
-	var out: Array[Dictionary] = []
-	for chunk: Vector2i in _palm_items:
-		out.append_array(_palm_items[chunk])
-	return out
+	return _items_of(_palm_items)
 
 
 ## True if a framing palm may stand in `cell`: room for it on the map, and clear of buildings, points of interest and vents.
@@ -773,44 +770,39 @@ func _scatter_palms(chunk: Vector2i) -> Dictionary:
 	return {"groups": groups, "items": items}
 
 
-## Number of edge cover instances (stones and blossoms), for tests.
-func edge_count(id: String = "") -> int:
-	finish_pending()
-	var total := 0
-	for chunk: Vector2i in _edge_items:
-		for item: Dictionary in _edge_items[chunk]:
-			if id == "" or item.id == id:
-				total += 1
-	return total
-
-
-## Every edge cover item of a kind ("stone" or "blossom"): {id, cell, pos} with pos in cell units.
-func edge_items(id: String) -> Array[Dictionary]:
-	finish_pending()
+## The items of a layer's chunks (`layer`: Vector2i chunk -> Array of {id, cell, pos}), of one kind when `id` is given.
+static func _items_of(layer: Dictionary, id := "") -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for chunk: Vector2i in _edge_items:
-		for item: Dictionary in _edge_items[chunk]:
-			if item.id == id:
+	for chunk: Vector2i in layer:
+		for item: Dictionary in layer[chunk]:
+			if id == "" or item.id == id:
 				out.append(item)
 	return out
 
 
-## A stable hash of all edge cover positions, to compare scatters built in different ways.
-func edge_hash() -> int:
-	finish_pending()
-	var keys: Array = _edge_items.keys()
+## The same whatever order the chunks were built in.
+static func _items_hash(layer: Dictionary) -> int:
+	var keys: Array = layer.keys()
 	keys.sort()
 	var h := 0
 	for k: Vector2i in keys:
-		for item: Dictionary in _edge_items[k]:
+		for item: Dictionary in layer[k]:
 			h = hash([h, item.id, item.pos])
 	return h
 
 
-## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings and vents.
-func edge_cell_open(cell: Vector2i) -> bool:
-	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or world.roads.has(cell) or _has_forestry(cell):
-		return false
+## The cells of `chunk` that are on the map, row by row.
+func _cells_of(chunk: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var origin := chunk * CHUNK
+	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
+		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
+			out.append(Vector2i(x, y))
+	return out
+
+
+## True off the water line and BUILDING_GAP cells clear of buildings and vents.
+func _is_clear(cell: Vector2i) -> bool:
 	for d: Vector2i in World.NEIGHBOURS:
 		if world.gen.is_water(cell + d):
 			return false
@@ -820,6 +812,31 @@ func edge_cell_open(cell: Vector2i) -> bool:
 			if world.building_at(near) != null or world.vents.covers(near):
 				return false
 	return true
+
+
+## Number of edge cover instances (stones and blossoms), for tests.
+func edge_count(id: String = "") -> int:
+	finish_pending()
+	return _items_of(_edge_items, id).size()
+
+
+## Every edge cover item of a kind ("stone" or "blossom"): {id, cell, pos} with pos in cell units.
+func edge_items(id: String) -> Array[Dictionary]:
+	finish_pending()
+	return _items_of(_edge_items, id)
+
+
+## A stable hash of all edge cover positions, to compare scatters built in different ways.
+func edge_hash() -> int:
+	finish_pending()
+	return _items_hash(_edge_items)
+
+
+## True if edge cover may stand in `cell`: meadow land off the water line, no deposit, clear of buildings and vents.
+func edge_cell_open(cell: Vector2i) -> bool:
+	if not REGION_DENSITY.has(world.gen.region_at(cell)) or world.gen.deposits.has(cell) or world.roads.has(cell) or _has_forestry(cell):
+		return false
+	return _is_clear(cell)
 
 
 func _queue_edge(cells: Array[Vector2i]) -> void:
@@ -851,12 +868,9 @@ func _build_edge_chunk(chunk: Vector2i) -> void:
 func _scatter_edge(chunk: Vector2i) -> Dictionary:
 	var groups := {}  # "stone" / "blossom" -> PackedFloat32Array of instances
 	var items: Array[Dictionary] = []
-	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
-		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
-			var cell := Vector2i(x, y)
-			if edge_cell_open(cell):
-				_edge_cell(cell, groups, items)
+	for cell in _cells_of(chunk):
+		if edge_cell_open(cell):
+			_edge_cell(cell, groups, items)
 	return {"chunk": chunk, "groups": groups, "items": items}
 
 
@@ -933,49 +947,25 @@ func _edge_cell(cell: Vector2i, groups: Dictionary, items: Array[Dictionary]) ->
 func highland_cell_open(cell: Vector2i) -> bool:
 	if world.gen.region_at(cell) != WorldGen.Region.HIGHLANDS or world.gen.deposits.has(cell) or _has_forestry(cell):
 		return false
-	for d: Vector2i in World.NEIGHBOURS:
-		if world.gen.is_water(cell + d):
-			return false
-	for dy in range(-BUILDING_GAP, BUILDING_GAP + 1):
-		for dx in range(-BUILDING_GAP, BUILDING_GAP + 1):
-			var near := cell + Vector2i(dx, dy)
-			if world.building_at(near) != null or world.vents.covers(near):
-				return false
-	return true
+	return _is_clear(cell)
 
 
 ## Number of highland pebbles, stones or flora instances (empty `id` counts all).
 func highland_count(id: String = "") -> int:
 	finish_pending()
-	var total := 0
-	for chunk: Vector2i in _highland_items:
-		for item: Dictionary in _highland_items[chunk]:
-			if id == "" or item.id == id:
-				total += 1
-	return total
+	return _items_of(_highland_items, id).size()
 
 
 ## Every highland scatter item of a kind (or all when `id` is empty): {id, cell, pos} in cell units.
 func highland_items(id: String = "") -> Array[Dictionary]:
 	finish_pending()
-	var out: Array[Dictionary] = []
-	for chunk: Vector2i in _highland_items:
-		for item: Dictionary in _highland_items[chunk]:
-			if id == "" or item.id == id:
-				out.append(item)
-	return out
+	return _items_of(_highland_items, id)
 
 
 ## A stable hash of all highland pebble and flora positions, for determinism and rebuild checks.
 func highland_hash() -> int:
 	finish_pending()
-	var keys: Array = _highland_items.keys()
-	keys.sort()
-	var h := 0
-	for k: Vector2i in keys:
-		for item: Dictionary in _highland_items[k]:
-			h = hash([h, item.id, item.pos])
-	return h
+	return _items_hash(_highland_items)
 
 
 ## Local pebble cluster density (0..1) in a highland cell.
@@ -1024,12 +1014,9 @@ func _build_highland_chunk(chunk: Vector2i) -> void:
 func _scatter_highland(chunk: Vector2i) -> Dictionary:
 	var groups := {}
 	var items: Array[Dictionary] = []
-	var origin := chunk * CHUNK
-	for y in range(origin.y, mini(origin.y + CHUNK, world.gen.grid)):
-		for x in range(origin.x, mini(origin.x + CHUNK, world.gen.grid)):
-			var cell := Vector2i(x, y)
-			if highland_cell_open(cell):
-				_highland_cell(cell, groups, items)
+	for cell in _cells_of(chunk):
+		if highland_cell_open(cell):
+			_highland_cell(cell, groups, items)
 	return {"groups": groups, "items": items}
 
 
