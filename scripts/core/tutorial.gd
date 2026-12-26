@@ -11,6 +11,7 @@ const WALK_CELLS := 2.0
 const ITEMS_TO_COLLECT := 3
 const PRACTICE_BUILDING := "smelter"
 const ORE_TO_LOAD := 3  # iron ore on top of what the smelter costs, for the loading lesson
+const NEAR_CELLS := 2  # use this close to the smelter but not facing it, in the loading lesson, says to face it
 
 ## In teaching order. Texts name controls as "{action}", see ControlHints.fill. `pad_text` replaces a text that
 ## names the mouse, or a key no pad button stands for.
@@ -28,9 +29,10 @@ const STEPS: Array[Dictionary] = [
 		"pad_text": "{prev} and {next} switch groups. In {group}, pick the {building} with {move} and press {use}."},
 	{"id": "cable", "title": "Cable it to the pod",
 		"text": "A machine without a cable stops. Press {build} to pick a {cable} for the {building}."},
-	{"id": "load", "title": "Load the smelter", "text": "Walk up to the {building}, face it and press {load} to put iron ore in."},
+	{"id": "load", "title": "Load the smelter",
+		"text": "Walk up to the {building}, face it and press {use}. Then choose the iron ore."},
 	{"id": "take", "title": "Collect your plate",
-		"text": "In a few seconds the ore is a plate. Face the {building} and press {use} to take it."},
+		"text": "In a few seconds the ore is a plate. Face the {building} and press {use} to take it. Next time, {load} loads it without opening the panel."},
 	{"id": "pause", "title": "Pause the world", "text": "Press {game_pause} to stop time whenever you want to think.",
 		"pad_text": "Press {cancel} to open the pause menu. Time stops while it is open."},
 ]
@@ -46,6 +48,15 @@ const CABLE_LAYING := {"text": "A machine without a cable stops. Click the crash
 	"pad_text": "A machine without a cable stops. Face the crash pod and press {use}, then do the same at the {building}."}
 const REFUND_TEXT := "Face what you built and press {demolish} to get the materials back for the {building}."
 const PUT_AWAY_TEXT := "First press {cancel} to put the building away."
+const CLOSE_DOCK_TEXT := "First press {cancel} to close the build dock."
+const DROP_CABLE_TEXT := "First press {cancel} to drop the cable end you picked."
+const STOP_MODE_TEXT := "First press {cancel} to stop."  # painting or pasting
+const CLOSE_PANEL_TEXT := "First press {cancel} to close this panel."
+const LOAD_PANEL := {"text": "Click the iron ore in your bag, or move to it with {move} and press {use}.",
+	"pad_text": "Pick the iron ore in your bag with {move} and press {use}."}
+const TAKE_PANEL := {"text": "When the plate is ready, click Take, or move to it with {move} and press {use}. Next time, {load} loads the {building} without opening the panel.",
+	"pad_text": "When the plate is ready, pick Take with {move} and press {use}. Next time, {load} loads the {building} without opening the panel."}
+const NOT_FACING_TEXT := "Face the {building}, then press {use}"
 const PAUSED_TEXT := "Nothing moves now. Press {game_pause} again to go on."
 
 var main: Node  # main.gd
@@ -110,12 +121,16 @@ func is_finished() -> bool:
 func instruction() -> String:
 	if is_finished():
 		return ""
-	var text := _step_text()
+	return _filled(_step_text())
+
+
+## `text` with the names of the buildings and groups it speaks of, and the controls of the device in use.
+func _filled(text: String) -> String:
 	var building: Dictionary = Buildings.def(PRACTICE_BUILDING)
 	var cable: Dictionary = Buildings.def(Buildings.CABLE)
-	text = text.format({"group": Buildings.CATEGORY_NAMES[building.category], "building": String(building.name).to_lower(),
-		"cable_group": Buildings.CATEGORY_NAMES[cable.category], "cable": String(cable.name).to_lower()})
-	return ControlHints.fill(text)
+	return ControlHints.fill(text.format({"group": Buildings.CATEGORY_NAMES[building.category],
+		"building": String(building.name).to_lower(), "cable_group": Buildings.CATEGORY_NAMES[cable.category],
+		"cable": String(cable.name).to_lower()}))
 
 
 ## The steps the device in use can do, as indices into STEPS.
@@ -146,6 +161,20 @@ func leave() -> void:
 
 func _input(event: InputEvent) -> void:
 	ControlHints.note(event)
+	if event.is_action_pressed("p1_use") and _is_near_but_not_facing():
+		_player.message.emit(_filled(NOT_FACING_TEXT))
+
+
+## In the loading lesson: walking free beside the smelter, with something else than a building in front.
+func _is_near_but_not_facing() -> bool:
+	if _player == null or is_finished() or STEPS[step].id != "load" or GameClock.is_paused() or GameSession.menu_open \
+			or _player.screen != null or _player.build_state != Player.BuildState.NONE:
+		return false
+	var world: World = main.world
+	if world.building_at(_player.target_cell) != null:
+		return false
+	var here: Array[Vector2i] = [world.cell_of(_player.global_position)]
+	return _smelters().any(func(b: Building) -> bool: return Logistics.cell_gap(here, b.cells()) <= NEAR_CELLS)
 
 
 func _process(_delta: float) -> void:
@@ -215,12 +244,33 @@ func _step_text() -> String:
 	if row.id == "cable":
 		return _cable_text(row)
 	if row.id in ["load", "take"] and building != Player.BuildState.NONE:
-		return PUT_AWAY_TEXT
+		return _leave_build_text()
+	if row.id in ["load", "take"] and _player.screen != null:
+		if not _is_smelter_panel():
+			return CLOSE_PANEL_TEXT
+		return _wording(LOAD_PANEL if row.id == "load" else TAKE_PANEL)
 	if row.id == "pause" and _is_paused_by_player():
 		return InputSetup.with_keys(PAUSED_TEXT)  # only a key pauses without the menu
 	if row.id == "pause" and building != Player.BuildState.NONE:
-		return PUT_AWAY_TEXT
+		return _leave_build_text()
+	if row.id == "pause" and ControlHints.names_pad() and _player.screen != null:
+		return CLOSE_PANEL_TEXT  # there the cancel button closes the panel before it opens the pause menu
 	return _wording(row)
+
+
+## What the next cancel does while building.
+func _leave_build_text() -> String:
+	match _player.build_state:
+		Player.BuildState.MENU:
+			return CLOSE_DOCK_TEXT
+		Player.BuildState.PLACING:
+			return DROP_CABLE_TEXT if _player.cable.start != Player.NO_CELL else PUT_AWAY_TEXT
+	return STOP_MODE_TEXT
+
+
+func _is_smelter_panel() -> bool:
+	var screen := _player.screen as MachineScreen
+	return screen != null and not screen.is_gone() and screen.machine.id == PRACTICE_BUILDING
 
 
 func _cable_text(row: Dictionary) -> String:

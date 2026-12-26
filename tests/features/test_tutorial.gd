@@ -25,6 +25,8 @@ func run() -> bool:
 	await _test_tutorial_teaches_controls()
 	await _test_tutorial_places_smelter_only()
 	await _test_tutorial_names_bound_controls()
+	await _test_tutorial_loads_with_space()
+	await _test_tutorial_names_next_cancel()
 	await _test_tutorial_leaves_no_save()
 	await _test_tutorial_hides_save_tip()
 	return true
@@ -266,11 +268,13 @@ func _test_tutorial_teaches_controls() -> void:
 	p.facing = Vector2.UP
 	await _frames(3)
 	var no_ore := level.step == 8
-	await _key("p1_load")
+	await _key("p1_use")  # opens the panel, on Load
+	await _key("p1_use")
 	after.append(level.step)
 
 	var no_plate := level.step == 9 and p.inventory.count("iron_plate") == 0
 	await _frames(SMELT_FRAMES)
+	await _key("p1_cancel")
 	await _key("p1_use")
 	after.append(level.step)
 
@@ -335,9 +339,9 @@ func _test_tutorial_places_smelter_only() -> void:
 func _test_tutorial_names_bound_controls() -> void:
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	var actions := {"move": ["p1_up"], "turn": ["camera_rotate_left", "camera_rotate_right"], "zones": ["toggle_zones"], "scan": ["p1_scan"], "collect": ["p1_use"], "open_dock": ["p1_build"],
-		"place": ["p1_prev", "p1_next", "p1_use"], "cable": ["p1_build"], "load": ["p1_load"], "take": ["p1_use"], "pause": ["game_pause"]}
+		"place": ["p1_prev", "p1_next", "p1_use"], "cable": ["p1_build"], "load": ["p1_use"], "take": ["p1_use", "p1_load"], "pause": ["game_pause"]}
 	var pad_controls := {"move": ["left stick"], "scan": ["Right trigger"], "collect": [" A."], "open_dock": [" Y "],
-		"place": ["LB", "RB", " A"], "cable": [" Y "], "load": ["D-pad down"], "take": [" A "], "pause": [" B "]}
+		"place": ["LB", "RB", " A"], "cable": [" Y "], "load": [" A."], "take": [" A ", "D-pad down"], "pause": [" B "]}
 	var wrong: Array[String] = []
 	var main := await _tutorial_run()
 	var level: Tutorial = main.tutorial
@@ -435,7 +439,217 @@ func _test_tutorial_hides_save_tip() -> void:
 	_reset_session()
 
 
+## #1232: the loading lesson teaches one way, face the smelter, press use and pick the ore in the panel.
+func _test_tutorial_loads_with_space() -> void:
+	_drop_loading_covers()
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var site := _find_block(world, world.cell_of(p.global_position), 5, 5) + Vector2i(2, 2)
+	var smelter := world.place_building(Tutorial.PRACTICE_BUILDING, site) as Machine
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+	var window := get_window()
+	var window_size := window.size
+	window.size = Vector2i(1600, 900)
+
+	var taught: Array[String] = []
+	var ways: Array[String] = []
+	for way: String in ["mouse", "keyboard", "gamepad"]:
+		var by_pad := way == "gamepad"
+		if by_pad:
+			Input.joy_connection_changed.emit(PAD, true)  # player 1 listens to connected pads only
+		level.step = 8
+		smelter.inputs = {}
+		p.inventory.remove("iron_ore", p.inventory.count("iron_ore"))
+		p.inventory.add("iron_ore", Tutorial.ORE_TO_LOAD)
+		_stand(p, site + Vector2i.DOWN, Vector2.UP)
+		await _frames(3)
+		await _press("left", by_pad)  # so the text knows the device in use
+		_stand(p, site + Vector2i.DOWN, Vector2.UP)
+		await _frames(3)
+		var walking := level.instruction()
+		await _press("use", by_pad)
+		var open := level.instruction()
+		var slot := p.inventory.slots.find_custom(func(s: Variant) -> bool: return s != null and s.id == "iron_ore")
+		if way == "mouse":
+			var bar: InventoryBar = p.building_panel._bar
+			_click(bar.get_global_rect().position + bar.slot_rect(slot).get_center())
+			await _frames(3)
+		else:
+			for step: String in _route_to_slot(p.building_panel, slot):
+				await _press(step, by_pad)
+			await _press("use", by_pad)
+		var use := ControlHints.fill("{use}")
+		if "press %s" % use in walking and "iron ore" in open and ("Pick" if by_pad else "Click") in open \
+				and smelter.inputs.get("iron_ore", 0) == Tutorial.ORE_TO_LOAD and level.step == 9:
+			ways.append(way)
+		taught.append_array([walking, open])
+		if p.screen != null:
+			p.screen.close()
+	window.size = window_size
+	check(ways == (["mouse", "keyboard", "gamepad"] as Array[String]),
+		"tutorial: the load step says to press use at the smelter, then which stack to pick in its panel, and that completes it with mouse, keys and pad (%s, %s)" % [ways, taught])
+
+	ControlHints.pad_in_use = false
+	var texts: Array[String] = []
+	for row: Dictionary in Goals.GOALS:
+		texts.append(String(row.get("hint", "")))
+	for tip: Dictionary in Tips.TIPS:
+		texts.append(String(tip.text))
+	for row: Dictionary in Tutorial.STEPS:
+		if row.id != "take":  # the one place that mentions the shortcut (#1232, owner)
+			texts.append_array([String(row.text), String(row.get("pad_text", ""))])
+	texts.append_array([Tutorial.LOAD_PANEL.text, Tutorial.LOAD_PANEL.pad_text, Tutorial.NOT_FACING_TEXT])
+	var named := texts.filter(func(text: String) -> bool: return "{load}" in text)
+	for id: String in ["crate", "silo", "burner_gen", "rover"]:
+		var b := world.place_building(id, _spot_near(world, id, site + Vector2i(4, 0)))
+		p.inventory.add("coal", 1)
+		var hint := b.use_hint(p)
+		if "%s:" % InputSetup.key_name("p1_load") in hint or "D-pad" in hint:
+			named.append(hint)
+	check(named.is_empty(), "tutorial: goals, tips, lessons and building prompts name no load key or button where use opens a panel (%s)" % [named])
+
+	level.step = 8
+	smelter.inputs = {}
+	var face_it := ControlHints.fill("Face the smelter")
+	var results: Array = []
+	for by_pad: bool in [false, true]:
+		for case: Array in [[site + Vector2i(1, 1), Vector2.UP, true], [site + Vector2i.DOWN, Vector2.DOWN, true],
+				[site + Vector2i.DOWN, Vector2.UP, false], [site + Vector2i(0, Tutorial.NEAR_CELLS + 4), Vector2.DOWN, false]]:
+			_stand(p, case[0], case[1])
+			await _frames(3)
+			said.clear()
+			await _press("use", by_pad)
+			results.append(said.any(func(text: String) -> bool: return text.begins_with(face_it)) == case[2])
+			if p.screen != null:
+				p.screen.close()
+	check(results.all(func(ok: bool) -> bool: return ok),
+		"tutorial: in the load step, use beside the smelter without facing it says to face it, and not when facing it or far away (%s)" % [results])
+
+	Input.joy_connection_changed.emit(PAD, false)
+	main.pause_menu.close()  # losing a pad opens it
+	level.set_process(false)
+	var key := InputSetup.key_name("p1_load")
+	ControlHints.pad_in_use = false
+	p.screen = null
+	level.step = 8
+	var load_texts: Array[String] = [level.instruction()]
+	level.step = 9
+	var take_texts: Array[String] = [level.instruction()]
+	MachineScreen.open(p, smelter)
+	take_texts.append(level.instruction())
+	level.step = 8
+	load_texts.append(level.instruction())
+	p.screen = null
+	var says := func(text: String) -> bool: return "%s loads" % key in text
+	check(take_texts.all(says) and not load_texts.any(func(text: String) -> bool: return "%s " % key in text),
+		"tutorial: the take step names the load shortcut and the load step does not (%s | %s)" % [take_texts, load_texts])
+	main.free()
+	_reset_session()
+
+
+## #1233: the text says what the next cancel does.
+func _test_tutorial_names_next_cancel() -> void:
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	ControlHints.pad_in_use = false
+	level.set_process(false)  # the steps are set by hand
+	var seen := {}
+	for step: int in [8, 9, 10]:
+		level.step = step
+		p.start_placing(Buildings.CABLE, true)  # as after laying it from the dock
+		var held := level.instruction()
+		await _key("p1_cancel")
+		var dock := level.instruction()
+		var state := p.build_state
+		await _key("p1_cancel")
+		seen[step] = [held, dock, state == Player.BuildState.MENU, p.build_state == Player.BuildState.NONE, level.instruction()]
+	var put_away := ControlHints.fill(Tutorial.PUT_AWAY_TEXT)
+	var close_dock := ControlHints.fill(Tutorial.CLOSE_DOCK_TEXT)
+	var right := func(step: int) -> bool:
+		var row: Array = seen[step]
+		return row[0] == put_away and row[1] == close_dock and row[2] and row[3] and row[4] != put_away and row[4] != close_dock
+	check(put_away != close_dock and right.call(8), "tutorial: after the cable, the load step has one text while a building is held and another while the dock is open (%s)" % [seen[8]])
+	check(right.call(9) and right.call(10), "tutorial: the take and pause steps use the same texts (%s | %s)" % [seen[9], seen[10]])
+	main.free()
+	_reset_session()
+
+	var normal := await _fresh_run()
+	var player: Player = normal.get_node("Logic/Objects/Player1")
+	player.start_placing("crate", true)
+	await _key("p1_cancel")
+	var to_dock := player.build_state == Player.BuildState.MENU
+	await _key("p1_cancel")
+	var closed: bool = player.build_state == Player.BuildState.NONE and not normal.pause_menu.is_open
+	player.start_placing("crate")  # picked without the dock
+	await _key("p1_cancel")
+	check(to_dock and closed and player.build_state == Player.BuildState.NONE,
+		"tutorial: outside it cancel still goes back to the dock, then closes it, and puts away a building picked without it")
+	normal.free()
+	_reset_session()
+
+
 # --- Helpers ------------------------------------------------------------------
+
+## The scene changes of earlier tests leave their black cover on the root, where it takes every mouse click.
+func _drop_loading_covers() -> void:
+	for layer: Node in get_tree().root.get_children():
+		if layer is CanvasLayer and layer.get_child_count() > 0 and layer.get_child(0) is ColorRect \
+				and (layer.get_child(0) as ColorRect).color == Transition.BACKGROUND:
+			layer.free()
+
+
+func _stand(p: Player, cell: Vector2i, facing: Vector2) -> void:
+	p.global_position = p.world.center_of(cell)
+	p.velocity = Vector2.ZERO
+	p.facing = facing
+
+
+## One press of "left", "right", "up", "down" or "use", on the keys or on the pad.
+func _press(action: String, by_pad: bool) -> void:
+	const TILTS := {"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0], "up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0]}
+	if not by_pad:
+		await _key("p1_" + action)
+		return
+	for down: bool in [true, false]:
+		if TILTS.has(action):
+			var tilt := InputEventJoypadMotion.new()
+			tilt.device = PAD
+			tilt.axis = TILTS[action][0]
+			tilt.axis_value = TILTS[action][1] if down else 0.0
+			Input.parse_input_event(tilt)
+		else:
+			var button := _pad_event(JOY_BUTTON_A)
+			button.pressed = down
+			Input.parse_input_event(button)
+		await _frames(2)
+
+
+## The direction presses that take the panel's focus to bag slot `slot`, found on the panel itself.
+func _route_to_slot(panel: BuildingPanel, slot: int) -> Array:
+	const WAYS := {Vector2i.LEFT: "left", Vector2i.RIGHT: "right", Vector2i.UP: "up", Vector2i.DOWN: "down"}
+	var start: Variant = panel.focused if panel.focused_slot == BuildingPanel.NO_SLOT else panel.focused_slot
+	var routes := {start: []}
+	var open: Array = [start]
+	var put := func(place: Variant) -> void:
+		if place is int:
+			panel._set_focus(null, place)
+		else:
+			panel.focus_on(place)
+	while not open.is_empty():
+		var from: Variant = open.pop_front()
+		for way: Vector2i in WAYS:
+			put.call(from)
+			panel.move_focus(way)
+			var to: Variant = panel.focused if panel.focused_slot == BuildingPanel.NO_SLOT else panel.focused_slot
+			if not routes.has(to):
+				routes[to] = routes[from] + [WAYS[way]]
+				open.append(to)
+	put.call(start)
+	return routes.get(slot, [])
 
 func _menu() -> Control:
 	var menu: Control = MAIN_MENU.instantiate()

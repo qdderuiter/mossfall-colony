@@ -27,7 +27,7 @@ const TIPS: Array[Dictionary] = [
 	{"id": "slow", "needs": "", "icon": "biomass", "text": "Hold {slow} to walk slowly. Wild animals will let you come closer."},
 	{"id": "save", "needs": "", "icon": "biomass", "text": "{quick_save} quick saves and {quick_load} quick loads."},
 	{"id": "pause", "needs": "", "icon": "biomass", "text": "Press {game_pause} to pause the world and look around at your own pace."},
-	{"id": "load", "needs": "iron_ore", "icon": "iron_ore", "text": "Stand by a machine and press {load} to fill it from your bag."},
+	{"id": "load", "needs": "iron_ore", "icon": "iron_ore", "text": "Face a machine, press {use} and pick a stack in your bag to load it."},
 	{"id": "collect", "needs": "iron_plate", "icon": "iron_plate", "text": "Face a machine and press {use} to collect what it made."},
 	{"id": "drill", "needs": "iron_plate", "icon": "iron_ore", "text": "A drill placed on a deposit mines it for you."},
 	{"id": "drone_hub", "needs": "iron_plate", "icon": "iron_plate", "text": "Drone hubs haul goods between the buildings in their range."},

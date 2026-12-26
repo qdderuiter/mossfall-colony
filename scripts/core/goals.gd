@@ -36,7 +36,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Chop a tree: 1 wood pays for 4 cables. Then drag a Power cable from the crash pod to the smelter.",
 		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
-		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
+		"hint": "Walk up to the smelter, face it and press {use}, then pick iron ore from your inventory. Take the plate when it is ready.",
 		"check": {"kind": "make", "item": "iron_plate"}, "place": {"maker": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",

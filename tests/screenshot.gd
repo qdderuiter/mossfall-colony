@@ -125,7 +125,8 @@ extends Node
 ## building is not in the game yet (e.g. stand_in=kitchen).
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
-## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
+## tutorial=<1..11|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
+## smelter=1 (for 9 and 10) stands the player facing a smelter two cells right of the pod, loaded for 10; smelter=panel presses use on it.
 ## done shows its last card. pad=1 plugs in a gamepad and names its controls, as after a press on it.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
 
@@ -319,10 +320,12 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag") or args.has("smelter"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
+	if args.has("smelter"):
+		await _tutorial_smelter(main, str(args.smelter))
 	if args.has("vent"):
 		_demo_vent(main, str(args.vent))
 	if args.get("zones", "0") == "1":  # zones=1 shows the zone overlay and names
@@ -2062,6 +2065,35 @@ func _open_reach_strip(world: World) -> Vector2i:
 					return west
 	push_warning("screenshot: no clear strip for the reach ghost")
 	return world.gen.spawn_cell
+
+
+## The tutorial's smelter beside the pod, cabled to it, with the player below. From the taking step on it has its ore.
+func _tutorial_smelter(main: Node, mode: String) -> void:
+	var world: World = main.world
+	var pod: Vector2i = world.find_building("crash_pod").cell
+	var site := pod
+	for dx in [2, -2, 3, -3, 4, -4]:
+		var c := pod + Vector2i(dx, 0)
+		if site == pod and world.placement_error("smelter", c) == "" and world.placement_error("smelter", c + Vector2i.DOWN) == "":
+			site = c
+	var smelter := world.place_building("smelter", site) as Machine
+	var wire: Array[Vector2i] = []
+	for x in range(mini(pod.x, site.x), maxi(pod.x, site.x) + 1):
+		if world.building_at(Vector2i(x, pod.y)) == null:
+			wire.append(Vector2i(x, pod.y))
+	world.lay_cable(wire)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.global_position = world.center_of(site + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	if Tutorial.STEPS[main.tutorial.step].id == "take":
+		smelter.load_interact(p)
+	if mode == "panel":
+		for i in 3:
+			await get_tree().physics_frame
+		Input.action_press("p1_use")
+		for i in 2:
+			await get_tree().physics_frame
+		Input.action_release("p1_use")
 
 
 func _open_build_menu(main: Node) -> void:
