@@ -95,6 +95,7 @@ func _ready() -> void:
 	WorldReuse.on = true  # nearly every test boots the same seed-42 world
 	BootClock.on = "boot_steps=1" in OS.get_cmdline_user_args()
 	PowerGrid.new_world_legacy = true  # older tests place machines anywhere; the pole tests turn networks on
+	Weather.new_run_calls = {}  # older tests read the seed's storm days; the first storm's test waits for its call
 	_clear_test_saves()
 	_clear_test_settings()
 	if SETTINGS_SELFTEST_ARG in OS.get_cmdline_user_args():

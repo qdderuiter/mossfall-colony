@@ -157,7 +157,7 @@ func _rebuild(screen: LogScreen) -> void:
 			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "done on day %d" % tracker.chapter_day(chapter), COL_DONE))
 		elif chapter == open:
 			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "", MenuTheme.SUN))
-			for g in Goals.in_chapter(chapter):
+			for g in tracker.goals_shown(chapter):
 				_scroll_box.add_child(_goal_row(g))
 		elif chapter == open + 1:
 			_scroll_box.add_child(_chapter_line(chapter, chapter_name, "locked", MenuTheme.DIM))
