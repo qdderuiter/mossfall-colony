@@ -107,6 +107,11 @@ func charge_speed() -> float:
 	return power_ratio() * (1.0 + minf(world.power.spare_of(self) / CHARGE_POWER, MAX_BOOST))
 
 
+## A wreck needs no power, so it does not ask for a link.
+func link_text() -> String:
+	return super() if repaired else ""
+
+
 func wants() -> Dictionary:
 	return remaining() if repaired else {}
 

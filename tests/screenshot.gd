@@ -38,7 +38,7 @@ extends Node
 ## the player at its left wall so the upgrade hint shows.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
-## spire_parts=<n> (with paused=1) stands the player by the Signal spire with n parts in; -1 leaves its base broken.
+## spire_parts=<n> stands the player by the Signal spire with n parts in; -1 leaves its base broken.
 ## spire=<0..1> (with demo=1) stands the player by the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
 ## instead (a row per crop, a column per stage) and stands the player between them.
@@ -301,7 +301,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
