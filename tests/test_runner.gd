@@ -230,6 +230,8 @@ func _run_areas(tier: String, wanted: Array[String]) -> bool:
 
 	# The total is the length of the selected list, so `[n/total]` counts 1..total with no gaps.
 	var sections := _shard_areas(_selected_areas(tier, wanted))
+	# tools/job-progress.ps1 reads this line and the `[n/total]` lines to show how far a local run is.
+	print("Expected seconds per area: ", " ".join(sections.map(func(path: String) -> String: return str(_area_seconds(path)))))
 	for index in sections.size():
 		print("[%d/%d] %s" % [index + 1, sections.size(), _area_name(sections[index])])
 		await _run_area(sections[index])
