@@ -121,6 +121,13 @@ func upgrade_offer(player: Player) -> Dictionary:
 	return offer
 
 
+func next_upgrade() -> String:
+	var tier := super()
+	if tier != "":
+		return tier
+	return "bed_upgrade" if furniture.size() < furniture_slots() else ""
+
+
 ## Q: upgrade to the next tier, or furnish a free slot.
 func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)

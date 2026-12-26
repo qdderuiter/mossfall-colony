@@ -265,6 +265,8 @@ class Panels:
 		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_building.cell if me.panel_building != null else Player.NO_CELL,
+			"upgrade_focused": me.building_panel.page != null and me.building_panel.page.upgrade != null
+				and me.building_panel.focused == me.building_panel.page.upgrade.button,
 			"panel_name": me.building_panel._name.text if me.screen is BuildingScreen else "",
 			"panel_state": me.building_panel.page.state_text() if me.building_panel.page != null else "",
 			"panel_texts": me.building_panel.find_children("*", "Label", true, false).filter(func(l: Label) -> bool:
@@ -333,6 +335,7 @@ class Panels:
 		var buttons := panel.find_children("*", "PanelButton", true, false)
 		var at := buttons.find_custom(func(b: PanelButton) -> bool:
 			return b == panel.page.get(id) or b.text == id or (b is RecipeCard and (b as RecipeCard).recipe == id))
+		panel.focus_on(buttons[at])  # as the mouse does on its way to a click
 		(buttons[at] as PanelButton).pressed.emit()
 
 	static func _edit_colony(menu: PauseMenu, colony_name: String, emblem: int, palette: int) -> void:

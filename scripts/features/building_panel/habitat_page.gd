@@ -10,7 +10,6 @@ const LOW_FOOD := 3  # below this the bar warns
 var habitat: Habitat
 var sleep_button := PanelButton.new("Sleep", PanelButton.Kind.MAIN)
 var add_button := PanelButton.new("Add biomass")
-var upgrade := UpgradeBlock.new()
 var beds_label: Label
 var why_label: Label
 var food_label: Label
@@ -22,6 +21,7 @@ var _upgrade_section: Control
 
 func _init(p_screen: HabitatScreen) -> void:
 	super(p_screen)
+	upgrade = UpgradeBlock.new()
 	habitat = p_screen.habitat
 	var bed := CenterContainer.new()
 	bed.custom_minimum_size = Vector2(ROW_ICON, ROW_ICON)

@@ -7,7 +7,6 @@ const FASTEST := "The fastest drill"
 
 var drill: Drill
 var take_button := PanelButton.new("Take")
-var upgrade := UpgradeBlock.new()
 var deposit_pile: MachinePage.Pile
 var ore_pile: MachinePage.Pile
 var _flow := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
@@ -16,6 +15,7 @@ var _arrow := FlowArrow.new()
 
 func _init(p_screen: DrillScreen) -> void:
 	super(p_screen)
+	upgrade = UpgradeBlock.new()
 	drill = p_screen.drill
 	var goods := add_section()
 	goods.add_child(_flow)
