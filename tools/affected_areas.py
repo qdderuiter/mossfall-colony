@@ -170,7 +170,7 @@ AREAS_BY_PATH = {
     "scripts/ui/quick_hotbar.gd": (
         "blueprint build_menu building cables creative depots drill_deposit_label first_minutes gamepad gear hud "
         "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
-    "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
+    "scripts/ui/recipe_book.gd": "dialog_style hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
     "scripts/ui/reward_marker.gd": "daily_tasks letters requests",
     "scripts/ui/scanner_hud.gd": "perks scanner",
@@ -190,12 +190,12 @@ AREAS_BY_PATH = {
     "scripts/ui/status_block.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
-    "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
+    "scripts/ui/trade_dialog.gd": "dialog_style four_players trade trade_items",
     "scripts/ui/tutorial_card.gd": "fishing tutorial",
     "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
     "scripts/ui/vent_journal.gd": "geothermal",
     "scripts/ui/work_panel.gd": "menus requests settlers",
-    "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
+    "scripts/ui/world_map.gd": "dev_chat dialog_style gamepad hud labels minimap pause photo_mode storage worldgen",
     "scripts/world/build_ghost.gd": (
         "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
         "power remove_confirm requests roads shared_icons storage tutorial"),
