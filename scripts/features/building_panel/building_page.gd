@@ -56,6 +56,11 @@ func first_focus(_left_view: Variant) -> PanelButton:
 	return null
 
 
+## The control at the top of the page, which the panel shows scrolled all the way up; null for none.
+func top_control() -> PanelButton:
+	return null
+
+
 ## Who gets the focus when `gone` disappears, null for Close.
 func focus_after(_gone: PanelButton) -> PanelButton:
 	return null

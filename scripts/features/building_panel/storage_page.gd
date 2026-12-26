@@ -173,9 +173,16 @@ func state_text() -> String:
 	return "%d of %d slots" % [crate.used_slots(), crate.storage.slots.size()]
 
 
-## "Take all", so that use twice empties it; "Store all" when there is nothing to take.
+## A crate or silo starts at its first slot, the top of the panel. The crash pod starts on "Take all", so that use twice
+## empties it, or on "Store all" when there is nothing to take.
 func first_focus(_left_view: Variant) -> PanelButton:
+	if crate.id != "crash_pod":
+		return top_control()
 	return take_button if crate.used_slots() > 0 else store_button
+
+
+func top_control() -> PanelButton:
+	return slot_tiles[0]
 
 
 ## A tile that goes leaves the focus on the last one of its row.

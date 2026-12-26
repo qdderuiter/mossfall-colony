@@ -17,6 +17,7 @@ func run() -> bool:
 	_crate = _place("crate") as StorageScreen.CRATE
 	GameClock.set_speed_index(1)
 	await _test_opens()
+	await _test_opens_at_top()
 	await _test_take_and_store()
 	await _test_one_stack()
 	await _test_priority()
@@ -82,29 +83,68 @@ func _test_opens() -> void:
 	_world.remove_building(silo.cell)
 
 
+## The window is small enough that a silo's page scrolls, and it was left scrolled to its end.
+func _test_opens_at_top() -> void:
+	var silo := _place("silo") as StorageScreen.CRATE
+	var window := get_window()
+	var saved_size := window.size
+	var saved_factor := window.content_scale_factor
+	window.size = Vector2i(1600, 900)
+	window.content_scale_factor = 1600.0 / VIEWS.back().x
+	var seen := {}
+	var bad: Array[String] = []
+	for box: StorageScreen.CRATE in [_crate, silo]:
+		for how: String in ["keyboard", "gamepad", "mouse"]:
+			for count: int in [0, 5]:
+				await _fresh(box)
+				box.storage.add(WOOD, count)
+				var page := await _show(box)
+				await _frames(2)
+				_panel._scroll.scroll_vertical = int(page.size.y)
+				_player.screen = null
+				await _frames(2)
+				if how == "mouse":  # it lies over the panel's lower half while use opens it
+					var motion := InputEventMouseMotion.new()
+					motion.position = window.get_final_transform() * (_panel.get_global_rect().get_center() + Vector2(0, _panel.size.y * 0.25))
+					Input.parse_input_event(motion)
+					Input.flush_buffered_events()
+				await _tap("use", how == "gamepad")
+				await _frames(3)
+				page = _panel.page as StoragePage
+				var at := [_panel.focused == page.slot_tiles[0], _panel.focused == _panel._buttons()[0], _panel._scroll.scroll_vertical]
+				if at != [true, true, 0]:
+					bad.append("%s %s %d: %s" % [box.id, how, count, at])
+				seen[box.id] = maxi(0, roundi(page.size.y - _panel._scroll.size.y))
+				_player.screen = null
+	window.content_scale_factor = saved_factor
+	window.size = saved_size
+	check(bad.is_empty() and seen.get("silo", 0) > 0,
+		"open at the top: a crate or silo opens with the focus on its first slot and the panel scrolled to the top, with mouse, keys and gamepad (px to scroll: %s) (%s)" % [seen, bad])
+	await _fresh()
+	_world.remove_building(silo.cell)
+
+
 func _test_take_and_store() -> void:
 	await _fresh()
 	_crate.storage.add(WOOD, 30)
 	await _tap("use")
 	var page := _panel.page as StoragePage
-	var focused := _panel.focused == page.take_button
 	var row := page.take_button.get_parent().get_children().map(func(b: PanelButton) -> String: return b.text)
 	var amber := _panel._buttons().filter(func(b: PanelButton) -> bool: return b.kind == PanelButton.Kind.MAIN and b.why == "")
-	await _tap("use")
+	await _press_with_keys(page.take_button, false)
 	var emptied := _crate.used_slots() == 0 and _player.inventory.count(WOOD) == 30
-	check(focused and emptied and row == ["Store matching", "Store all", "Take all"] and amber == [page.take_button],
-		"take and store: Take all has the focus when the panel opens, so use twice empties the crate; Store matching, Store all, Take all in that order, Take all last and amber (%s, %s)"
-		% [[focused, emptied, amber == [page.take_button]], row])
+	check(emptied and row == ["Store matching", "Store all", "Take all"] and amber == [page.take_button],
+		"take and store: Take all empties the crate; Store matching, Store all, Take all in that order, Take all last and amber (%s, %s)"
+		% [[emptied, amber == [page.take_button]], row])
 
 	await _fresh()
 	_player.inventory.add(WOOD, 3)
 	await _tap("use")
 	page = _panel.page as StoragePage
-	var on_store := _panel.focused == page.store_button and page.store_button.kind == PanelButton.Kind.MAIN \
-		and page.take_button.kind != PanelButton.Kind.MAIN
-	await _tap("use")
-	check(on_store and _crate.storage.count(WOOD) == 3 and _player.inventory.count(WOOD) == 0,
-		"take and store: with no items inside the focus starts on Store all (%s, %d inside)" % [on_store, _crate.storage.count(WOOD)])
+	var amber_store := page.store_button.kind == PanelButton.Kind.MAIN and page.take_button.kind != PanelButton.Kind.MAIN
+	await _press_with_keys(page.store_button, false)
+	check(amber_store and _crate.storage.count(WOOD) == 3 and _player.inventory.count(WOOD) == 0,
+		"take and store: with no items inside Store all is amber and stores the bag (%s, %d inside)" % [amber_store, _crate.storage.count(WOOD)])
 
 	await _fresh()
 	_crate.storage.add(WOOD, 1)
