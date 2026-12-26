@@ -292,6 +292,7 @@ func _run_area(path: String) -> void:
 	var area := _add_area(path)
 	if area == null:
 		return
+	_clear_test_saves()  # a save left by an earlier area (a day jump autosaves) would change what this one sees
 	var problems_before := _problem_count()
 	if FAILED_AREA_SELFTEST_ARG in OS.get_cmdline_user_args():
 		check(false, "failed on purpose")
