@@ -61,7 +61,8 @@ func _run_machine(m: Machine, seconds: float) -> void:
 
 
 ## A fresh seed-42 run: the main scene with every step built, or only the steps named in `build_only` and what they need.
-func _fresh_run(build_only: Array[String] = []) -> Node:
+## The colony has its survey map unless `with_map` is false, as a new game would (#476).
+func _fresh_run(build_only: Array[String] = [], with_map := true) -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = 42
 	main.build_only = build_only
@@ -71,6 +72,8 @@ func _fresh_run(build_only: Array[String] = []) -> Node:
 	await get_tree().process_frame
 	if main.world != null:
 		main.world.charter.deferred = true  # a test's habitat must not open the charter choice (#936)
+		if with_map:
+			main.world.survey_map.from_save(true)
 	GameClock.set_speed_index(0)  # tests step time by hand
 	return main
 

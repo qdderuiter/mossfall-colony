@@ -1172,7 +1172,8 @@ func name_building(b: Building, text: String) -> void:
 func faces_buddy() -> bool:
 	return buddy != null and world != null and world.building_at(target_cell) == null and world.deposit_at(target_cell).is_empty() \
 		and world.colony.settler_at(target_cell) == null and world.fauna.animal_at(target_cell) == null \
-		and not world.is_water(target_cell) and not world.forage.can_pick(target_cell) and buddy.is_faced_by(self)
+		and not world.is_water(target_cell) and not world.forage.can_pick(target_cell) and not world.survey_map.case_at(target_cell) \
+		and buddy.is_faced_by(self)
 
 
 func _process_buddy_input() -> void:
@@ -1654,6 +1655,10 @@ func _process_use(delta: float, frame: PlayerInput = null) -> void:
 		return
 	if _input_frame.pressed.has("use") and world != null and world.finds.is_visible_at(target_cell):
 		_collect_find(target_cell)
+		mine_progress = 0.0
+		return
+	if _input_frame.pressed.has("use") and world != null and world.survey_map.take(target_cell):
+		message.emit(InputSetup.with_keys(SurveyMap.FOUND_TEXT))
 		mine_progress = 0.0
 		return
 	if _input_frame.pressed.has("use") and world != null and world.poi.can_open(target_cell):

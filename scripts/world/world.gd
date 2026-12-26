@@ -151,6 +151,7 @@ var forage: Forage = part("forage")  # wild plants to pick by hand
 var finds: Finds = part("finds")  # hidden glyph stones, bottles and crystals to collect (saved as the collected ones)
 var poi: Poi = part("poi")  # wrecks, ruins and the grotto (saved as the seen and opened flags)
 var vents: Vents = part("vents")  # geothermal vents (saved as the seen flags; none in older saves)
+var survey_map: SurveyMap = part("survey_map")  # the case that holds the map (saved; older saves have the map)
 var forestry: Forestry = part("forestry")  # saplings, stumps and the trees grown from them
 var roads: Roads = part("roads")  # road cells (saved)
 var machine_sparkle := MachineSparkle.new(self)  # picks the machine that asks for a tap
@@ -794,7 +795,7 @@ func _restore_craters(list: Array) -> void:
 
 func _meteor_fits(c: Vector2i) -> bool:
 	return gen.in_bounds(c) and not gen.is_water(c) and not gen.deposits.has(c) and not _occupied.has(c) and not _drilled.has(c) \
-		and not poi.spots.has(c) and not vents.covers(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
+		and not poi.spots.has(c) and c != survey_map.cell and not vents.covers(c) and not forestry.saplings.has(c) and not sky_drops.drops.has(c)
 
 
 ## Puts one meteor deposit on `c` (a big, rare one) and tells the views.

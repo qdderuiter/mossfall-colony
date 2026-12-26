@@ -362,7 +362,9 @@ import fishing_models
 import hand_scanner
 import vent_model
 import poi_ancient_models
+import survey_case_model
 
+ASSETS["survey_case"] = lambda: survey_case_model.export(_out("items", "survey_case"), _export_plain)
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
 ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
 

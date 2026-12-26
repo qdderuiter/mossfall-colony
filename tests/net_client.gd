@@ -119,7 +119,7 @@ class Sections:
 		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
 			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity(),
-			"called": Weather.called.duplicate()}
+			"called": Weather.called.duplicate(), "survey_map": [world.survey_map.has_map(), main.hud.minimap.visible]}
 
 	## Everything that puts a toast on the screen of the run of `main`, appended to `log` as it happens.
 	static func note_toasts(main: Node, log: Array) -> void:

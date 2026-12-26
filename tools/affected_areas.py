@@ -31,6 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
+    "scripts/features/survey_map/*.gd": "coop hud minimap net_session save survey_map",
     "scripts/features/building_panel/*.gd": "beacon_panel buddy building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests rover storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (

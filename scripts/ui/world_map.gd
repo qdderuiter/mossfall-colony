@@ -255,6 +255,8 @@ func _exit_tree() -> void:
 func toggle() -> void:
 	if is_open:
 		close()
+	elif player != null and world != null and not world.survey_map.has_map():
+		player.message.emit(SurveyMap.NO_MAP_TEXT)
 	elif player != null:
 		open(world, player, minimap.texture)
 
