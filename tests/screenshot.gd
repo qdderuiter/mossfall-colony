@@ -69,6 +69,7 @@ extends Node
 ## all on one grid, with the player facing one that misses ore.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
+## pod=<face|open> puts a few stacks in the crash pod and stands the player beside it; open presses use on it.
 ## plot=<empty|growing|ripe> stands the player at a garden plot in that state with seeds in the bag; plot_panel=1 presses
 ## use on it (a ripe bed is opened, not harvested). A revision without the panel only shows the plot.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
@@ -308,7 +309,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -349,6 +350,8 @@ func _ready() -> void:
 		_stopped_base(main)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
+	if args.has("pod"):
+		_face_pod(main, str(args.pod))
 	if args.has("plot"):
 		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
@@ -863,6 +866,26 @@ func _face_crate(main: Node, state: String, id: String) -> void:
 	p.facing = Vector2.RIGHT
 	if state == "open":
 		p.use_building(crate, ["use"], false)
+
+
+func _face_pod(main: Node, state: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod := world.find_building("crash_pod")
+	for stack: Array in [["iron_ore", 12], ["iron_plate", 8], ["copper_wire", 4], ["wood", 24]]:
+		world.note_item(stack[0])
+		pod.storage.add(stack[0], stack[1])
+	p.inventory.clear()
+	p.inventory.add("regolith", 14)
+	var cells := pod.cells()
+	var left := cells[0]
+	for c in cells:
+		if c.x < left.x or (c.x == left.x and c.y > left.y):
+			left = c
+	p.global_position = world.center_of(left + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if state == "open":
+		p.use_building(pod, ["use"], false)
 
 
 func _open_machine_panel(main: Node, state: String, id: String) -> void:
