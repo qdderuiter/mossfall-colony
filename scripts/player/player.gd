@@ -68,6 +68,13 @@ var paint_color := ""  # active paint swatch hex without '#', or "" to reset to 
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var payment := BuildPayment.new(self)
 var undo := BuildUndo.new(self)
+var removal := BuildRemoval.new(self)
+var removal_cell: Vector2i:  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
+	get:
+		return removal.asked_cell()
+	set(cell):
+		assert(cell == NO_CELL, "request_removal asks the question")
+		removal.cancel()
 var layouts := LayoutCopy.new(self)
 var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
@@ -126,8 +133,6 @@ var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CE
 var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
 var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
-var removal_cell := NO_CELL  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
-var _removal_target := ""  # what stood there when asked, so an answer never removes something else
 
 
 ## A screen that has the colonist's keys while it is open. The player holds at most one, in `screen`.
@@ -288,13 +293,11 @@ func _physics_process(delta: float) -> void:
 	_input_frame = _next_frame(delta)
 	# The pause menu, a text field or the world map of this machine: ignore keys. A player elsewhere keeps theirs.
 	if not remote and (GameSession.menu_open or GameSession.typing or GameSession.map_open):
-		if world != null and world.requests != null:
-			_walk_ahead(false, delta)  # comes to a stop as it will on the host
-		else:
-			velocity = Vector2.ZERO
+		_stand_still(delta)
 		return
-	if removal_cell != NO_CELL:  # the question has the keys; the run goes on
-		_process_removal(delta)
+	if removal.is_asking():  # the question has the keys; the run goes on
+		_stand_still(delta)
+		removal.process(_input_frame)
 		return
 	var click_target := _aim_click_mining()
 	if injected and controls_index() == 1:
@@ -444,6 +447,14 @@ func _walk(dir: Vector2, delta: float) -> void:
 		_steps.walk(moved, world.gen.region_at(world.cell_of(global_position)))
 
 
+## One frame without the movement keys.
+func _stand_still(delta: float) -> void:
+	if world != null and world.requests != null:
+		_walk_ahead(false, delta)  # comes to a stop as it will on the host
+	else:
+		velocity = Vector2.ZERO
+
+
 ## Co-op client: tells the host what is held, as far as it moves the colonist or its pick, and walks without waiting for
 ## the answer. The host does the rest. `has_keys`: no panel or menu has them.
 func _walk_ahead(has_keys: bool, delta: float) -> void:
@@ -485,7 +496,7 @@ func is_sleeping() -> bool:
 ## they act on it even when a panel has marked its event as handled.
 func has_own_cancel() -> bool:
 	return build_state != BuildState.NONE or screen != null \
-		or removal_cell != NO_CELL or layouts.select_from != NO_CELL \
+		or removal.is_asking() or layouts.select_from != NO_CELL \
 		or ((is_sitting() or is_sleeping()) and not GameClock.is_paused())  # paused, they cannot get up
 
 
@@ -1023,8 +1034,8 @@ func _process_normal(delta: float) -> void:
 	if _tap_cast(delta):
 		return
 	if _input_frame.pressed.has("demolish"):
-		request_removal(target_cell)
-		if removal_cell != NO_CELL:
+		removal.request(target_cell)
+		if removal.is_asking():
 			return
 	if world and world.building_at(target_cell) != null:
 		mine_progress = 0.0
@@ -1054,8 +1065,8 @@ func _press_on_host() -> void:
 	if _input_frame.pressed.has("quick_stack"):
 		quick_stack()
 	if _input_frame.pressed.has("demolish"):
-		request_removal(target_cell)
-		if removal_cell != NO_CELL:
+		removal.request(target_cell)
+		if removal.is_asking():
 			return
 	var keys := PRESS_KEYS.filter(_input_frame.pressed.has)
 	if keys.is_empty():
@@ -1225,8 +1236,8 @@ func _process_placing(delta: float) -> void:
 	if aimed != _input_frame.cursor_cell and Buildings.upgrade_from(placing_id) == "":
 		cursor_cell += cursor_lead(Buildings.size_of(placing_id, placing_rot))
 	if _input_frame.pressed.has("demolish"):
-		request_removal(aimed)
-		if removal_cell != NO_CELL:
+		removal.request(aimed)
+		if removal.is_asking():
 			return
 	var held := _input_frame.held.has("use") or _input_frame.mouse_left
 	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
@@ -1364,9 +1375,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_sleeping():  # only moving or cancelling does anything, and _physics_process handles that
 		return
 	var event_frame := PlayerInput.capture_event(self, _prefix(), event)
-	if removal_cell != NO_CELL and event is InputEventMouse:  # clicks on the world wait for the answer
+	if removal.is_asking() and event is InputEventMouse:  # clicks on the world wait for the answer
 		if event_frame.mouse_right_pressed:
-			cancel_removal()
+			removal.cancel()
 		return
 	if owns_screen and not GameSession.menu_open and not GameSession.typing:
 		# Esc is p1_cancel, also on a joined screen whose own colonist sits in another seat.
@@ -1434,104 +1445,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		_end_stroke()  # the next click starts a new undo step
 
 
-## A player's remove key: asks first when GameSettings.confirm_remove is on, else removes at once. A co-op client asks
-## here too, so nothing is sent to the host before the answer.
+## The remove key and a panel's Remove button.
 func request_removal(cell: Vector2i) -> void:
-	var target := _removal_target_at(cell)
-	var b := world.building_at(cell)
-	if target == "" or not GameSettings.confirm_remove or (b != null and Buildings.is_fixed(b.id)):
-		demolish_at(cell)  # nothing to lose: demolish_at does nothing, or says the building stays
-		return
-	_end_stroke()
-	removal_cell = cell
-	_removal_target = target
-	mine_progress = 0.0
+	removal.request(cell)
 
 
-## "" when there is nothing to remove on `cell`, else text that changes when something else stands there.
-func _removal_target_at(cell: Vector2i) -> String:
-	var b := world.building_at(cell)
-	if b != null:
-		return "%s@%s" % [b.id, b.cell]
-	if world.forestry.saplings.has(cell):
-		return Forestry.SAPLING_ITEM
-	return Roads.ID if world.roads.has(cell) else ""
-
-
-## The name of the structure the question is about.
 func removal_name() -> String:
-	var b := world.building_at(removal_cell)
-	if b != null:
-		return b.display_name()
-	if world.forestry.saplings.has(removal_cell):
-		return Items.item_name(Forestry.SAPLING_ITEM)
-	return Buildings.def(Roads.ID).name
+	return removal.asked_name()
 
 
 func confirm_removal() -> void:
-	if removal_cell == NO_CELL:
-		return
-	var cell := removal_cell
-	var unchanged := _removal_target_at(cell) == _removal_target
-	removal_cell = NO_CELL
-	if unchanged:
-		demolish_at(cell)
+	removal.confirm()
 
 
 func cancel_removal() -> void:
-	removal_cell = NO_CELL
+	removal.cancel()
 
 
-## One frame with the question up: use confirms; cancel, build or remove again keeps the structure. The colonist
-## stands still.
-func _process_removal(delta: float) -> void:
-	if world.requests != null:
-		_walk_ahead(false, delta)
-	else:
-		velocity = Vector2.ZERO
-	var pressed := _input_frame.pressed
-	# An event popup takes Space and Enter for its OK button, which must not also delete.
-	if _removal_target_at(removal_cell) != _removal_target or GameClock.is_event_paused() \
-			or pressed.has("cancel") or pressed.has("build") or pressed.has("demolish"):
-		cancel_removal()
-	elif pressed.has("use"):
-		confirm_removal()
-
-
-## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
-## (the crash pod stays). What a machine holds comes to the player too. One undo step.
 func demolish_at(cell: Vector2i) -> void:
-	var b := world.building_at(cell)
-	var sapling := b == null and world.forestry.saplings.has(cell)
-	var road := b == null and not sapling and world.roads.has(cell)
-	if (b != null or sapling or road) and ask_host(Requests.Act.DEMOLISH, [cell]):
-		return
-	if sapling:
-		_take_sapling(cell)
-	elif road:
-		_take_road(cell)
-	elif b and Buildings.is_fixed(b.id):
-		message.emit("The %s stays" % b.display_name().to_lower())
-	elif b:
-		var state := b.to_save()
-		var paid := BuildPayment.paid_for(b)
-		paid.append_array(BuildPayment.held_shares(b))
-		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
-		var refund := payment.give_back(paid)
-		undo.record(BuildUndo.Kind.REMOVE, [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
-		message.emit("Removed %s%s" % [b.display_name(), " (some items lost, inventory full)" if refund.lost else ""])
-
-
-## Lifts the road on `cell`, giving its cost back to the player. One undo step.
-func _take_road(cell: Vector2i) -> void:
-	var shares: Array[Dictionary] = []
-	var cost := Buildings.cost_of(Roads.ID)
-	for item: String in cost:
-		shares.append({"cell": NO_CELL, "item": item, "count": cost[item]})
-	world.roads.lift(cell)
-	var refund := payment.give_back(shares)
-	undo.record(BuildUndo.Kind.REMOVE, [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
-	message.emit("Removed Road%s" % (" (some refund lost, inventory full)" if refund.lost else ""))
+	removal.demolish_at(cell)
 
 
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
