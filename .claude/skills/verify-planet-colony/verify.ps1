@@ -97,8 +97,9 @@ function Test-RunPassed([int]$Exit, [string]$Text) {
 }
 
 # Starts one job of a suite run in the `suite` lane and returns at once. $Title is "shard 3/6" or "retry": it names
-# the job in the output, its lane label (suite 3/6) and its files in the evidence (shard-3.log).
-function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir) {
+# the job in the output, its lane label (suite 3/6) and its files in the evidence (shard-3.log). -Quiet starts it once
+# the PC is quiet, see local-compute.ps1.
+function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir, [switch]$Quiet) {
     $userDir = New-UserDir
     $godotArgs = "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks"
     $key = ($Title -split '/')[0] -replace ' ', '-'
@@ -108,6 +109,7 @@ function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir) {
     $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"$label`"", '-Lane', 'suite',
         '-UserDir', "`"$userDir`"", '-WaitMinutes', $ShardWaitMinutes, '-MaxMinutes', $ShardMaxMinutes,
         '-Exe', 'godot', '-ArgList', "`"$godotArgs`"")
+    if ($Quiet) { $computeArgs += '-Quiet' }
     $process = Start-Process powershell -ArgumentList $computeArgs -WorkingDirectory $Repo -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
@@ -215,17 +217,17 @@ switch ($Cmd) {
         $picks = "tier=$Tier area=$toRun"
         $Shards = [Math]::Max(1, [Math]::Min($Shards, ($toRun -split ',').Count - 1))  # smoke runs in every shard
         $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $dir })
-        Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is short of free RAM"
+        Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is full (jobs or free RAM)"
         Wait-SuiteJobs $jobs $dir
         Save-PassedAreas $godotVersion $keysFile $jobs $dir
         $failedJobs = @($jobs | Where-Object { -not $_.Passed })
         $retried = @()
         # Checks against the clock (frame budgets, co-op clocks) fail when the shards crowd the CPU. So the areas with
-        # a failure run once more, without the other shards, and only a failure there too fails the suite.
+        # a failure run once more on a quiet PC, and only a failure there too fails the suite.
         if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.FailedAreas })) {
             $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
-            Write-Host "retry: $($retried -join ',') once more, without the other shards"
-            $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir)
+            Write-Host "retry: $($retried -join ',') once more, when at most 2 other jobs run"
+            $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir -Quiet)
             Wait-SuiteJobs $jobs $dir
             Save-PassedAreas $godotVersion $keysFile $jobs $dir
         }
@@ -233,7 +235,7 @@ switch ($Cmd) {
         Write-Host "evidence: $dir"
         if ($jobs | Where-Object { $_.Exit -eq $SlotBusyExit }) { Write-Host 'RESULT: a shard got no compute slot; run it again'; exit $SlotBusyExit }
         $passed = -not ($jobs | Where-Object { -not $_.Passed })
-        $note = if ($passed -and $retried) { " (failed beside the other shards, passed alone: $($retried -join ', '))" } else { '' }
+        $note = if ($passed -and $retried) { " (failed beside the other shards, passed on a quiet PC: $($retried -join ', '))" } else { '' }
         Write-Host ("RESULT: " + $(if ($passed) { 'PASS' } else { 'FAIL' }) + $note)
         exit $(if ($passed) { 0 } else { 1 })
     }
