@@ -68,6 +68,7 @@ extends Node
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
 ## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
 ## all on one grid, with the player facing one that misses ore.
+## bottlenecks=1 presses the bottleneck view key; on a revision without the view it does nothing.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
 ## pod=<face|open> puts a few stacks in the crash pod and stands the player beside it; open presses use on it.
@@ -349,6 +350,11 @@ func _ready() -> void:
 		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
 	if args.get("stopped_base", "0") == "1":
 		_stopped_base(main)
+	if args.get("bottlenecks", "0") == "1":
+		var view := InputEventAction.new()
+		view.action = "toggle_bottlenecks"
+		view.pressed = true
+		Input.parse_input_event(view)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
 	if args.has("pod"):

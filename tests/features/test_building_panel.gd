@@ -41,6 +41,7 @@ func run() -> bool:
 	await _test_tag()
 	await _test_stopped()
 	await _test_signs()
+	await _test_bottleneck_view()
 	await _test_panel_order()
 	await _test_panel_fits()
 	await _test_recipe_screen()
@@ -356,6 +357,66 @@ func _test_signs() -> void:
 	for b: Building in [missing, full, drill]:
 		_world.remove_building(b.cell)
 	await _reset()
+
+
+## The bottleneck view (#917): one key, one check per acceptance bullet.
+func _test_bottleneck_view() -> void:
+	await _reset()
+	GameClock.set_speed_index(1)
+	var lamps: StatusLamps = _main.status_lamps
+	var missing := _place("smelter") as Machine
+	var full := _place("smelter") as Machine
+	missing.set_recipe(PLATE)
+	full.set_recipe(PLATE)
+	full.inputs = {IRON: 5}
+	full.storage.add(PLATE, Machine.OUTPUT_MAX)
+	var saved := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false  # the view shows its marks without the lamps too
+	_player.global_position = missing.global_position + Vector2((StatusLamps.MAX_RADIUS_CELLS + 8.0) * World.TILE, 0.0)
+	await _frames(30)
+	var nodes := lamps.find_children("*", "", true, false).size()
+	var off_before := [lamps.visible_lamp_count(), lamps.sign_tile_for(missing), lamps.sign_tile_for(full), lamps.full_mark_for(full)]
+	await _press_bottlenecks()
+	var iron := StatusLamps.icon_tile(IRON)
+	var far := lamps.sign_tile_for(missing)
+	var full_far := [lamps.sign_tile_for(full), lamps.full_mark_for(full), lamps.full_mark_for(missing)]
+	_world.power.ratio = 0.0
+	lamps.refresh()  # before the power step sets the ratio again
+	var bolt := lamps.sign_tile_for(missing)
+	_world.power.ratio = 1.0
+	check(lamps.bottlenecks and far == iron and bolt == -1,
+		"bottleneck view: the key marks a machine far off with the item it waits for, or the bolt without power (%s)" % [[far, bolt]])
+
+	await _reset()
+	_smelter.inputs = {IRON: 5}
+	_smelter.storage.add(PLATE, Machine.OUTPUT_MAX)
+	await _frames(30)
+	var tag: MachineTag = _main.hud.machine_tags.tag(0)
+	var tagged := tag != null and tag.building == _smelter and tag._full.is_visible_in_tree() and not tag._warning.is_visible_in_tree()
+	check(full_far == [StatusLamps.icon_tile(PLATE), true, false] and tagged,
+		"bottleneck view: a full output has the crate mark and a missing input does not, also on the tag (%s)" % [[full_far, tagged]])
+
+	_player.global_position = missing.global_position + Vector2((StatusLamps.MAX_RADIUS_CELLS + 8.0) * World.TILE, 0.0)
+	await _press_bottlenecks()
+	await _frames(30)
+	var off_after := [lamps.visible_lamp_count(), lamps.sign_tile_for(missing), lamps.sign_tile_for(full), lamps.full_mark_for(full)]
+	check(not lamps.bottlenecks and off_before == [0, -2, -2, false] and off_after == off_before
+		and lamps.find_children("*", "", true, false).size() == nodes,
+		"bottleneck view: off it draws nothing more and adds no node (%s, %s)" % [off_before, off_after])
+	GameSettings.machine_lamps = saved
+	for b: Building in [missing, full]:
+		_world.remove_building(b.cell)
+	await _reset()
+
+
+func _press_bottlenecks() -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = InputSetup.keys_of("toggle_bottlenecks")[0] as Key
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await _frames(2)
 
 
 ## Every text and button on the panel from top to bottom, then left to right.

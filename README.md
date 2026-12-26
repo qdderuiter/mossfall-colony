@@ -71,6 +71,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Open or close the world map | M, or gamepad d-pad up |
 | Open or close the recipe book | K |
 | Always show names on / off | N |
+| Bottleneck view: mark every stopped machine and drill with what it waits for; a full output gets a blue crate | I |
 | Turn the camera | Q / E |
 | Show or hide the zone overlay (veins, springs, fertile and sunny ground, drone hub ranges) | Z |
 | Show or hide settler speech bubbles | Settings -> Gameplay (`CHATTER`) |

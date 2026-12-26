@@ -47,6 +47,7 @@ const FINGER_TIP := Vector2(18.8, 4.4)
 ## Shared pause, overlay and camera actions and their default keys.
 const SHARED_KEYS := {
 	"game_pause": KEY_P, "toggle_help": KEY_H, "toggle_zones": KEY_Z, "toggle_names": KEY_N,
+	"toggle_bottlenecks": KEY_I,
 	"toggle_log": KEY_L, "toggle_goal": KEY_J, "toggle_stats": KEY_G, "toggle_recipe_book": KEY_K, "toggle_world_map": KEY_M,
 	"quick_save": KEY_F5, "quick_load": KEY_F9, "camera_rotate_left": KEY_Q, "camera_rotate_right": KEY_E,
 	"photo_mode": KEY_F12, "creative_tools": KEY_F1, "paste_layout": KEY_V,  # Ctrl+V pastes too: extra modifiers do not matter

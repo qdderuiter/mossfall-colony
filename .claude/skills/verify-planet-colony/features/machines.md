@@ -21,6 +21,7 @@ Powered, stocked machines run. A smelter shows the material it makes as a world-
 - **Full drill.** `-ShotArgs "seed=42 demo=1 drill_full=1 face_drill=1 frames=10"`. A tag over the drill reads 20 iron ore and `[Space] Take`, under a bolt sign and `No power link`: the demo base has no cables, so the HUD also reads `3 unlinked`.
 - **Drone hub Mk2.** `-ShotArgs "seed=42 restock=smelter frames=230"`. Drones with coloured cargo fly from the silo past the blue hub to three empty smelters; the faced smelter's tag reads `[Space] Open`. Restock is the `Refill by drone` switch in the panel (Q still toggles it). `restock=upgrade` shows the green Mk2 ghost on a plain hub with `Upgrade: keeps drones and settings`.
 - **Stopped base.** `-ShotArgs "seed=42 stopped_base=1"`. Warning signs on the stopped drill and smelters, a `[Space] Open` tag on the faced one.
+- **Bottleneck view (#917).** `-ShotArgs "seed=42 stopped_base=1 bottlenecks=1"`. Press I: the signs reach the whole colony, and a full output has a blue crate in place of the amber triangle.
 - **Running tag.** `-ShotArgs "seed=42 demo=1 machine_tag=running"`. A timer, the ready count and `[Space] Open` over the machine (`stopped`, `full`, `done` are the other states).
 - **Machine panel.** `-ShotArgs "seed=42 demo=1 machine_panel=1"`. A `Smelter` panel with Load, Take, Change, Clear, Overdrive, Refill by drone, Crystal slot, Remove and Close (`empty`, `recipes`, `machine=fabricator`).
 - **Drill panel.** `-ShotArgs "seed=42 demo=1 face_drill=1 drill_panel=1"`. Take, Upgrade to Drill Mk2, Remove, Close.
