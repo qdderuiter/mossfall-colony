@@ -1,10 +1,10 @@
 class_name StorageScreen
 extends BuildingScreen
-## The open panel of a crate or silo (#1119). Its static methods are what the buttons do; on a co-op client each asks
-## the host.
+## The open panel of a crate, silo or the crash pod (#1119, #1179). Its static methods are what the buttons do; on a
+## co-op client each asks the host.
 
 const CRATE := preload("res://scripts/buildings/crate.gd")
-const IDS: Array[String] = ["crate", "silo"]  # the crash pod and the truck stop keep use as take
+const IDS: Array[String] = ["crate", "silo", "crash_pod"]  # the truck stop keeps use as take
 
 var crate: CRATE:
 	get:
