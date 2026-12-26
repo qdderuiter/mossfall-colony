@@ -43,7 +43,7 @@ func _test_spire_shared() -> void:
 	spire.repaired = true
 	spire.deliver("frame", 4)
 	GameClock.set_speed_index(1)
-	await _play(WITHIN)
+	await _run_for(WITHIN)
 	GameClock.set_speed_index(0)
 	var theirs := await _ask("built")
 	lines.append(theirs.get("spire_line", ""))
@@ -57,6 +57,7 @@ func _test_building_stream() -> void:
 	var world: World = main.world
 	world.power.legacy_shared_grid = false  # several networks, some with no source
 	world.power.rebuild(world.buildings.values())
+	world.remove_building(world.find_building(SignalSpire.ID).cell)  # it stands in the last free way for a cable
 	_wire_one_network(world)
 	var crate := world.find_building("crate")
 	crate.request = {"item": "glass", "count": Building.REQUEST_TARGETS[0]}
@@ -172,12 +173,12 @@ func _change_buildings(world: World, crate: Building) -> void:
 ## Returns what `trace` noted in those frames.
 func _paced(trace: Node, seconds: float) -> Array:
 	trace.times.clear()
-	await _play(seconds)
+	await _run_for(seconds)
 	return trace.times.duplicate()
 
 
 ## Runs the game for `seconds` of real time.
-func _play(seconds: float) -> void:
+func _run_for(seconds: float) -> void:
 	var next := Time.get_ticks_usec()
 	for frame in roundi(seconds * FPS):
 		next += roundi(1000000.0 / FPS)

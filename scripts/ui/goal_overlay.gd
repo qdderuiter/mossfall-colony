@@ -179,7 +179,7 @@ func _process(delta: float) -> void:
 
 ## What the line's size follows. A change shows on the same frame.
 func _layout_state() -> Array:
-	return [get_viewport_rect().size, is_open(), toasts.size(), _card_open(), is_covered(), GameSettings.hint_font_px()]
+	return [get_viewport_rect().size, is_open(), toasts.size(), _menu_open(), _card_open(), is_covered(), GameSettings.hint_font_px()]
 
 
 ## Measures the line again, places its click target and redraws.
@@ -203,7 +203,7 @@ func relayout() -> void:
 		_hit.visible = not is_covered()
 		_hit.position = POS
 		_hit.size = Vector2(WIDTH, head + PAD.y * 2.0)
-	if spire_text() != "":
+	if _shows_spire():
 		if not _rect.has_area():
 			_rect = Rect2(POS, Vector2(WIDTH, PAD.y))  # no goal left: the spire line stands alone
 		_rect.size.y += _spire_line_height() + PAD.y
@@ -220,7 +220,7 @@ func _draw() -> void:
 			_draw_line(tracker.next_goal())
 		else:
 			_draw_shade(SHADE_ALPHA, 0.0)
-		if spire_text() != "":
+		if _shows_spire():
 			var at := Vector2(POS.x + PAD.x, _rect.end.y - PAD.y - _spire_line_height())
 			_paragraph(spire_text(), at, -1.0, SPIRE_FONT, MenuTheme.TEAL, true)
 	if _band_chapter() > 0:
@@ -231,6 +231,11 @@ func _draw() -> void:
 func spire_text() -> String:
 	var spire := tracker.world.find_building(SignalSpire.ID) as SignalSpire
 	return spire.goal_text() if spire != null else ""
+
+
+## The spire line folds for the same things as the goal line, so a building's panel keeps its full height.
+func _shows_spire() -> bool:
+	return spire_text() != "" and not _menu_open() and not _card_open()
 
 
 func _spire_line_height() -> float:
