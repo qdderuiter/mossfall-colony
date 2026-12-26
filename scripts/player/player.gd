@@ -64,7 +64,6 @@ var build_state := BuildState.NONE
 var placing_id := ""
 var placing_from_menu := false  # picked in the build bar: cancel goes back to it
 var placing_rot := 0  # quarter turns of the building being placed
-var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var payment := BuildPayment.new(self)
 var undo := BuildUndo.new(self)
@@ -76,6 +75,12 @@ var removal_cell: Vector2i:  # the cell whose removal waits for an answer, NO_CE
 	set(cell):
 		assert(cell == NO_CELL, "request_removal asks the question")
 		removal.cancel()
+var paint := BuildingPaint.new(self)
+var paint_color: String:  # the active swatch, see BuildingPaint
+	get:
+		return paint.swatch
+	set(hex):
+		paint.swatch = hex
 var layouts := LayoutCopy.new(self)
 var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
@@ -790,13 +795,8 @@ func start_placing(id: String, from_menu := false) -> void:
 	_update_zone_hint()
 
 
-## Starts painting with swatch `hex` (or "" to reset buildings back to their default accent).
 func start_painting(hex: String) -> void:
-	paint_color = ModelLoader.normalize_paint_hex(hex)
-	placing_id = ""
-	build_state = BuildState.PAINTING
-	mine_progress = 0.0
-	_update_zone_hint()
+	paint.start(hex)
 
 
 ## Moves `id` to the front of the recent buildings, dropping the oldest past HOTBAR_SIZE.
@@ -913,7 +913,8 @@ func _process_build_input(delta: float) -> void:
 		BuildState.PLACING:
 			_process_placing(delta)
 		BuildState.PAINTING:
-			_process_painting(delta)
+			_mouse_age += delta
+			paint.process(_input_frame)
 		BuildState.PASTING:
 			_mouse_age += delta
 			layouts.process(_input_frame)
@@ -1176,48 +1177,8 @@ func _process_buddy_input() -> void:
 		message.emit(buddy.load_bag(self))
 
 
-func _process_painting(delta: float) -> void:
-	_mouse_age += delta
-	cursor_cell = pick_cursor(_input_frame.cursor_cell)
-	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
-		paint_at(cursor_cell, _input_frame.shift)
-
-
-## Paints the building at `cell` (or every building of its type when `all_of_type` is true).
-## No cost, no gameplay effect, and supports one-step undo (#244). Returns buildings changed.
 func paint_at(cell: Vector2i, all_of_type := false) -> int:
-	if world == null:
-		return 0
-	var target := world.building_at(cell)
-	if target == null or ask_host(Requests.Act.PAINT, [cell, paint_color, all_of_type]):
-		return 0
-	if not target.can_paint():
-		message.emit("%s can't be painted" % Buildings.def(target.id).name)
-		return 0
-	var next_hex := ModelLoader.normalize_paint_hex(paint_color)
-	var targets: Array[Building] = []
-	if all_of_type:
-		for b: Building in world.buildings.values():
-			if b.id == target.id and not targets.has(b):
-				targets.append(b)
-	else:
-		targets.append(target)
-	var entries: Array[Dictionary] = []
-	for b: Building in targets:
-		if b.paint_color == next_hex:
-			continue
-		entries.append({"cell": b.cell, "id": b.id, "old": b.paint_color, "new": next_hex})
-		b.set_paint(next_hex)
-	if entries.is_empty():
-		return 0
-	undo.record(BuildUndo.Kind.PAINT, entries)
-	var label: String = Buildings.def(target.id).name
-	var count_text := " x%d" % entries.size() if entries.size() > 1 else ""
-	if next_hex == "":
-		message.emit("Reset paint on %s%s" % [label, count_text])
-	else:
-		message.emit("Painted %s %s%s" % [label, ModelLoader.paint_name(next_hex), count_text])
-	return entries.size()
+	return paint.paint_at(cell, all_of_type)
 
 
 func _process_placing(delta: float) -> void:
@@ -1420,7 +1381,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event_frame.mouse_left_pressed:
 			_mouse_age = 0.0
 			_input_frame = event_frame
-			_process_painting(0.0)
+			paint.process(_input_frame)
 			get_viewport().set_input_as_handled()
 		elif event_frame.mouse_right_pressed:
 			close_build()
