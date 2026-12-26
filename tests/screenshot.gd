@@ -689,6 +689,7 @@ func _pin_demo_power(world: World, block: StatusBlock) -> void:
 	block.grid = demo
 	block.set_process(false)
 	block._process(0.0)
+	block.get_parent().call("_update_weather")  # the HUD is stopped: move its chips onto the taller block
 
 
 ## Picks every wild plant within a screen of player 1, to show the bare versions.

@@ -714,6 +714,14 @@ func _test_status_block(main: Node) -> void:  # leaves `main` for the caller to 
 		and AlertStrip.severity_shape("warn") != AlertStrip.severity_shape("info"),
 		"alert severities use distinct shapes (warn=triangle, info=circle) (#383)")
 	check(not StatusBlock.make_model(1, 0, null).has_power, "no grid: the block hides power")
+	var weak_sun := short_m.duplicate()
+	weak_sun.solar = 0.3
+	bar.set_process(false)
+	bar._model = weak_sun
+	bar._measure()
+	check(bar._lay.solar_y >= bar._lay.unlinked_y + StatusBlock.EXTRA_H and bar.size.y >= bar._lay.solar_y + StatusBlock.EXTRA_H
+		and bar.size.y <= StatusBlock.MAX_H, "the unlinked row and the weak-sun row do not overlap, and both fit in the block (#1267)")
+	bar.set_process(true)
 	grid._batteries.clear()
 	pill_battery.free()
 	check(not bar.has_method("speed_label") and not bar.get_property_list().any(func(prop: Dictionary) -> bool: return prop.name == "_btns"), "the status block has no speed buttons or speed label")
