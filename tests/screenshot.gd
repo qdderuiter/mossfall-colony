@@ -324,7 +324,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag") or args.has("case"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
