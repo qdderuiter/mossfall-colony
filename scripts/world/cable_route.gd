@@ -16,11 +16,27 @@ var cells: Array[Vector2i] = []  # where new cable goes, in order from the start
 var error := ""
 
 
-## The route from `start` (null while the player has not picked one) to whatever stands on `to`. On open ground it
+## What a cable picked or dropped on `cell` joins: whatever stands there, else a building bigger than one cell with a
+## side against it, so a big one is easy to hit. `from`, where the cable starts, is picked only when no other is there.
+static func end_at(world: World, cell: Vector2i, from: Building = null) -> Building:
+	var here := world.building_at(cell)
+	if here != null:
+		return here
+	var found: Building = null
+	for side in PowerGrid.SIDES:
+		var b := world.building_at(cell + side)
+		if b != null and b.size != Vector2i.ONE:
+			if b != from:
+				return b
+			found = b
+	return found
+
+
+## The route from `start` (null while the player has not picked one) to what `to` joins (see `end_at`). On open ground it
 ## still finds the way, so the ghost can follow the cursor, but `error` says it has to end somewhere.
 static func plan(world: World, start: Building, to: Vector2i) -> CableRoute:
 	var route := CableRoute.new()
-	var goal := world.building_at(to)
+	var goal := end_at(world, to, start)
 	if start == null:
 		route.error = "" if goal != null else PICK_START
 		return route

@@ -200,6 +200,11 @@ static func _carry_effect_state(after: Array, before: Array, keys: Array[String]
 					entry[key] = prev[key]
 
 
+## The model node standing for `b`, null when it has none (a cable).
+func model_of(b: Building) -> Node3D:
+	return _buildings.get(b)
+
+
 ## CableView turns each pole to face its line.
 func turn_poles(yaws: Dictionary) -> void:
 	for b: Building in yaws:
