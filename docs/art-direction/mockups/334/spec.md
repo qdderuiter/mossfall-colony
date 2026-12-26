@@ -48,4 +48,4 @@ Runtime hookups: `anim_dome` pivots at `(0, 0, 2.18)` m and owns the rotating ci
 
 ## Accepted deviations (owner)
 
-None yet.
+- **2026-12-26 (PR #1182, Loop A 5-round cap):** Accepted the remaining numeric Loop A differences (`game` height/width 0.98 vs 1.22, `three-quarter` 0.88/1.04 vs 1.20, `top` 0.93 vs 1.04, one side elevation 1.08 vs 0.96, and ivory/slate share gaps in `three-quarter` and `top`). All `spec.md` parts are present; the differences stem from the AI mockup's shallower pitch (~25–30°) and ~55–60° side angles compared to Blender's strict 48°/90° orthographic renders, plus darker Cycles studio shading on the ivory dome.

@@ -9,7 +9,7 @@ const GROUPS := {
 	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel", "hand_scanner"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
-	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "geothermal_tap", "hot_spring"],
+	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "geothermal_tap", "hot_spring", "observatory"],
 	"props": ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"],
 	"garden": ["garden_plot", "crop_moss_berry_seed", "crop_moss_berry_sprout", "crop_moss_berry_ripe", "crop_sun_bean_seed", "crop_sun_bean_sprout", "crop_sun_bean_ripe", "crop_glow_root_seed", "crop_glow_root_sprout", "crop_glow_root_ripe"],
 }
@@ -128,7 +128,7 @@ func _path_for(n: String) -> String:
 		return "res://assets/models/characters/%s.glb" % n
 	if n.begins_with("crop_"):
 		return "res://assets/models/crops/%s.glb" % n
-	if n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
+	if n.begins_with("poi_") or n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 
