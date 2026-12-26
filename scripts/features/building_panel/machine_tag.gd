@@ -79,6 +79,13 @@ func show_hub(hub: DroneHub, icons: ModelIcons, is_open: bool) -> void:
 		_sign_icon.texture = icons.icon_for(warning)
 
 
+## A garden plot: harvest a ripe one, else open it; nothing while its panel is open.
+func show_garden(plot: GardenPlot, player: Player, is_open: bool) -> void:
+	show_open(is_open)
+	if plot.is_ripe() and not player.has_just_taken(plot):
+		action.text = "Harvest %s" % Crops.CROPS[plot.crop].name.to_lower()
+
+
 ## A crate or silo: only what the use key does, nothing while its panel is open.
 func show_open(is_open: bool) -> void:
 	problem.visible = false

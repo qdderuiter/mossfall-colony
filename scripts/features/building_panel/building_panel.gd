@@ -2,7 +2,7 @@ class_name BuildingPanel
 extends GlassPanel
 ## The panel of the building a player uses (#838), at the left, right above the inventory bar. Every kind of building
 ## has it in the same order: name and state, a BuildingPage with its sections, then Remove at the left and Close at the
-## right. It keeps the focus itself: the same one press works for mouse, keys and gamepad, and the bag slots under it
+## right. A page's own action takes the corner, right of Close. It keeps the focus itself: the same one press works for mouse, keys and gamepad, and the bag slots under it
 ## take part.
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
@@ -38,6 +38,7 @@ var _head := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
 var _scroll := ScrollContainer.new()
 var _foot := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 var _foot_left := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
+var _foot_right := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 
 
 func _init() -> void:
@@ -56,6 +57,7 @@ func _init() -> void:
 	_foot_left.size_flags_horizontal = SIZE_EXPAND_FILL
 	_foot.add_child(_foot_left)
 	_foot.add_child(close_button)
+	_foot.add_child(_foot_right)
 	for part: Control in [_head, _scroll, _foot]:
 		_frame.add_child(part)
 	add_child(_frame)
@@ -82,6 +84,8 @@ func sync() -> void:
 		_open(screen)
 	var b := screen.building
 	page.refresh()
+	# empty, it would still take its gap and hold Close off the corner
+	_foot_right.visible = _foot_right.get_children().any(func(b: Control) -> bool: return b.visible)
 	_icon.texture = icons.icon_for(b.id)
 	_name.text = b.tag_name()
 	_state.text = page.state_text()
@@ -103,6 +107,8 @@ func _open(screen: BuildingScreen) -> void:
 		_head.add_child(_extra)
 	for button in page.footer():
 		_foot_left.add_child(button)
+	for button in page.footer_right():
+		_foot_right.add_child(button)
 	page.refresh()
 	for button in _buttons():
 		_adopt(button)
@@ -115,7 +121,7 @@ func _drop_page() -> void:
 		return
 	focused = null
 	focused_slot = NO_SLOT
-	for old: Node in [page, _extra] + _foot_left.get_children():
+	for old: Node in [page, _extra] + _foot_left.get_children() + _foot_right.get_children():
 		if old != null:
 			old.get_parent().remove_child(old)
 			old.queue_free()

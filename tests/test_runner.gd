@@ -292,6 +292,7 @@ func _run_area(path: String) -> void:
 	var area := _add_area(path)
 	if area == null:
 		return
+	_clear_test_saves()  # a save left by an earlier area (a day jump autosaves) would change what this one sees
 	var problems_before := _problem_count()
 	if FAILED_AREA_SELFTEST_ARG in OS.get_cmdline_user_args():
 		check(false, "failed on purpose")
@@ -299,6 +300,7 @@ func _run_area(path: String) -> void:
 		check(false, "%s stopped before its last test" % path)
 	await get_tree().process_frame  # what the area queued to free goes now, not in the first timed frame of the next area
 	if area is MODEL_TESTS:
+		_test_settler_animations()
 		_test_hand_scanner(area as MODEL_TESTS)
 	if _problem_count() > problems_before:
 		_failed_areas.append(_area_name(path))
@@ -308,6 +310,18 @@ func _run_area(path: String) -> void:
 ## Failed checks plus the script errors that become failed checks at the end of the run.
 func _problem_count() -> int:
 	return failures + _script_errors.found.size()
+
+
+func _test_settler_animations() -> void:
+	const CLIP_COUNT := 9
+	var guide := FileAccess.get_file_as_string("res://docs/art-direction/settler-animations.md")
+	var model := ModelLoader.instance(Characters.MODEL)
+	var player := ModelLoader.find_animation_player(model)
+	check(MODEL_TESTS.SETTLER_CLIPS.size() == CLIP_COUNT, "nine settler clips")
+	for clip in MODEL_TESTS.SETTLER_CLIPS:
+		check(player != null and player.has_animation(clip), "imported colonist AnimationPlayer has " + clip)
+		check(guide.contains("`%s`" % clip), "settler guide documents " + clip)
+	model.free()
 
 
 func _test_hand_scanner(models: MODEL_TESTS) -> void:

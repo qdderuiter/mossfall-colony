@@ -61,6 +61,7 @@ func _test_requests() -> void:
 	await _test_storage_panel(main, crate)
 	await _test_drill_panel(main)
 	await _test_hub_panel(main)
+	await _test_garden_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -372,6 +373,73 @@ func _test_hub_panel(main: Node) -> void:
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Planting, use on a ripe plot and the Harvest button, pressed by the client.
+func _test_garden_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var plot := world.place_building("garden_plot", _spot_near(world, "garden_plot", near)) as GardenPlot
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add("moss_berry_seed", 1)
+	await _place_guest(main, plot.cell + Vector2i.LEFT, Vector2.RIGHT)
+	await _second()
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(plot.cell))
+	if not await _panel_is("Garden plot"):
+		missing.append("use opens")
+	await _second()
+	await _ask("do panel_button crop_cards:0")
+	if not await _soon(func() -> bool: return plot.crop == "moss_berry" and guest.inventory.count("moss_berry_seed") == 0):
+		missing.append("plant")
+	if not await _panel_is(""):
+		missing.append("closes")
+	plot.growth = plot.days_needed()
+	await _second()
+	await _ask("do press use" + _on(plot.cell))
+	if not await _soon(func() -> bool: return plot.crop == "" and guest.inventory.count("moss_berry") == 3):
+		missing.append("use harvests")
+	plot.crop = "moss_berry"
+	await _second()
+	await _ask("do press use" + _on(plot.cell))
+	await _panel_is("Garden plot")
+	plot.growth = plot.days_needed()
+	await _second()
+	await _ask("do panel_button harvest_button")
+	if not await _soon(func() -> bool: return plot.crop == "" and guest.inventory.count("moss_berry") == 6):
+		missing.append("Harvest")
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's planting, use and Harvest on a garden plot reach the host (missing: %s)" % [missing])
+	plot.crop = "moss_berry"
+	plot.growth = plot.days_needed()
+	await _second()
+	var seeds := Inventory.new(1)
+	seeds.add("moss_berry_seed", 1)
+	plot.harvest()  # a farmer's two turns, both between two building updates
+	plot.plant_from([seeds])
+	await _second()
+	await _ask("do press use" + _on(plot.cell))
+	await _panel_is("Garden plot")
+	var state := str((await _ask("screen")).get("panel_state", ""))
+	check(plot.crop == "moss_berry" and not plot.is_ripe() and state == "Growing",
+		"co-op: a plot harvested and sown again between two updates is growing for a client (got %s)" % state)
+	await _ask("do panel_button Close")
+	world.remove_building(plot.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Waits until the client's open panel is named `title`, "" for none.
+func _panel_is(title: String) -> bool:
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	var shown := "?"
+	while shown != title and Time.get_ticks_msec() < deadline:
+		shown = str((await _ask("screen")).get("panel_name", ""))
+	return shown == title
 
 
 func _test_cheats(main: Node) -> void:

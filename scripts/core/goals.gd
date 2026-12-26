@@ -52,7 +52,7 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
 
 	{"id": "first_harvest", "chapter": 2, "title": "Harvest your first crop", "optional": true,
-		"hint": "Press {build}, Make, Garden plot. Wild plants give seeds: face the plot and press {use} to plant, then again when ripe.",
+		"hint": "Press {build}, Make, Garden plot. Wild plants give seeds: face the plot, press {use} and pick a crop, then {use} again when ripe.",
 		"check": {"kind": "event", "name": "harvest"}},
 
 	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,

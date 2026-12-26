@@ -229,7 +229,7 @@ def export_colonist(species=None):
 	import colonist_motion
 
 	rig = colonist_model.build(species)
-	colonist_motion.animate(rig)
+	colonist_motion.animate(rig, has_backpack=species is None)
 	path = _out("characters", species or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
@@ -304,7 +304,7 @@ def _export_plain(objs, path):
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
 	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_pole", "power_unlinked", "power_junction", "power_run",
-	"geothermal_tap", "hot_spring", "observatory",
+	"geothermal_tap", "hot_spring", "observatory", "kitchen",
 	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))

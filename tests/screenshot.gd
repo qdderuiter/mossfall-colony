@@ -70,6 +70,8 @@ extends Node
 ## all on one grid, with the player facing one that misses ore.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
+## plot=<empty|growing|ripe> stands the player at a garden plot in that state with seeds in the bag; plot_panel=1 presses
+## use on it (a ripe bed is opened, not harvested). A revision without the panel only shows the plot.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
 ## stored=<n> has drones store n iron plates for 'hands_off' just before the shot (goals=7 makes it current). away=<x>,<y> moves
 ## the player there first; chapter=0 keeps the chapter title off.
@@ -109,6 +111,8 @@ extends Node
 ## rock and ore a rare vein, the worst case for the glimmer's frame cost. No input is pressed.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
+## stand_in=<model> (with colony=1) shows that 2x2 model from assets/models/buildings beside the colony, for a model whose
+## building is not in the game yet (e.g. stand_in=kitchen).
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
 ## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
@@ -179,6 +183,8 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const STAND_IN_BUILDING := "depot"  # 2x2 with no far model; it clears the ground and lends its place
+const STAND_IN_ANCHOR := Vector2i(-9, 0)  # cells from the crash pod: left of the player, clear of the crate
 const STAGE_GOALS := 9  # colony log goals done with stage=<n>; the first stage asks for them
 const STAGE_HOMES: Array[Vector2i] = [Vector2i(4, -6), Vector2i(-2, -5), Vector2i(4, 3)]  # cells from the crash pod
 const STAGE_PLAYER := Vector2(2.6, -0.6)  # cells from the crash pod: the view is then centred on the homes
@@ -273,6 +279,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("stand_in"):
+			_demo_stand_in(main, str(args.stand_in))
 		if args.has("stage"):
 			_demo_stage(main, int(args.stage))
 		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
@@ -301,7 +309,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -344,6 +352,8 @@ func _ready() -> void:
 		_stopped_base(main)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
+	if args.has("plot"):
+		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
 		_face_machine(main, str(args.machine_tag))
 	if args.get("recipe_book", "0") == "1":
@@ -877,6 +887,32 @@ func _open_machine_panel(main: Node, state: String, id: String) -> void:
 		p.screen.view = MachineScreen.RECIPES
 
 
+## Player 1 left of a garden plot by the crash pod, facing it.
+func _face_plot(main: Node, state: String, open: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for y in range(3, 12):
+		for x in range(3, 12):
+			var c: Vector2i = world.find_building("crash_pod").cell + Vector2i(x, y)
+			if world.placement_error("garden_plot", c) != "" or not world.gen.is_walkable(c + Vector2i.LEFT) \
+					or world.building_at(c + Vector2i.LEFT) != null:
+				continue
+			var plot := world.place_building("garden_plot", c) as GardenPlot
+			if state != "empty":
+				plot.crop = "sun_bean"
+				plot.growth = plot.days_needed() * (1.0 if state == "ripe" else 0.5)
+			p.inventory.add("moss_berry_seed", 2)
+			p.inventory.add("sun_bean_seed", 1)
+			p.global_position = world.center_of(c + Vector2i.LEFT)
+			p.facing = Vector2.RIGHT
+			p.target_cell = c
+			if open:
+				const SCREEN := "res://scripts/features/building_panel/garden_screen.gd"
+				if ResourceLoader.exists(SCREEN):
+					(load(SCREEN) as GDScript).call("open", p, plot)
+			return
+
+
 ## Player 1 beside the demo smelter, facing it, while it runs, misses ore, is full or has finished its queue.
 func _face_machine(main: Node, state: String) -> void:
 	var world: World = main.world
@@ -959,6 +995,25 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
 	player.facing = Vector2.DOWN
 	return placed
+
+
+## Puts the 2x2 building model `model_name` on the free spot nearest STAND_IN_ANCHOR, in place of a real building's own model.
+func _demo_stand_in(main: Node, model_name: String) -> void:
+	var world: World = main.world
+	for r in range(0, UNLINKED_REACH):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var cell := world.gen.spawn_cell + STAND_IN_ANCHOR + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or world.placement_error(STAND_IN_BUILDING, cell) != "":
+					continue
+				world.place_building(STAND_IN_BUILDING, cell)
+				var own := main.find_child("Building_%s_%d_%d" % [STAND_IN_BUILDING, cell.x, cell.y], true, false) as Node3D
+				var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % model_name)
+				model.position = own.position
+				own.get_parent().add_child(model)
+				own.hide()
+				return
+	push_warning("screenshot: no room for the %s model" % model_name)
 
 
 ## `count` powered smelters on a grid beside the crash pod, each stocked for its recipe so the status lamp shows RUNNING (#517).

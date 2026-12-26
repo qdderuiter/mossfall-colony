@@ -9,8 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -58,6 +58,7 @@ var _handlers := {
 	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
 	Act.TRADE: [_trade, [TYPE_INT]],
 	Act.TAKE: [_take, [TYPE_VECTOR2I]],
+	Act.PLANT: [_plant, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.LOAD_STACK: [_load_stack, [TYPE_INT, TYPE_STRING, TYPE_VECTOR2I]],
 	Act.TAKE_ALL: [_take_all, [TYPE_VECTOR2I]],
 	Act.STORE_MATCHING: [_store_matching, [TYPE_VECTOR2I]],
@@ -191,6 +192,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var hub := player.world.building_at(cell) as DroneHub
 		if hub != null:
 			HubScreen.open(player, hub)
+	elif view == View.GARDEN:
+		var plot := player.world.building_at(cell) as GardenPlot
+		if plot != null:
+			GardenScreen.open(player, plot)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -508,7 +513,7 @@ func _usable_machine(player: Player, cell: Vector2i) -> Machine:
 	return null if GameClock.is_paused() else _building_in_reach(player, cell) as Machine
 
 
-## From a machine or a drill. A paused game is frozen for them, as in `_press`.
+## From a machine, a drill or a ripe garden plot. A paused game is frozen for them, as in `_press`.
 func _take(player: Player, cell: Vector2i) -> void:
 	if GameClock.is_paused():
 		return
@@ -517,6 +522,14 @@ func _take(player: Player, cell: Vector2i) -> void:
 		MachineScreen.take(player, b as Machine)
 	elif b is Drill:
 		DrillScreen.take(player, b as Drill)
+	elif b is GardenPlot:
+		GardenScreen.harvest(player, b as GardenPlot)
+
+
+func _plant(player: Player, cell: Vector2i, crop: String) -> void:
+	var plot := _building_in_reach(player, cell) as GardenPlot
+	if plot != null and not GameClock.is_paused():
+		GardenScreen.plant(player, plot, crop)
 
 
 func _load_stack(player: Player, slot: int, item: String, cell: Vector2i) -> void:

@@ -34,9 +34,14 @@ func state_color() -> Color:
 	return MenuTheme.DIM
 
 
-## New buttons for the bottom left. Close, at the right, is the panel's own.
+## New buttons for the bottom left.
 func footer() -> Array[PanelButton]:
 	return [bind(PanelButton.new("Remove", PanelButton.Kind.QUIET), player.request_removal.bind(screen.building.cell))]
+
+
+## New buttons for the bottom right corner, right of Close, which is the panel's own.
+func footer_right() -> Array[PanelButton]:
+	return []
 
 
 ## Something new for the right end of the header, null for nothing.

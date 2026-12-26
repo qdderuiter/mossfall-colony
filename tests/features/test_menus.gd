@@ -17,6 +17,7 @@ func run() -> bool:
 
 
 func _test_menus() -> void:
+	check(not SaveSystem.has_any(), "no leftover autosave or save slot from an earlier area")
 	print("Colonist sprite")
 	var cs := ColonistSprite.new()
 	check(cs.hframes * 256 == cs.texture.get_width() and cs.vframes * 256 == cs.texture.get_height(), "sprite sheet is 9x8 cells of 256px")
