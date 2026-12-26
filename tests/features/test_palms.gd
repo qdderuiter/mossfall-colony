@@ -7,6 +7,7 @@ const VIEW_HALF := Vector2i(10, 8)  # half the cells the 1.25 zoom shows at 1600
 const MIN_VIEW_PALMS := 6  # framing palms inside that view, to read as a frame
 const POI_SEEDS: Array[int] = [5, 7, 31, 42, 55]  # 31 and 55 grew palms on a point of interest
 const PALM_WOOD := 3  # wood from one felled palm
+const METEOR_SALTS := 5000  # event hours searched for a crystal meteor on a former framing cell
 const SCENERY_VERSION := 3  # the last generator whose framing palms are scenery
 ## Seed -> fingerprint of that scenery (id, cell and hundredths of a cell of each palm), taken before the palms became trees.
 const OLD_SCENERY := {42: "82ad414b", 7: "25a29d97"}
@@ -21,6 +22,7 @@ func run() -> bool:
 		_test_framing(main, s)
 		_test_tree_rules(main, s)
 		_test_framing_wood(main, s)
+		_test_after_framing(main, s)
 		main.queue_free()
 		await get_tree().process_frame
 		main = await _boot_old(s)
@@ -159,6 +161,34 @@ func _test_framing_wood(main: Node, s: int) -> void:
 			wrong[cell] = wood
 	check(wrong.is_empty(), "seed %d: chopping each of the %d framing palms gives %d wood and takes it away (not so: %s)"
 		% [s, world.gen.framing_palms.size(), PALM_WOOD, wrong])
+
+
+## With the framing palms chopped, what comes in their place looks like itself: a jungle tree, a crystal meteor, a palm again.
+func _test_after_framing(main: Node, s: int) -> void:
+	var world: World = main.world
+	var props: PropView = main.views.props
+	var framing: Dictionary = world.gen.framing_palms
+	var cell: Vector2i = framing.keys()[0]
+	world.grow_tree(cell, "tree_jungle", 1)
+	var jungle := _model_id(main.views, cell)
+	var jungle_drawn := props.has_prop(cell)
+	world.remove_tree(cell)
+	world.grow_tree(cell, "tree_palm", 1)
+	var palm := _model_id(main.views, cell)
+	world.remove_tree(cell)
+	var hit := Vector2i(-1, -1)
+	for salt in METEOR_SALTS:
+		var spot := world.spawn_meteor(salt)
+		if framing.has(spot) and world._falling.type == "crystal":
+			hit = spot
+			break
+	world.land_meteor()
+	var landed: String = world.deposit_at(hit).get("type", "")
+	var meteor := _model_id(main.views, hit)
+	check(jungle == "" and jungle_drawn and palm == framing[cell],
+		"seed %d: where a framing palm stood, a jungle tree is drawn as its own sprite (palm model: '%s') and a palm as %s" % [s, jungle, palm])
+	check(landed == "crystal" and meteor.begins_with("crystal"),
+		"seed %d: a crystal meteor that lands where a framing palm stood is drawn as %s" % [s, meteor])
 
 
 ## A save from before the palms were trees has the deposits and the scenery of its own generator.

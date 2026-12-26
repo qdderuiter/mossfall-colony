@@ -208,7 +208,7 @@ func refresh_prop(cell: Vector2i) -> void:
 		return
 	var type: String = world.gen.deposits[cell].type
 	var framing: Dictionary = world.gen.framing_palms
-	var path: String = PALM_MODEL % framing[cell] if framing.has(cell) else _model_path_for(cell, type)
+	var path: String = PALM_MODEL % framing[cell] if type == "tree_palm" and framing.has(cell) else _model_path_for(cell, type)
 	if path != "":
 		_free_sprite(cell)
 		_set_model(cell, path)
