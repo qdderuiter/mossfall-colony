@@ -9,6 +9,7 @@ Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
+Use --asset poi_wreck,poi_survey_station for the colony points of interest.
 Use --asset garden for the garden plot and its crops (assets/models/crops/).
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
@@ -325,6 +326,11 @@ import garden_models
 ASSETS["garden_plot"] = lambda: _export_plain(garden_models.build("garden_plot"), _out("buildings", "garden_plot"))
 for _crop_name in garden_models.CROP_MODELS:
 	ASSETS[_crop_name] = lambda n=_crop_name: _export_plain(garden_models.build(n), _out("crops", n))
+
+import poi_colony_models
+
+for _poi in poi_colony_models.BUILDERS:
+	ASSETS[_poi] = lambda n=_poi: poi_colony_models.export(n, _out("buildings", n), _export_plain)
 
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
