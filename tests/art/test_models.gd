@@ -320,6 +320,35 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## The observatory (#334): footprint, a dome that turns clear of the collar and draw cost.
+func _test_observatory_model() -> void:
+	const DRAW_BUDGET := 1.5
+	const FOOTPRINT := 3 * Space.CELL_M
+	const HEIGHT_M := 4.10
+	const HEIGHT_SLACK_M := 0.02
+	const PIVOT := Vector3(0, 2.18, 0)
+	const COLLAR_RADIUS_M := 1.80  # the still collar and ladder start here, so the turning dome stays inside it
+	var model := ModelLoader.instance("res://assets/models/buildings/observatory.glb")
+	add_child(model)
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= FOOTPRINT / 2.0
+		and maxf(-bounds.position.z, bounds.end.z) <= FOOTPRINT / 2.0 and absf(bounds.end.y - HEIGHT_M) < HEIGHT_SLACK_M,
+		"observatory stands on the ground within 3x3 cells and is 4.1 m high: %s" % bounds)
+	var dome := model.find_child("anim_dome", true, false) as MeshInstance3D
+	check(dome != null and dome.global_position.is_equal_approx(PIVOT), "observatory loads with anim_dome turning about %s" % PIVOT)
+	var reach := 0.0
+	if dome != null:
+		for point in dome.mesh.get_faces():
+			reach = maxf(reach, Vector2(point.x, point.z).length())
+	check(reach > 0.0 and reach < COLLAR_RADIUS_M, "anim_dome turns inside the collar: %.3f m" % reach)
+	var sibling := _model_stats("buildings/grow_dome")
+	check(stats.slots <= DRAW_BUDGET * sibling.slots and stats.triangles <= DRAW_BUDGET * sibling.triangles,
+		"observatory costs at most 1.5x the grow dome: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, sibling.slots, sibling.triangles])
+	model.free()
+
+
 ## The garden plot and its crops (#327): footprint, the nine crop models and draw cost.
 func _test_garden_models() -> void:
 	const DRAW_BUDGET := 1.5
@@ -420,6 +449,7 @@ func _test_models() -> void:
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_observatory_model()
 	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")

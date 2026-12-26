@@ -3,11 +3,10 @@ extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
 ## below. The model on screen is built by BuildingView in 3D; nothing here is drawn.
 
-## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
+## Drone delivery order among places that accept an item: machines, silos, crates.
 const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
-const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
 const BOLT_SIGN := "bolt"  # warning_sign() of a building without power, not an item id

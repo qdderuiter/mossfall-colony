@@ -199,7 +199,7 @@ func run_line(minutes: float) -> Dictionary:
 		min_ratio = minf(min_ratio, world.power.ratio)
 	var pod := world.find_building("crash_pod")
 	var plates := 0
-	for b: Building in [crate, pod, smelter, hub]:
+	for b: Building in [crate, pod, smelter]:  # a hub holds nothing (#1123)
 		plates += b.storage.count("iron_plate")
 	var per_min := plates / minutes
 	print("    line: %d plates in %.0f game min = %.1f/min, power %s, lowest ratio %.2f" % [plates, minutes, per_min, world.power.summary(), min_ratio])
