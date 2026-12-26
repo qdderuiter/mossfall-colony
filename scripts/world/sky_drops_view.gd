@@ -61,7 +61,7 @@ func _sync() -> void:
 		var kind: String = drops[cell].kind
 		if nodes.has(cell) or kind == SkyEvents.METEOR:
 			continue
-		nodes[cell] = _build_crate() if kind == SkyEvents.CRATE else _build_shard(cell)
+		nodes[cell] = _build_shard(cell) if kind == SkyEvents.SHARD else _build_crate()
 		var root: Node3D = nodes[cell].root
 		var px := world.center_of(cell)
 		root.position = Space.to_3d(px, terrain.height_at_px(px))

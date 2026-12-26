@@ -101,7 +101,8 @@ func _plain_is_on_day(seed_value: int, id: String, day: int) -> bool:
 		return false
 	var cycle: int = e.cycle
 	var window := (day - first) / cycle
-	return day == first + window * cycle + Weather._mix(seed_value, id, window) % cycle
+	var offset := 0 if e.get("fixed", false) else Weather._mix(seed_value, id, window) % cycle
+	return day == first + window * cycle + offset
 
 
 func _test_balance() -> void:

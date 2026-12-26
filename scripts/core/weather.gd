@@ -30,6 +30,10 @@ const EVENTS := {
 	"supply_drop": {"name": "Supply drop", "first_day": 3, "cycle": 4, "start": 10.0, "hours": 8.0, "warn": 3.0,
 		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true,
 		"note": "a crate lands away from the base", "tip": "Follow the map marker and open it before 18:00.", "icon": "▼"},
+	# A wreck calls from far off until nightfall (see `SkyEvents`). Ignoring it costs nothing.
+	"distress_signal": {"name": "Distress signal", "first_day": 3, "cycle": 4, "start": 9.0, "hours": 11.0, "warn": 0.0,
+		"solar": 1.0, "trickle": 0.0, "haze": Color.WHITE, "haze_strength": 0.0, "good": true, "fixed": true,
+		"note": "salvage waits far from the base", "tip": "", "icon": "!"},
 	# Two days of lush growth: grow domes run faster.
 	"jungle_bloom": {"name": "Jungle bloom", "first_day": 5, "cycle": 8, "start": 6.0, "hours": 48.0, "warn": 12.0,
 		"solar": 1.0, "trickle": 0.0, "haze": Color(0.55, 0.9, 0.5), "haze_strength": 0.0, "good": true,
@@ -193,6 +197,8 @@ static func _offset_of(seed_value: int, id: String, window: int, window_start: i
 ## The pick reads the setting, so flipping it (or loading a save from before seasons, which defaults to on) can move
 ## the event of a window that is already running: a player-facing shift, not a save-format change.
 static func _pick_offset(seed_value: int, id: String, window: int, window_start: int, cycle: int) -> int:
+	if EVENTS[id].get("fixed", false):  # on the first day of each window: exactly every `cycle` days
+		return 0
 	var raw := _mix(seed_value, id, window)
 	if not GameSettings.seasons:
 		return raw % cycle
