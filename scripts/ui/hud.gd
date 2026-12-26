@@ -722,6 +722,7 @@ func set_goals(tracker: GoalTracker) -> void:
 	goal_overlay.help_panel = _help
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
+	tracker.storm_failed.connect(show_message)
 	tracker.world.colony.milestones.reached.connect(_on_milestone_reached)
 
 

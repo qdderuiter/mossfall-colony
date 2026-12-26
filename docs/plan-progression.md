@@ -93,7 +93,7 @@ The per-chapter "Saves" lines below only list what goes beyond this table.
 **The player does:** reads the forecast, sees a storm on a known day, and has power stored before it hits. It is the first deadline in the game.
 
 - **Goals:** `build_solar`, `build_battery`, `night_power` and `storm_survived` stay required. `turbine_storm` and `zones` become optional.
-- **Bring the storm** (#932, owner 2026-12-26)**:** the first dust storm waits until `build_solar`, `build_battery` and `night_power` are done, then starts at the first 06:00 that leaves the full 12-hour warning. The goal line counts down to it. Later storms follow the seed.
+- **Bring the storm** (#932, owner 2026-12-26)**:** the first dust storm waits until `build_solar`, `build_battery` and `night_power` are done, then starts at the first 06:00 that leaves the full 12-hour warning. The goal line counts down to it. A storm that does not count is followed by another within 3 days until one does (#1262). Later storms follow the seed.
 - **Reuses:** dust storm effects, forecast, warning dialog, batteries, wind turbine, burner.
 - **New:** a **called storm**. `Weather` is a pure function of the seed today, so one saved start hour has to be added next to it, and sent to co-op clients. Chapter 6 uses the same mechanism.
 - **Art:** none. It uses the existing storm look.

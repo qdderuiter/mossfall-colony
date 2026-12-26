@@ -68,7 +68,7 @@ const GOALS: Array[Dictionary] = [
 	{"id": "night_power", "chapter": 3, "title": "Keep power above half through a night",
 		"hint": "Solar stops at night. Batteries carry the grid from 20:00 to 05:00.",
 		"check": {"kind": "event", "name": "night_powered"}},
-	{"id": "storm_survived", "chapter": 3, "title": "Survive your first dust storm with batteries",
+	{"id": "storm_survived", "chapter": 3, "title": "Survive a dust storm with batteries",
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
 		"check": {"kind": "event", "name": "storm_survived"}, "called": "dust_storm", "reward": {"regolith": 6}},
