@@ -45,7 +45,7 @@ const TIPS: Array[Dictionary] = [
 	{"id": "fishing", "needs": "fishing_rod", "icon": "fishing_rod", "text": "At the shore, tap {use} to cast, or hold {fish} and let go to cast further."},
 	{"id": "scanner", "needs": "scanner", "icon": "scanner", "text": "Press {scan} to send a scanner pulse and find what is nearby."},
 	{"id": "settlers", "needs": "glass", "icon": "glass", "text": "A habitat with food in its pantry welcomes settlers in the morning."},
-	{"id": "sleep", "needs": "glass", "icon": "glass", "text": "At night, press {use} at a habitat with a free bed to sleep until dawn."},
+	{"id": "sleep", "needs": "glass", "icon": "glass", "text": "At night, press {use} twice at a habitat with a free bed to sleep until dawn."},
 ]
 
 

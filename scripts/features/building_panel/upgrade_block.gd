@@ -28,8 +28,9 @@ func _init() -> void:
 	add_child(button)
 
 
-## `cost` is what the upgrade charges; `player` and every storage count towards it.
-func show_offer(p_title: String, p_gain: String, cost: Dictionary, player: Player, icons: ModelIcons) -> void:
+## `cost` is what the upgrade charges; `player` and every storage count towards it. `blocked` says why the building
+## cannot grow where it stands, whatever it costs.
+func show_offer(p_title: String, p_gain: String, cost: Dictionary, player: Player, icons: ModelIcons, blocked := "") -> void:
 	title.text = p_title
 	gain.text = p_gain
 	if cost.keys() != _items:
@@ -45,9 +46,10 @@ func show_offer(p_title: String, p_gain: String, cost: Dictionary, player: Playe
 		amounts[i].text = "%d / %d %s" % [have, cost[item], Items.item_name(item).to_lower()]
 		amounts[i].add_theme_color_override("font_color", MenuTheme.ENOUGH if enough else MenuTheme.CORAL)
 	_materials.visible = true
-	short.visible = is_short
+	short.text = blocked if blocked != "" else SHORT_TEXT
+	short.visible = blocked != "" or is_short
 	button.visible = true
-	button.why = SHORT_TEXT if is_short else ""
+	button.why = short.text if short.visible else ""
 
 
 ## The last tier: nothing left to buy.

@@ -10,7 +10,7 @@ enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, 
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
 	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN }  # what the host has a client open for its player
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -196,6 +196,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var plot := player.world.building_at(cell) as GardenPlot
 		if plot != null:
 			GardenScreen.open(player, plot)
+	elif view == View.HABITAT:
+		var home := player.world.building_at(cell) as Habitat
+		if home != null:
+			HabitatScreen.open(player, home)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):

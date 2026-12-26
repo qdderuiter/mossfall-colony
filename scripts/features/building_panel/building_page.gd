@@ -88,6 +88,15 @@ func add_row(rows: BoxContainer, picture: Control, control: Control) -> Array[La
 	return lines
 
 
+## A rounded progress bar over `canvas`, `share` of it filled with `color`.
+static func draw_bar(canvas: Control, share: float, color: Color) -> void:
+	var radius := canvas.size.y * 0.5
+	MenuTheme.draw_gradient_box(canvas, Rect2(Vector2.ZERO, canvas.size), radius, MenuTheme.BUTTON, MenuTheme.BUTTON)
+	if share > 0.0:
+		var done := Vector2(maxf(canvas.size.y, canvas.size.x * share), canvas.size.y)
+		MenuTheme.draw_gradient_box(canvas, Rect2(Vector2.ZERO, done), radius, color, color)
+
+
 ## A text that is cut off rather than making the panel wider.
 static func line(font_size: int, color := MenuTheme.TEXT) -> Label:
 	var out := MenuTheme.label("", font_size, color, 0, 0.3)
