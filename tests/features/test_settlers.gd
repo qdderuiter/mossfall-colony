@@ -534,7 +534,8 @@ func _test_festival() -> void:
 	check(not fest.active and ends == [3], "the festival ends once, after 3 hours")
 	check(pod.storage.count("crystal") == before + 3, "one rare item per attendee, given once")
 	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().get("value", 0) == 3), "each attendee has the +3 mood thought")
-	check(int(main.goals.progress.get("hold_festival", 0)) == 1 or main.goals.is_done("hold_festival"), "holding a festival counts for the goal")
+	main.goals.refresh()
+	check(main.goals.is_medal_done("party_host"), "holding a festival earns its medal")
 	GameClock.elapsed += 2.0 * GameClock.DAY_LENGTH
 	check(colony.settlers.all(func(s: Settler) -> bool: return s.festival_thought().is_empty()), "the mood thought wears off after 2 days")
 

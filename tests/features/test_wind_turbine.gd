@@ -45,10 +45,9 @@ func _test_wind_turbine() -> void:
 	grid.update(world.buildings.values(), 0.0)
 	check(turbine.is_power_source() and grid.net_of(turbine) == grid.net_of(pole) and grid.net_of(pole).supply >= turbine.power_output() - 0.001, "a wind turbine is a producer the pole network counts")
 
-	var turbine_goal := Goals.row("turbine_storm")
-	check(turbine_goal.get("title", "") == "Run a turbine through a storm" and turbine_goal.get("chapter", 0) == 3 and turbine_goal.check == {"kind": "event", "name": "turbine_storm"}, "the goal Run a turbine through a storm is in chapter 3 and counts a storm with a turbine standing")
-	var before := int(main.goals.progress.get("turbine_storm", 0))
-	world.weather_started.emit("dust_storm")
-	world.weather_ended.emit("dust_storm")
-	check(int(main.goals.progress.get("turbine_storm", 0)) == before + 1, "a turbine standing through a dust storm counts toward its goal")
+	var turbine_goal := Goals.row("build_turbine")
+	main.goals.refresh()
+	check(turbine_goal.get("title", "") == "Build a wind turbine" and turbine_goal.get("chapter", 0) == 3
+		and turbine_goal.check == {"kind": "build", "id": "wind_turbine"} and main.goals.progress_of(turbine_goal) == 1,
+		"the goal Build a wind turbine is in chapter 3 and counts the turbine that stands")
 	await _free_run(main)

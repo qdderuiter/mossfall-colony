@@ -4,6 +4,8 @@ Status: approved by the owner on 2026-12-24 (issue #855), with the charter choic
 
 Written by Claude on 2026-12-24 against `main` at b5ed8f17. Numbers are starting values. Tickets marked "in progress" below were still open that day.
 
+Since issue #1266 (2026-12-26) no goal is optional and every structure is a goal of its own. The optional goals named below are gone.
+
 ## 1. The plan in one table
 
 | Chapter | The one new thing | In the player's words |

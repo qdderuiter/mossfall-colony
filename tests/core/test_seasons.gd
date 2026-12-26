@@ -131,9 +131,8 @@ func _test_goals_reachable() -> void:
 	for goal in Goals.GOALS.slice(0, GOALS_TO_REACH):
 		var check_row: Dictionary = goal.check
 		var kind: String = check_row.kind
-		var is_crop: bool = kind == "event" and check_row.name == "harvest"
-		crops_needed = crops_needed or is_crop
-		weather_free = weather_free and (kind in ["collect", "make", "build", "build_any", "grid"] or kind == "event" and (is_crop or check_row.name == Goals.STORED_PLATE))
+		crops_needed = crops_needed or kind == "build" and check_row.id == "garden_plot"
+		weather_free = weather_free and (kind in ["collect", "make", "build", "build_any", "grid"] or kind == "event" and check_row.name == Goals.STORED_PLATE)
 	var every_season := true
 	for season in Seasons.SEASONS:
 		every_season = every_season and float(season.solar) > 0.0 and float(season.grow) > 0.0

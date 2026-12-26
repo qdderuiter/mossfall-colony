@@ -91,7 +91,7 @@ func _change_records(main: Node) -> void:
 	guest.inventory.add("iron_plate", 7)
 	guest.recent_buildings.assign(["drill", "crate"])
 	guest.scanner.upgraded = true
-	main.goals.note("zones_opened")  # a later chapter's goal: only its counter moves
+	world.item_made.emit("biomass", 1)  # a later chapter's goal: only its counter moves
 	world.daily.tasks[0].progress = world.daily.tasks[0].count
 	world.daily.claim(0)
 	world.letters.mark_read(world.letters.delivered[0])

@@ -11,7 +11,7 @@ signal changed  # `stage` may be different, also after loading
 ## check: {kind: goals} (colony log goals done) or {kind: settlers}, with `count` how many are needed.
 ## decor: what MilestoneDecor adds from this stage on. arrival: a visitor walks in when the stage is reached.
 const STAGES: Array[Dictionary] = [
-	{"name": "Outpost", "check": {"kind": "goals", "count": 9}, "decor": "lamps",  # 9 = the first two chapters
+	{"name": "Outpost", "check": {"kind": "goals", "count": 10}, "decor": "lamps",  # 10 = the first two chapters
 		"text": "Lamps light the landing site"},
 	{"name": "Hamlet", "check": {"kind": "settlers", "count": 3}, "decor": "paths", "arrival": true,
 		"text": "Stone paths link the homes"},

@@ -55,10 +55,6 @@ const RING_TEX_WAKE_IN := 0.55  # normalized inner radius of the Decal trailing 
 const RING_TEX_WAKE_ALPHA := 0.25  # peak alpha of the Decal trailing wake
 const RING_DECAL_COLOR := Color(0.28, 0.95, 0.90)  # cyan-teal Decal emission tint
 
-## The player switched the zone overlay on with Z.
-signal zones_opened
-
-
 ## The part of the look that follows from the map as generated. Nothing changes it after `_bake_ground`, so views of the
 ## same map can share it (see WorldReuse). What does change in play, deposits and hub ranges, is the view's own.
 class Ground:
@@ -163,8 +159,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("toggle_zones"):
 		zone_overlay_user = not zone_overlay_user
-		if zone_overlay_user:
-			zones_opened.emit()
 
 
 func _process(delta: float) -> void:

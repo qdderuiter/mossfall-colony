@@ -1,6 +1,11 @@
 extends "res://tests/test_base.gd"
 ## The colony log.
 
+## The optional goals #1266 removed, and stock_plates which went before.
+const REMOVED_GOALS: Array[String] = ["first_harvest", "turbine_storm", "zones", "aurora_charge", "gear_tool", "gear_backpack",
+	"gear_boots", "happy_colony", "tune_machine", "plate_day", "stock_plates", "storm_stocked", "meteor_found", "bloom_dome", "circuit_day",
+	"ten_settlers", "hold_festival"]
+
 
 ## Counts how often every goal is checked: each time walks all buildings and settlers.
 class CountingTracker:
@@ -18,7 +23,12 @@ func run() -> bool:
 	_test_first_costs()
 	await _test_goals_checked_when_reached()
 	await _test_chapters_stay_finished()
-	await _test_waiting_goals_are_optional()
+	await _test_structure_goals()
+	_test_hints_ask_for_goal_structures()
+	await _test_goals_in_order()
+	_test_no_optional_goals()
+	await _test_save_with_optional_goals()
+	await _test_new_goals_are_pointed_at()
 	await _test_hands_off()
 	await _test_first_wish()
 	await _test_wishmaker_save()
@@ -117,6 +127,9 @@ func _test_chapters_stay_finished() -> void:
 	var old: Dictionary = JSON.parse_string(JSON.stringify(tracker.to_save()))
 	old.erase("chapters_closed")
 	old.done["gone_goal"] = DAY
+	for chapter in 6:  # every goal it required then was done
+		for id: String in Goals.REQUIRED_BEFORE_CLOSING[chapter]:
+			old.done[id] = DAY
 	tracker.from_save(old)
 	check(tracker.chapters_closed.size() == 6 and tracker.current_chapter() == 7 and SaveSystem.FORMAT == 1, "a save from before the list gets its six finished chapters on load")
 	old.done.erase("send_signal")
@@ -127,37 +140,275 @@ func _test_chapters_stay_finished() -> void:
 	await _free_run(main)
 
 
-## #928: goals that wait for random weather or a calendar day never hold a chapter back. One check per acceptance bullet.
-func _test_waiting_goals_are_optional() -> void:
-	print("Waiting goals are optional")
-	const WAITING := {"turbine_storm": 3, "zones": 3, "build_extractor": 4, "aurora_charge": 4, "plate_day": 7, "storm_stocked": 7,
-		"meteor_found": 8, "bloom_dome": 8, "circuit_day": 8, "ten_settlers": 8, "hold_festival": 8}
-	var main := await _fresh_run()
+## #1266, bullet 1: every structure of the ticket's table is a goal of its own in its chapter.
+func _test_structure_goals() -> void:
+	print("Every structure is its own goal")
+	const WANTED := {
+		1: ["build_smelter smelter x1"],
+		2: ["build_drill drill x1", "build_hub drone_hub x1", "build_crate crate/silo x1", "build_garden garden_plot x1"],
+		3: ["build_solar solar x2", "build_battery battery x1", "build_turbine wind_turbine x1"],
+		4: ["build_refinery refinery x1", "build_fabricator fabricator x1", "build_extractor vein_extractor x1"],
+		5: ["build_dome grow_dome x1", "build_habitat habitat x1", "build_second_habitat habitat x2"],
+		6: ["build_spire signal_spire x1"],
+		7: ["build_third_habitat habitat x3"],
+		8: ["build_cottage cottage x1", "raise_lodge lodge x1", "build_bonfire bonfire x1"],
+	}
+	var main := await _fresh_run(["world", "players", "goals"])
 	var tracker: GoalTracker = main.goals
-	for chapter in range(1, 4):
-		for id in _required(chapter):
-			tracker.done[id] = 1.0
-	tracker.refresh()
-
-	var wrong: Array = WAITING.keys().filter(func(id: String) -> bool:
-		return not Goals.is_optional(Goals.row(id)) or int(Goals.row(id).get("chapter", 0)) != WAITING[id])
-	check(wrong.is_empty() and tracker.current_chapter() == 4,
-		"the %d waiting goals are optional under their old ids, and chapter 3 closes without them (wrong: %s)" % [WAITING.size(), wrong])
-
-	var first: String = tracker.next_goal().id
-	tracker.done["first_glass"] = 1.0
-	var second: String = tracker.next_goal().id
-	check(first == "first_glass" and second == "build_refinery", "the HUD line asks for glass first, then for the refinery (%s, %s)" % [first, second])
-
-	var saved: Dictionary = JSON.parse_string(JSON.stringify(tracker.to_save()))
-	saved.done["stock_plates"] = 2.0
-	saved.progress["stock_plates"] = 100
-	tracker.from_save(saved)
-	check(Goals.row("stock_plates").is_empty() and not tracker.is_done("stock_plates") and tracker.current_chapter() == 4 and tracker.is_done("first_glass")
-		and _required(7) == ["six_settlers"] and _required(8) == ["raise_lodge"],
-		"the plate stockpile goal is gone, a save that finished it loads, and chapters 7 and 8 still require 6 settlers and a Lodge")
-	check(_required(3) == ["build_solar", "build_battery", "night_power", "storm_survived"], "surviving a dust storm stays required")
+	var wrong: Array[String] = []
+	for chapter in range(1, Goals.chapter_count() + 1):
+		var listed: Array[String] = []
+		for g in tracker.goals_shown(chapter):
+			var ids := Goals.buildings_of(g)
+			if not ids.is_empty():
+				listed.append("%s %s x%d" % [g.id, "/".join(PackedStringArray(ids)), Goals.count_of(g)])
+		if listed != Array(WANTED[chapter], TYPE_STRING, &"", null):
+			wrong.append("chapter %d: %s" % [chapter, listed])
+	var two := _ids_of(2)
+	var three := _ids_of(3)
+	var five := _ids_of(5)
+	var ordered: bool = two.find("build_crate") < two.find("hands_off") and three.find("build_turbine") < three.find("storm_survived") \
+		and five.find("first_biomass") == five.find("build_dome") + 1 and Goals.row("first_biomass").check == {"kind": "make", "item": "biomass"} \
+		and Goals.row("build_dome").title == "Build a grow dome"
+	check(wrong.is_empty() and ordered,
+		"every structure is its own goal in its chapter, the crate before 'hands_off', the turbine before the storm, biomass after its dome (%s)" % [wrong])
 	await _free_run(main)
+
+
+## #1266, bullet 2: a hint says how to build its structure and asks for no structure that has no goal by then.
+func _test_hints_ask_for_goal_structures() -> void:
+	print("Hints ask for no structure without a goal")
+	var chapter_of := {"cable": 1}  # building id -> first chapter with a goal of its own; wire_smelter teaches the cable
+	for g in Goals.GOALS:
+		for id in Goals.buildings_of(g):
+			chapter_of[id] = mini(int(chapter_of.get(id, g.chapter)), int(g.chapter))
+	var words := {}  # building id -> the words that name it in a hint
+	for id: String in Buildings.DEFS:
+		if not Buildings.is_fixed(id):  # the crash pod and its boards stand from the start
+			words[id] = str(Buildings.def(id).name).to_lower()
+	words.merge({"crate": "crate", "drone_hub": "hub", "battery": "batter(y|ies)", "wind_turbine": "turbine", "solar": "solar (panel|cell)",
+		"habitat": "habitat", "signal_spire": "spire", "cable": "cable", "grow_dome": "grow dome", "lamp_post": "lamp", "fountain": "fountain",
+		"power_pole": "pole", "shore_pump": "pump", "beacon": "beacon", "geothermal_tap": "tap"}, true)
+	var bad: Array[String] = []
+	for g in Goals.GOALS:
+		var hints: Array[String] = [str(g.hint), str(g.get("harmless_hint", g.hint))]
+		for id: String in words:
+			var name_of := RegEx.create_from_string("(?i)\\b(%s)s?\\b" % words[id])
+			if hints.any(func(h: String) -> bool: return name_of.search(h) != null) and int(chapter_of.get(id, 99)) > int(g.chapter):
+				bad.append("%s asks for %s" % [g.id, id])
+		for id in Goals.buildings_of(g):
+			var how := "{use}" if id == SignalSpire.ID else "{prev}" if not Buildings.menu_ids().has(id) else "{build}"
+			var named := RegEx.create_from_string("(?i)\\b(%s)\\b" % words.get(id, Buildings.def(id).name))
+			if not (str(g.hint).contains(how) and named.search(str(g.hint)) != null):
+				bad.append("%s does not say how to build %s" % [g.id, id])
+	check(bad.is_empty(), "every build hint says how to build its structure, and no hint asks for a structure without a goal by then (%s)" % [bad])
+
+
+## #1266, bullet 3: in goal order each structure is unlocked and can be paid for from what the colony can already make.
+func _test_goals_in_order() -> void:
+	print("Playing the goals in order")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	_need_cables(world)
+	var raw := {"water": true}
+	for cell: Vector2i in world.gen.deposits:
+		raw[Items.DEPOSITS[world.gen.deposits[cell].type].item] = true
+	var stuck: Array[String] = []
+	var homes: Array[Building] = []
+	for g in Goals.GOALS:
+		var have := _obtainable(world, raw)
+		for item: String in have:
+			world.note_item(item)
+		tracker.refresh()
+		if int(g.chapter) > tracker.current_chapter() or tracker.is_done(g.id) and g.check.kind in ["build", "build_any"]:
+			stuck.append("%s is not open, or done before its structure stands" % g.id)
+		match str(g.check.kind):
+			"build", "build_any":
+				var id: String = Goals.buildings_of(g)[0]
+				for i in Goals.count_of(g) - tracker.progress_of(g):
+					var upgrade := not Buildings.menu_ids().has(id)
+					var cost: Dictionary = Buildings.upgrade_of(homes[0].id).cost if upgrade else Buildings.cost_of(id)
+					var missing: Array = cost.keys().filter(func(item: String) -> bool: return not have.has(item))
+					if not missing.is_empty() or not Buildings.is_unlocked(id, world.seen_items):
+						stuck.append("%s: %s lacks %s, unlocked %s" % [g.id, id, missing, Buildings.is_unlocked(id, world.seen_items)])
+					if upgrade:
+						if world.upgrade_error(homes[0]) != "":
+							stuck.append("%s: %s" % [g.id, world.upgrade_error(homes[0])])
+						world.upgrade_building(homes[0])
+						continue
+					var cell := _anywhere(world, id, homes)
+					if cell == Vector2i(-1, -1):
+						stuck.append("%s: nowhere to place %s" % [g.id, id])
+						break
+					var b := world.place_building(id, cell)
+					if id == "habitat":
+						homes.append(b)
+			"grid":
+				if not have.has("cable"):
+					stuck.append("%s: no cable" % g.id)
+				_cable_to_pod(world, world.find_building(g.check.id))
+			"spire_base":
+				var missing: Array = Buildings.cost_of(SignalSpire.ID).keys().filter(func(item: String) -> bool: return not have.has(item))
+				if not missing.is_empty():
+					stuck.append("%s lacks %s" % [g.id, missing])
+				(world.find_building(SignalSpire.ID) as SignalSpire).repaired = true
+			"make", "collect":
+				if not have.has(g.check.item):
+					stuck.append("%s: no way to get %s" % [g.id, g.check.item])
+				tracker.progress[g.id] = Goals.count_of(g)
+			_:
+				tracker.done[g.id] = 1.0  # settlers, weather and play, not a structure
+		tracker.refresh()
+		if not tracker.is_done(g.id):
+			stuck.append("%s does not tick" % g.id)
+	check(stuck.is_empty() and tracker.current_chapter() == Goals.chapter_count() + 1,
+		"played in order, every structure is unlocked and payable when its goal comes up, and every goal ticks (%s)" % [stuck])
+	await _free_run(main)
+
+
+## Everything the colony can get now: `raw` from the map, and what its standing machines and hands can make from it.
+func _obtainable(world: World, raw: Dictionary) -> Dictionary:
+	var have := raw.duplicate()
+	var machines := {Recipes.HAND: true}
+	for b: Building in world.buildings.values():
+		machines[Buildings.machine_of(b.id)] = true
+	var grew := true
+	while grew:
+		grew = false
+		for r: String in Recipes.RECIPES:
+			var recipe: Dictionary = Recipes.RECIPES[r]
+			if not machines.has(recipe.machine) or not Recipes.is_unlocked(r, have) \
+					or not (recipe["in"] as Dictionary).keys().all(func(item: String) -> bool: return have.has(item)):
+				continue
+			for item: String in recipe.out:
+				grew = grew or not have.has(item)
+				have[item] = true
+	return have
+
+
+## The nearest cell to the landing site, anywhere on the map, where `id` can be placed. Homes keep room to grow east.
+func _anywhere(world: World, id: String, homes: Array[Building]) -> Vector2i:
+	for r in range(2, 160):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := world.gen.spawn_cell + Vector2i(dx, dy)
+				if world.placement_error(id, c) == "" and (id != "habitat" or world.placement_error(id, c + Vector2i.RIGHT) == "" \
+						and homes.all(func(h: Building) -> bool: return Vector2(h.cell - c).length() > 4.0)):
+					return c
+	return Vector2i(-1, -1)
+
+
+## #1266, bullet 4: no goal is optional any more, and the code only the optional ones used is gone.
+func _test_no_optional_goals() -> void:
+	print("No optional goals")
+	var kept: Array = Goals.GOALS.filter(func(g: Dictionary) -> bool:
+		return g.has("optional") or Goals.is_optional(g) or g.check.kind == "daily")
+	var back: Array = REMOVED_GOALS.filter(func(id: String) -> bool: return not Goals.row(id).is_empty())
+	check(kept.is_empty() and back.is_empty() and not "daily" in Medals.VALID_CHECKS and not Goals.row("build_extractor").is_empty(),
+		"every goal is required, the %d optional ones are gone and the vein extractor is a regular goal (%s %s)" % [REMOVED_GOALS.size(), kept, back])
+
+
+## #1266, bullet 5: a save with open and finished optional goals loads, and its finished chapters stay finished.
+func _test_save_with_optional_goals() -> void:
+	print("Saves with optional goals")
+	const DAY := 4.5
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var done := {}
+	for chapter in 6:  # as finished before every chapter's new goals
+		for id: String in Goals.REQUIRED_BEFORE_CLOSING[chapter]:
+			done[id] = DAY
+	var progress := {}
+	for id: String in REMOVED_GOALS:
+		if done.size() % 2 == 0:
+			done[id] = DAY  # some finished, some still counting
+		else:
+			done.erase(id)
+			progress[id] = 1
+	done["first_harvest"] = DAY
+	done.erase("zones")
+	progress["zones"] = 1
+	var closed := {"1": 4, "2": 4, "3": 4, "4": 4, "5": 4, "6": 4}
+	var log := {"done": done, "chapters_closed": closed, "progress": progress, "medals_done": {}, "medal_progress": {}}
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	snapshot.goals = JSON.parse_string(JSON.stringify(log))
+	world.restore(snapshot)
+	var gone := REMOVED_GOALS.all(func(id: String) -> bool: return not tracker.done.has(id) and not tracker.progress.has(id))
+	var finished := tracker.chapters_closed == closed and tracker.current_chapter() == 7 and tracker.chapter_day(3) == 4 \
+		and tracker.is_done("send_signal")
+	var new_goals_wait := tracker.left_over_goals().has(Goals.row("build_garden")) and tracker.left_over_goals().has(Goals.row("build_turbine"))
+
+	for chapter in 6:  # a save from before finished chapters were saved (#927) had every old goal done
+		for id: String in Goals.REQUIRED_BEFORE_CLOSING[chapter]:
+			done[id] = DAY
+	tracker.from_save(JSON.parse_string(JSON.stringify({"done": done, "progress": progress, "medals_done": {}})))
+	var older := tracker.chapters_closed.size() == 6 and tracker.current_chapter() == 7
+	check(gone and finished and new_goals_wait and older and SaveSystem.FORMAT == 1,
+		"a save with open and finished optional goals loads, drops them and keeps its finished chapters, with and without the saved list (%s)"
+		% [[gone, finished, new_goals_wait, older]])
+	await _free_run(main)
+
+
+## #1266, bullet 6: the goal line, the build menu and the marker point at each new structure goal as at the smelter's.
+func _test_new_goals_are_pointed_at() -> void:
+	print("New structure goals are pointed at")
+	const NEW: Array[String] = ["build_smelter", "build_garden", "build_turbine", "build_extractor", "build_dome",
+		"build_second_habitat", "build_third_habitat", "build_cottage", "build_bonfire"]  # the smelter's is the reference
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var p: Player = main.coop.player(1)
+	var marker: GoalMarker = main.hud.goal_marker
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	var wrong: Array[String] = []
+	for id in NEW:
+		tracker.done.clear()
+		tracker.chapters_closed.clear()
+		for g in Goals.GOALS:
+			if g.id == id:
+				break
+			tracker.done[g.id] = 1.0
+		world.seen_items.clear()  # so only the goal lists its building
+		var goal := tracker.next_goal()
+		var building: String = Goals.buildings_of(goal)[0]
+		var costs := overlay.build_costs(goal)
+		var card := building in p.menu.card_ids() or not Buildings.menu_ids().has(building)
+		if goal.id != id or costs.size() != 1 or costs[0].id != building or not card:
+			wrong.append("%s: next %s, costs %s, card %s" % [id, goal.id, costs.map(func(c: Dictionary) -> String: return c.id), card])
+
+	# The marker, as for the smelter: on the building the next step needs, once it stands.
+	var targets: Array[bool] = []
+	for step: Array in [["first_plate", "smelter"], ["first_biomass", "grow_dome"], ["build_cottage", "habitat"]]:
+		tracker.done.clear()
+		tracker.chapters_closed.clear()
+		for g in Goals.GOALS:
+			if g.id == step[0]:
+				break
+			tracker.done[g.id] = 1.0
+		var cell := _spot_near(world, step[1], world.cell_of(p.global_position) + Vector2i(4, 2))
+		var b := world.place_building(step[1], cell)
+		await _settle_marker(main)
+		targets.append(tracker.next_goal().id == step[0] and marker.state != GoalMarker.State.HIDDEN and marker.target == b.global_position)
+	check(wrong.is_empty() and targets == [true, true, true],
+		"each new structure goal shows its cost and lists its card as the smelter's does, and the marker points at the smelter, the grow dome for biomass and the home to upgrade (%s %s)"
+		% [wrong, targets])
+	await _free_run(main)
+
+
+## Lets the camera jump to the player and the marker look again.
+func _settle_marker(main: Node) -> void:
+	(main.camera as CameraRig).snap_to_target()
+	await get_tree().create_timer(GoalMarker.SEARCH_SECONDS + 0.1).timeout
+	await get_tree().process_frame
+
+
+## The ids of a chapter's goals, in table order.
+func _ids_of(chapter: int) -> Array:
+	return Goals.in_chapter(chapter).map(func(g: Dictionary) -> String: return g.id)
 
 
 ## #931: cabling the smelter is its own step of chapter 1.
@@ -365,8 +616,6 @@ func _test_goals() -> void:
 				ids_ok = ids_ok and Buildings.DEFS.has(c.id)
 			"build_any":
 				ids_ok = ids_ok and c.ids.all(func(i: String) -> bool: return Buildings.DEFS.has(i))
-			"daily":
-				ids_ok = ids_ok and Items.ITEMS.has(c.item) and made_items.has(c.item)
 			"stock":
 				ids_ok = ids_ok and Items.ITEMS.has(c.item)
 			"mood":
@@ -435,13 +684,6 @@ func _test_goals() -> void:
 	check(tracker.is_done("build_drill"), "the drill built earlier ticks when chapter 2 opens")
 	check(tracker.chapter_day(1) == 1, "the finished chapter shows the day it was done")
 
-	var tv := world.terrain_view
-	var zkey := InputEventAction.new()
-	zkey.action = "toggle_zones"
-	zkey.pressed = true
-	tv._unhandled_input(zkey)
-	check(int(tracker.progress.get("zones", 0)) == 1, "opening the zone view counts for the zone goal")
-	tv._unhandled_input(zkey)
 	world.goal_event.emit(Goals.STORED_PLATE, 7)
 	check(tracker.progress_of(Goals.row("hands_off")) == 7, "plates stored by drones count towards goal 8")
 

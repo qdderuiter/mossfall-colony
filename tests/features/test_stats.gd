@@ -50,12 +50,6 @@ func _test_stats() -> void:
 	check(stats.samples == Stats.HOURS_KEPT and stats.series_of(stats.made, "iron_plate").size() == Stats.HOURS_KEPT, tag + "buffers hold 72 game hours")
 	check(stats.memory_bytes() < 50 * 1024, tag + "buffers stay under 50 KB (%d bytes)" % stats.memory_bytes())
 	check(stats.power.supply.size() == Stats.HOURS_KEPT and stats.power.stored.size() == Stats.HOURS_KEPT, tag + "power buffers sampled with the rest")
-	# Daily goals read the same counter.
-	var before := stats.made_last_day("circuit")
-	for i in 5:
-		world.item_made.emit("circuit", 1)
-	check(stats.made_last_day("circuit") == before + 5, tag + "made_last_day counts what was reported")
-	check(main.goals.progress_of(Goals.row("circuit_day")) == 5 or main.goals.is_done("circuit_day"), tag + "the daily goal reads the stats counter")
 	_test_last_day(stats, tag)
 	# Panel: G opens, G or Esc closes, the game keeps running.
 	var panel: StatsPanel = hud.stats_panel
@@ -101,16 +95,17 @@ func _test_last_day(stats: Stats, tag: String) -> void:
 	var began := GameClock.elapsed
 	GameClock.elapsed = ceilf(began) + 1.0  # a whole second in which nothing was made yet
 	var kept := stats._recent.size()
-	var before := stats.made_last_day("glass")
 	for i in 1000:
 		stats.record_made("glass")
 	GameClock.elapsed += 10.0
 	stats.record_made("glass", 7)
-	check(stats._recent.size() <= kept + 2 and stats.made_last_day("glass") == before + 1007,
+	check(stats._recent.size() <= kept + 2 and stats.made_since(began + 1.0) == {"glass": 1007},
 		tag + "1007 items made in two seconds take two entries and all count")
 	check(stats.made_since(GameClock.elapsed - 5.0) == {"glass": 7}, tag + "made_since leaves out what was made before")
 	GameClock.elapsed += GameClock.DAY_LENGTH - 5.0
-	check(stats.made_last_day("glass") == 7, tag + "after a day only the later items count")
-	GameClock.elapsed += 10.0
-	check(stats.made_last_day("glass") == 0 and stats._recent.is_empty(), tag + "and after that none")
+	stats.record_made("iron_plate")  # recording drops what is more than a day old
+	check(stats.made_since(0.0).get("glass", 0) == 7, tag + "after a day only the later items are kept")
+	GameClock.elapsed += GameClock.DAY_LENGTH + 10.0
+	stats.record_made("iron_plate")
+	check(stats.made_since(0.0) == {"iron_plate": 1} and stats._recent.size() == 1, tag + "and after that none")
 	GameClock.elapsed = began

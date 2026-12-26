@@ -207,6 +207,9 @@ func _ready() -> void:
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
+	for goal: Dictionary in Goals.GOALS:  # the goal line also draws home tiers and the spire, which are no menu cards
+		for id in Goals.buildings_of(goal):
+			icons.request(id)
 	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)

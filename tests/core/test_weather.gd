@@ -109,10 +109,8 @@ func _test_first_storm() -> void:
 	var forecast: Dictionary = Weather.forecast(NIGHT_DAY, 1)[0]
 	var forecast_ok: bool = forecast.events.any(func(e: Dictionary) -> bool: return e.id == STORM and e.start == STORM_HOUR)
 	_set_hours(start - WARNING_HOURS - 1.0)
-	var turbine_hidden := not tracker.goals_shown(3).has(Goals.row("turbine_storm"))
 	_set_hours(start - SHOWN_HOURS)
 	var countdown := line._counter(tracker.next_goal())
-	var turbine_shown := tracker.goals_shown(3).has(Goals.row("turbine_storm"))
 	var warned: bool = Weather.warning(Weather.world_seed, GameClock.absolute_hours()).get("id", "") == STORM
 	_set_hours(start + Weather.RAMP_HOURS)
 	var blowing := Weather.storm_now() == 1.0 and line._counter(tracker.next_goal()) == ""
@@ -121,7 +119,7 @@ func _test_first_storm() -> void:
 	Weather.call_event(STORM, start - WARNING_HOURS + 0.5)
 	var too_late: float = Weather.called[STORM]
 	check(none_at_first and early and called == {STORM: start} and days == [NIGHT_DAY + 1] + later and forecast_ok
-		and tracker.next_goal().id == "storm_survived" and countdown == "Storm in 9 h" and warned and turbine_hidden and turbine_shown
+		and tracker.next_goal().id == "storm_survived" and countdown == "Storm in 9 h" and warned
 		and blowing and just_in_time == start and too_late == start + Weather.HOURS_PER_DAY,
 		"no dust storm before the three goals; done on day %d at 05:00 it starts on day %d at 06:00 and the goal line says '%s' (storm days %s)" % [
 			NIGHT_DAY, days[0] if not days.is_empty() else 0, countdown, days])
@@ -165,7 +163,7 @@ func _test_first_storm() -> void:
 		Weather.called = {STORM: Weather.UNCALLED}
 		_set_hours(NIGHT_OVER_HOUR)
 		_log_with(tracker, STORM_GOALS)
-		var optional := Goals.is_optional(Goals.row("storm_survived")) and Goals.is_optional(Goals.row("turbine_storm"))
+		var optional := Goals.is_optional(Goals.row("storm_survived"))
 		runs[run] = [Weather.called == {STORM: Weather.UNCALLED}, optional, tracker.current_chapter(),
 			Weather.next_full_hour(Weather.world_seed, STORM, GameClock.absolute_hours()) > 0.0]
 	check(runs.values() == [[true, true, 4, true], [true, true, 4, false], [false, false, 3, true]],
@@ -183,12 +181,12 @@ func _storm_days() -> Array:
 	return range(1, LOOK_DAYS).filter(func(day: int) -> bool: return Weather.is_on_day(42, STORM, day))
 
 
-## Loads a colony log with chapters 1 and 2 and the goals `ids` done.
+## Loads a colony log with chapters 1 and 2, the turbine (the storm does not wait for it) and the goals `ids` done.
 func _log_with(tracker: GoalTracker, ids: Array) -> void:
 	var finished := {}
 	for g: Dictionary in Goals.in_chapter(1) + Goals.in_chapter(2):
 		finished[g.id] = 1.0
-	for id: String in ids:
+	for id: String in ids + ["build_turbine"]:
 		finished[id] = 1.0
 	tracker.from_save({"done": finished, "chapters_closed": {}, "medals_done": {}})
 
@@ -348,9 +346,9 @@ func _test_weather() -> void:
 	world.power.update(world.buildings.values(), 10.0)
 	check(world.power.stored > 0.0 and "Solar" not in world.power.summary(), "an aurora night charges the battery a little (%.1f)" % world.power.stored)
 
-	# The colony log: surviving a storm with a battery, and an aurora, tick their goals.
+	# The colony log: surviving a storm with a battery ticks its goal, an aurora its medal.
 	var tracker: GoalTracker = main.goals
-	check(Goals.row("storm_survived").check.name == "storm_survived" and Goals.row("aurora_charge").check.name == "aurora_seen", "the colony log lists the storm and aurora goals")
+	check(Goals.row("storm_survived").check.name == "storm_survived" and Medals.row("aurora_gazer").check.name == "aurora_seen", "the colony log lists the storm goal and the aurora medal")
 	world.weather_started.emit("dust_storm")
 	world.power.ratio = 1.0
 	tracker._process(0.1)
@@ -362,10 +360,13 @@ func _test_weather() -> void:
 	world.power.ratio = 1.0
 	world.weather_ended.emit("dust_storm")
 	check(int(tracker.progress.get("storm_survived", 0)) == 1, "a storm that browned the grid out does not")
+	tracker.medals_done.erase("aurora_gazer")
+	tracker.medal_progress.erase("aurora_gazer")
 	world.weather_started.emit("aurora")
 	tracker._process(0.1)
 	world.weather_ended.emit("aurora")
-	check(int(tracker.progress.get("aurora_charge", 0)) == 1, "an aurora over a battery ticks its goal")
+	tracker.refresh()
+	check(tracker.is_medal_done("aurora_gazer"), "an aurora over a battery earns its medal")
 
 	# Saving: the tally round-trips through JSON; version 2 saves without it still load.
 	world.weather_seen = {"dust_storm": 2, "aurora": 1}

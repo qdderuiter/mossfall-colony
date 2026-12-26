@@ -1,6 +1,6 @@
 class_name Stats
 extends Node
-## Colony statistics for the G panel and the daily production goals. Machines and drills report
+## Colony statistics for the G panel. Machines and drills report
 ## what they make and use (`record_made`, `record_used`); once per game hour the counts and the
 ## power grid are pushed into ring buffers that cover the last three game days. Owned by main.gd
 ## (`world.stats`) and saved with the world snapshot; an old save starts with empty buffers.
@@ -26,7 +26,6 @@ var _hour := -1  # the game hour the running counts belong to
 var _made_now := {}  # item -> count since the last sample
 var _used_now := {}
 var _recent: Array[Dictionary] = []  # {second, items: {item: count}} for each game second of the last game day in which something was made (not saved)
-var _last_day := {}  # item -> count over all of `_recent`, kept up to date because goals ask for every item made (#525)
 
 
 func _init() -> void:
@@ -49,7 +48,6 @@ func _clear() -> void:
 	_made_now.clear()
 	_used_now.clear()
 	_recent.clear()
-	_last_day.clear()
 	_hour = -1
 
 
@@ -69,7 +67,6 @@ func record_made(item: String, n := 1) -> void:
 	if _recent.is_empty() or int(_recent[-1].second) != second:
 		_recent.append({"second": second, "items": {}})
 	_add(_recent[-1].items, item, n)
-	_add(_last_day, item, n)
 	_drop_old()
 
 
@@ -77,9 +74,7 @@ func record_made(item: String, n := 1) -> void:
 func _drop_old() -> void:
 	var oldest := floori(GameClock.elapsed - GameClock.DAY_LENGTH)
 	while not _recent.is_empty() and int(_recent[0].second) < oldest:
-		var items: Dictionary = _recent.pop_front().items
-		for item: String in items:
-			_add(_last_day, item, -int(items[item]))
+		_recent.pop_front()
 
 
 static func _add(counts: Dictionary, item: String, n: int) -> void:
@@ -91,12 +86,6 @@ func record_used(item: String, n := 1) -> void:
 	if world != null and world.mirror_mode:
 		return
 	_add(_used_now, item, n)
-
-
-## How many of `item` were made within the last game day.
-func made_last_day(item: String) -> int:
-	_drop_old()
-	return int(_last_day.get(item, 0))
 
 
 ## {item: count} of everything made since the game second of `from` (a GameClock.elapsed within the last game day).

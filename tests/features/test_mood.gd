@@ -21,8 +21,8 @@ func _test_mood() -> void:
 
 	# Starting thoughts, each off before its cause and on after it.
 	var fresh := _ids(st)
-	var goal := Goals.row("happy_colony")
-	var at_seven := [Mood.average(colony), main.goals._measure(goal)]
+	var medal := Medals.row("happy_days")
+	var at_seven := [Mood.average(colony), main.goals._measure_medal(medal)]
 	st.hungry = true
 	var hungry := _ids(st)
 	st.hungry = false
@@ -109,9 +109,9 @@ func _test_mood() -> void:
 	world.restore(snap)
 	check(not mood_saved and after == before and colony.settlers.size() == 1 and Mood.score(colony.settlers[0]) > Mood.NEUTRAL, "mood is derived on load (%d, %d), nothing about it is saved and an old save loads" % [before, after])
 
-	# The colony log goal: a fed, housed settler sits at 7, which is not above it.
-	var happy := [Mood.average(colony), main.goals._measure(goal)]
-	check(goal.title == "Colony mood above 7" and at_seven == [7.0, 0] and happy[0] > 7.0 and happy[1] == 1, "the colony log goal \"Colony mood above 7\" follows the average (%s, %s)" % [at_seven, happy])
+	# The mood medal: a fed, housed settler sits at 7, which is not above it.
+	var happy := [Mood.average(colony), main.goals._measure_medal(medal)]
+	check(medal.text == "Keep colony mood above 7." and at_seven == [7.0, 0] and happy[0] > 7.0 and happy[1] == 1, "the mood medal follows the average (%s, %s)" % [at_seven, happy])
 
 	await _free_run(main)
 

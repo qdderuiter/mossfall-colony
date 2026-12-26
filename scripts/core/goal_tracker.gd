@@ -4,8 +4,8 @@ extends Node
 ## (mining, buildings, machine output, settlers) and to `World.goal_event` for the rest. After
 ## `setup`, call `refresh()` (new run) or `from_save()` (loaded run).
 ## Event and make/collect counters count for every unfinished goal, so nothing done early is lost;
-## a goal can only finish once its chapter is open. Optional goals never hold a chapter back.
-## A finished chapter stays finished: a goal added to it by a later version is an optional extra for that colony.
+## a goal can only finish once its chapter is open. A goal that waits for a storm that is never called holds no chapter back.
+## A finished chapter stays finished: a goal added to it by a later version is an extra for that colony.
 
 ## A goal finished. `reward` is what was handed out ({} for none); not emitted while loading an old save.
 signal goal_done(goal: Dictionary, reward: Dictionary)
@@ -16,9 +16,8 @@ signal changed
 const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
-const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
 const STORM_READY: Array[String] = ["build_solar", "build_battery", "night_power"]  # done: the first dust storm is called
-const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock, mood or the spire (nothing signals when they change)
+const POLL_SECONDS := 1.0  # real seconds between checks of goals and medals that watch stock, mood or the spire (nothing signals when they change)
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -32,8 +31,6 @@ var _was_night := false
 var _weather_full := {}  # weather event id -> its start was watched (not a load in the middle of it)
 var _weather_min := 1.0  # lowest grid ratio since the running event began
 var _weather_battery := false  # a battery existed while it ran
-var _bloom_dome := false  # a grow dome stood the whole running bloom (not a load in the middle of it)
-var _storm_turbine := false  # a wind turbine stood the whole running storm (not a load in the middle of it)
 var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
@@ -52,7 +49,6 @@ func setup(p_world: World) -> void:
 	world.colony.wishes.granted.connect(_on_wish_granted)
 	world.find_collected.connect(_on_find_collected)
 	world.fish_discovered.connect(_on_fish_discovered)
-	world.terrain_view.zones_opened.connect(note.bind("zones_opened"))
 	world.weather_started.connect(_on_weather_started)
 	world.weather_ended.connect(_on_weather_ended)
 	_was_night = _is_night()
@@ -93,10 +89,6 @@ func _on_weather_started(id: String) -> void:
 		_weather_min = 1.0
 		_weather_battery = false
 	_weather_full[id] = true
-	if id == "jungle_bloom":
-		_bloom_dome = _built(["grow_dome"]) > 0
-	if id == "dust_storm":
-		_storm_turbine = _built(["wind_turbine"]) > 0
 
 
 ## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
@@ -104,14 +96,8 @@ func _on_weather_ended(id: String) -> void:
 	if _weather_full.has(id):
 		if id == "dust_storm" and _weather_battery and _weather_min >= NIGHT_MIN_POWER:
 			note("storm_survived")
-			if world.power.capacity > 0.0 and world.power.stored >= world.power.capacity * STORM_STOCK_MIN:
-				note("storm_stocked")
-		elif id == "jungle_bloom" and _bloom_dome and _built(["grow_dome"]) > 0:
-			note("bloom_seen")
 		elif id == "aurora" and _weather_battery:
 			note("aurora_seen")
-		if id == "dust_storm" and _storm_turbine and _built(["wind_turbine"]) > 0:
-			note("turbine_storm")
 	_weather_full.erase(id)
 
 
@@ -138,7 +124,7 @@ func active_goals() -> Array[Dictionary]:
 	return out
 
 
-## Unfinished goals of the chapters already finished: optional ones, and those added after the chapter was finished.
+## Unfinished goals of the chapters already finished: those added after the chapter was finished.
 func left_over_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for c in range(1, current_chapter()):
@@ -258,21 +244,6 @@ func _on_vein_bonus(_cell: Vector2i, item: String, n: int) -> void:
 
 func _on_made(item: String, n: int) -> void:
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "make", item), n)
-	if paused or world.mirror_mode:
-		return
-	# "Made N in one day": the best total over a sliding game day (counted by `Stats`), kept as the goal's counter.
-	var total := world.stats.made_last_day(item) if world.stats != null else 0
-	var reached := false
-	for g in Goals.GOALS:
-		if not done.has(g.id) and g.check.kind == "daily" and g.check.item == item and total > int(progress.get(g.id, 0)):
-			reached = _set_counter(progress, str(g.id), total, Goals.count_of(g)) or reached
-	for m: Dictionary in Medals.MEDALS:
-		var id: String = str(m.id)
-		var c: Dictionary = m.check
-		if not medals_done.has(id) and str(c.kind) == "daily" and str(c.get("item", "")) == item and total > int(medal_progress.get(id, 0)):
-			reached = _set_counter(medal_progress, id, total, Medals.count_of(m)) or reached
-	if reached:
-		refresh()
 
 
 func _on_building_changed(_b: Building) -> void:

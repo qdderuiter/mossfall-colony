@@ -5,8 +5,6 @@ class_name Gear
 
 const BASE_SLOTS := 8  # inventory slots without a backpack
 
-const GOAL_EVENT := "gear_"  # plus the slot name, sent to the colony log when that slot is upgraded
-
 ## slot -> {"label": short name on the gear bar, "tiers": [{"item", "value", "badge", "effect"}]}.
 ## value: tool = mining speed factor, backpack = extra inventory slots, boots = walk speed factor.
 ## A base row also names its "icon": it has no item to take one from (see icon).

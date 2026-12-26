@@ -120,16 +120,18 @@ func _test_violet_bonus_rate(m: Smelter) -> void:
 	m.remove_crystal(inv)
 
 
-## Tuning a machine fires the goal event, effect lines exist, _tick adds violet bonus, and drops are valid.
+## Tuning a machine counts for its medal, effect lines exist, _tick adds violet bonus, and drops are valid.
 func _test_goal_and_source(world: World, tracker: GoalTracker, m: Smelter) -> void:
-	check(not Goals.row("tune_machine").is_empty(), "tune_machine goal exists in Goals")
+	check(not Medals.row("tuner").is_empty(), "the tuning medal exists")
 	for c: String in Items.CRYSTALS:
 		check(Items.crystal_effect(c) != "", "crystal %s has an effect line" % c)
-	var before := int(tracker.progress.get("tune_machine", 0))
+	tracker.medals_done.erase("tuner")
+	tracker.medal_progress.erase("tuner")
 	var inv := Inventory.new(1)
 	inv.add(Items.CRYSTAL_VIOLET, 1)
-	check(m.slot_crystal(Items.CRYSTAL_VIOLET, inv), "violet crystal slots for goal and tick check")
-	check(int(tracker.progress.get("tune_machine", 0)) == before + 1, "slotting a crystal increments the tune_machine goal")
+	check(m.slot_crystal(Items.CRYSTAL_VIOLET, inv), "violet crystal slots for the medal and tick check")
+	tracker.refresh()
+	check(tracker.is_medal_done("tuner"), "slotting a crystal earns the tuning medal")
 	var saw_bonus := false
 	m.recipe = "iron_plate"
 	m.seed_rng(ROLL_SEED)

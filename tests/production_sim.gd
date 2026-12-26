@@ -343,16 +343,6 @@ func check_after_spire_goals() -> void:
 	var arrival_days := top * Colony.ARRIVAL_GAP_MIN  # one arrival per gap after the signal
 	print("    population goal %d: %d habitats, %d days of arrivals" % [top, beds, arrival_days])
 	check(arrival_days <= AFTER_DAYS / 2 and beds <= 8, "the settler goals fit the arrival rate and a sensible number of homes")
-	# Production: the rate goals fit what one machine of the kind can do in a game day.
-	for g in Goals.in_chapter(7) + Goals.in_chapter(8):
-		if g.check.kind == "daily":
-			var rid := ""
-			for id: String in Recipes.RECIPES:
-				if Recipes.RECIPES[id].out.has(g.check.item):
-					rid = id
-			var per_day: float = GameClock.DAY_LENGTH / float(Recipes.RECIPES[rid].time) * float(Recipes.RECIPES[rid].out[g.check.item])
-			print("    %s: %d a day asked, one %s makes up to %.0f" % [g.id, Goals.count_of(g), Recipes.RECIPES[rid].machine, per_day])
-			check(per_day * 2.0 >= Goals.count_of(g), "%s needs no more than two machines running flat out (%.0f/day each)" % [g.id, per_day])
 
 
 ## A meteor shower on AFTER_SEEDS seeds: every world finds a free spot for its deposit near the pod.
