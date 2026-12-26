@@ -810,11 +810,12 @@ func _keeps_access(id: String, anchor: Vector2i) -> bool:
 	var taken := Buildings.footprint(id, anchor, 0)
 	var spots: Array[Array] = [Logistics.edge_cells(anchor, Buildings.size_of(id, 0))]
 	for b: Building in world.buildings.values():
-		if b.id != Buildings.CABLE:  # nobody uses a cable
+		if b.id != Buildings.CABLE:  # nobody uses a cable, and people walk over it
 			spots.append(Logistics.edge_cells(b.cell, b.size))
 	return spots.all(func(edges: Array) -> bool:
 		return edges.any(func(edge: Dictionary) -> bool:
-			return world.gen.is_walkable(edge.cell) and world.building_at(edge.cell) == null and not taken.has(edge.cell)))
+			var there := world.building_at(edge.cell)
+			return world.gen.is_walkable(edge.cell) and (there == null or there.id == Buildings.CABLE) and not taken.has(edge.cell)))
 
 
 ## Loads what the colonist carries into the machine (the load key on it).
