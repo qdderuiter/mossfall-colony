@@ -265,7 +265,7 @@ class Panels:
 		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_building.cell if me.panel_building != null else Player.NO_CELL,
-			"panel_name": me.building_panel._name.text if me.panel_building != null else "",
+			"panel_name": me.building_panel._name.text if me.screen is BuildingScreen else "",
 			"panel_state": me.building_panel.page.state_text() if me.building_panel.page != null else "",
 			"panel_texts": me.building_panel.find_children("*", "Label", true, false).filter(func(l: Label) -> bool:
 				return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text),

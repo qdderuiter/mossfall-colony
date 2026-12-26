@@ -66,6 +66,7 @@ func _test_requests() -> void:
 	await _test_beacon_panel(main)
 	await _test_burner_panel(main)
 	await _test_rover_panel(main)
+	await _test_buddy_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -481,6 +482,61 @@ func _test_burner_panel(main: Node) -> void:
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use and fuel button on a burner reach the host, and its panel shows the host's fuel and counts down (missing: %s)" % [missing])
 	world.remove_building(burner.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use on the guest's buddy bot and each button of its panel, pressed by the client; the host's bot keeps still while it is open.
+func _test_buddy_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add("wood", 4)
+	var spot := _spot_near(world, "crate", world.find_building("crash_pod").cell + Vector2i(8, 8))
+	await _place_guest(main, spot + Vector2i.LEFT, Vector2.RIGHT)
+	var bot := guest.add_buddy()
+	bot.bag.add("salt", 2)
+	bot.mode = BuddyBot.Mode.FETCH
+	bot.global_position = world.center_of(spot)
+	bot.velocity = Vector2.ZERO
+	await _second()
+	var missing: Array[String] = []
+	await _ask("do tap p1_use")
+	if not (await _panel_shows(bot.buddy_name, "1 / 4") and bot.is_held):
+		missing.append("use opens")
+	var presses := [  # what the client presses -> how the host's run shows it
+		["panel_button wait_button", func() -> bool: return bot.mode == BuddyBot.Mode.HOLD],
+		["panel_button follow_button", func() -> bool: return bot.mode == BuddyBot.Mode.FETCH],
+		["panel_button slot_tiles:0", func() -> bool: return guest.inventory.count("salt") == 2 and bot.bag.count("salt") == 0],
+		["panel_button give_button", func() -> bool: return bot.bag.count("wood") == 4 and bot.bag.count("salt") == 2],
+		["panel_button take_button", func() -> bool: return bot.bag.slots.count(null) == 4 and guest.inventory.count("wood") == 4],
+		["bag_slot 0", func() -> bool: return bot.bag.slots.count(null) == 3],
+	]
+	for press: Array in presses:
+		await _second()  # the client shows the last one before the next
+		await _ask("do " + press[0])
+		if not await _soon(press[1]):
+			missing.append(press[0])
+	var crate := world.place_building("crate", _spot_near(world, "crate", spot + Vector2i(4, 0)))
+	await _second()
+	await _ask("do panel_button crate_button")
+	if not await _soon(func() -> bool: return bot.bag.slots.count(null) == 4 and crate.storage.slots.count(null) < crate.storage.slots.size()):
+		missing.append("crate_button")
+	var parked := bot.global_position
+	_stand(world, guest, spot + Vector2i(-4, 0), Vector2.RIGHT)
+	await _second()
+	var still := bot.global_position == parked
+	await _ask("do tap p1_cancel")
+	var released := await _soon(func() -> bool: return not bot.is_held)
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's presses on its buddy bot's panel reach the host (missing: %s)" % [missing])
+	check(still and released,
+		"co-op: the host's bot keeps still while the client's panel is open, and moves again after (%s)" % [[still, released]])
+	world.remove_building(crate.cell)
+	guest.buddy.queue_free()
+	guest.buddy = null
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)

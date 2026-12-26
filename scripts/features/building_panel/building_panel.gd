@@ -1,9 +1,9 @@
 class_name BuildingPanel
 extends GlassPanel
-## The panel of the building a player uses (#838), at the left, right above the inventory bar. Every kind of building
-## has it in the same order: name and state, a BuildingPage with its sections, then Remove at the left and Close at the
-## right. A page's own action takes the corner, right of Close. It keeps the focus itself: the same one press works for mouse, keys and gamepad, and the bag slots under it
-## take part.
+## The panel of the building or buddy bot a player uses (#838), at the left, right above the inventory bar. Every kind has
+## it in the same order: name and state, a BuildingPage with its sections, then Remove (buildings only) at the left and
+## Close at the right. A page's own action takes the corner, right of Close. It keeps the focus itself: the same one press
+## works for mouse, keys and gamepad, and the bag slots under it take part.
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {
@@ -73,8 +73,8 @@ func set_player(p: Player) -> void:
 ## Follows the player's open screen: builds its page, or hides without one.
 func sync() -> void:
 	var screen := player.screen as BuildingScreen
-	if screen != null and not is_instance_valid(screen.building):
-		screen = null  # the building went; the screen closes on its next frame
+	if screen != null and screen.is_gone():
+		screen = null  # what it is about went; the screen closes on its next frame
 	visible = screen != null
 	if screen == null:
 		_drop_page()
@@ -82,12 +82,11 @@ func sync() -> void:
 		return
 	if screen != _screen or screen.view != _view:
 		_open(screen)
-	var b := screen.building
 	page.refresh()
 	# empty, it would still take its gap and hold Close off the corner
 	_foot_right.visible = _foot_right.get_children().any(func(b: Control) -> bool: return b.visible)
-	_icon.texture = icons.icon_for(b.id)
-	_name.text = b.tag_name()
+	_icon.texture = icons.icon_for(screen.icon_id())
+	_name.text = screen.title()
 	_state.text = page.state_text()
 	_state.add_theme_color_override("font_color", page.state_color())
 	_keep_focus()

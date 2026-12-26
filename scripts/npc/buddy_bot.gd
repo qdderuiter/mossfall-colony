@@ -31,6 +31,7 @@ var bag := Inventory.new(BAG_SLOTS)
 var mode := Mode.FETCH
 var buddy_name := DEFAULT_NAME
 var velocity := Vector2.ZERO
+var is_held := false  # its panel is open (also a co-op client's, on the host): it keeps still
 var _hold_point := Vector2.ZERO
 var _scan_point := Vector2.ZERO
 var _scan_left := 0.0
@@ -72,6 +73,9 @@ func _on_player_travelled() -> void:
 func step(delta: float) -> void:
 	_scan_left = maxf(_scan_left - delta, 0.0)
 	_happy_left = maxf(_happy_left - delta, 0.0)
+	if is_held:
+		velocity = Vector2.ZERO
+		return
 	var drop: Node2D = null
 	var target := player.global_position
 	var rest := float(REST_DISTANCE)
@@ -139,6 +143,11 @@ func toggle_mode() -> String:
 	mode = Mode.HOLD if mode == Mode.FETCH else Mode.FETCH
 	_hold_point = global_position
 	return "%s: %s" % [buddy_name, "hold here" if mode == Mode.HOLD else "follow and fetch"]
+
+
+## "Follow me" or "Wait here": "" when it already does that.
+func set_mode(to: Mode) -> String:
+	return "" if to == mode else toggle_mode()
 
 
 ## Puts the bag into the crates within CRATE_RANGE cells, nearest first.

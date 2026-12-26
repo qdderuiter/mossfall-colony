@@ -163,7 +163,7 @@ func _can_edge_pan() -> bool:
 		return false
 	if player == null:
 		return true
-	return player.panel_building == null and not player.log_open and not player.board_open \
+	return not player.screen is BuildingScreen and not player.log_open and not player.board_open \
 		and not player.mailbox_open and player.build_state != Player.BuildState.MENU
 
 

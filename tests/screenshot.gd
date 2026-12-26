@@ -56,6 +56,8 @@ extends Node
 ## fuelled=1 (with demo=1) puts a burning burner with 3:30 of fuel beside the player and coal and wood in the bag;
 ## burner_panel=1 then presses use on it. burner_empty=1 leaves it without fuel.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
+## buddy_bag=1 (with demo=1) puts the buddy bot, with ore and coal in its bag, beside the player and presses use on it;
+## buddy_bag=face only stands the player in front of it, for the tag over it.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -315,7 +317,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub") or args.has("trunk"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -333,6 +335,8 @@ func _ready() -> void:
 		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
 	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
 		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
+	if args.has("buddy_bag"):
+		await _demo_buddy_bag(main, args.buddy_bag != "face")
 	if args.has("trunk"):
 		_demo_trunk(main, args.trunk == "panel")
 	if args.has("goals"):
@@ -849,6 +853,28 @@ func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
 	p.target_cell = cell
 	if open_panel:
 		p.use_building(burner, ["use"], false)
+
+
+## Player 1 faces the buddy bot, which carries two stacks, and with `press` presses use once.
+func _demo_buddy_bag(main: Node, press: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_spot(world, "crate", world.cell_of(p.global_position) + Vector2i(1, 0))
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.inventory.add("wood", 20)
+	var bot: BuddyBot = p.add_buddy()
+	bot.global_position = world.center_of(cell)
+	bot.bag.add("iron_ore", 12)
+	bot.bag.add("coal", 7)
+	for i in 10:
+		await get_tree().physics_frame
+	if not press:
+		return
+	Input.action_press("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
 
 
 ## trunk=1 faces player 1 to a rover with a few stacks in its trunk; trunk=panel also presses use.
