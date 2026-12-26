@@ -43,7 +43,7 @@ const TIPS: Array[Dictionary] = [
 		"harmless_text": "Dust storms slow nothing here. The forecast still tells you when one is coming."},
 	{"id": "garden", "needs": "biomass", "icon": "moss_berry_seed", "text": "Wild plants give seeds. Plant them in a garden plot with {use}."},
 	{"id": "fishing", "needs": "fishing_rod", "icon": "fishing_rod", "text": "At the shore, tap {use} to cast, or hold {fish} and let go to cast further."},
-	{"id": "scanner", "needs": "scanner", "icon": "scanner", "text": "Press {scan} to send a scanner pulse and find what is nearby."},
+	{"id": "scanner", "needs": "scanner", "icon": "scanner", "text": "Press {scan} to send a scanner pulse. Press {scan_ore} to choose one ore for it to point to."},
 	{"id": "settlers", "needs": "glass", "icon": "glass", "text": "A habitat with food in its pantry welcomes settlers in the morning."},
 	{"id": "sleep", "needs": "glass", "icon": "glass", "text": "At night, press {use} twice at a habitat with a free bed to sleep until dawn."},
 ]

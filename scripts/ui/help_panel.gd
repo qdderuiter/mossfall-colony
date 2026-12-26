@@ -25,6 +25,7 @@ const COLUMNS := [
 		[[["{copy}"], "Copy one building"]],
 		[[["{paste_layout}"], "Paste"], [["{undo}"], "Undo"]],
 		[[["{scan}"], "Scanner"], [["{game_pause}"], "Pause"]],
+		[[["{scan_ore}"], "Scanner ore"]],
 		[[["Ctrl", "1-3"], "Speed"]],
 	]]],
 ]
