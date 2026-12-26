@@ -257,6 +257,7 @@ AREAS_BY_PATH = {
     # Documents that a test reads.
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
+    "docs/art-direction/settler-animations.md": "models",
     "docs/audio-credits.md": "audio",
     "tools/audio/make_sounds.py": "audio",
 }
