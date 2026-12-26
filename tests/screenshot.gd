@@ -35,7 +35,8 @@ extends Node
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
-## the player at its left wall so the upgrade hint shows.
+## the player at its left wall so the upgrade hint shows. pantry=<n> fills its pantry, hungry=1 leaves its settlers hungry,
+## home_bag=1 puts 6 biomass, 6 glass and 4 iron plate in the bag and home_panel=1 presses use on the home.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire_parts=<n> stands the player by the Signal spire with n parts in; -1 leaves its base broken.
@@ -70,6 +71,7 @@ extends Node
 ## all on one grid, with the player facing one that misses ore.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
+## pod=<face|open> puts a few stacks in the crash pod and stands the player beside it; open presses use on it.
 ## plot=<empty|growing|ripe> stands the player at a garden plot in that state with seeds in the bag; plot_panel=1 presses
 ## use on it (a ripe bed is opened, not harvested). A revision without the panel only shows the plot.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
@@ -309,7 +311,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -352,6 +354,8 @@ func _ready() -> void:
 		_stopped_base(main)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
+	if args.has("pod"):
+		_face_pod(main, str(args.pod))
 	if args.has("plot"):
 		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
@@ -866,6 +870,26 @@ func _face_crate(main: Node, state: String, id: String) -> void:
 	p.facing = Vector2.RIGHT
 	if state == "open":
 		p.use_building(crate, ["use"], false)
+
+
+func _face_pod(main: Node, state: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod := world.find_building("crash_pod")
+	for stack: Array in [["iron_ore", 12], ["iron_plate", 8], ["copper_wire", 4], ["wood", 24]]:
+		world.note_item(stack[0])
+		pod.storage.add(stack[0], stack[1])
+	p.inventory.clear()
+	p.inventory.add("regolith", 14)
+	var cells := pod.cells()
+	var left := cells[0]
+	for c in cells:
+		if c.x < left.x or (c.x == left.x and c.y > left.y):
+			left = c
+	p.global_position = world.center_of(left + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if state == "open":
+		p.use_building(pod, ["use"], false)
 
 
 func _open_machine_panel(main: Node, state: String, id: String) -> void:
@@ -1667,6 +1691,21 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+	if args.has("pantry"):
+		hab.pantry = int(args.pantry)
+	if args.get("hungry", "0") == "1":
+		for s: Settler in hab.residents:
+			s.hungry = true
+	if args.get("home_bag", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		var carried := {"biomass": 6, "glass": 6, "iron_plate": 4}
+		for item: String in carried:
+			world.note_item(item)
+			player.inventory.add(item, carried[item])
+	if args.get("home_panel", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		player.target_cell = hab.cell
+		player.use_building(hab, ["use"], false)
 
 
 ## Player 1 goes to bed in the demo habitat; `elapsed` picks the hour, and enough `frames` reach the dawn card.

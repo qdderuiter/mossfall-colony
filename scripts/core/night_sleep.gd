@@ -45,10 +45,17 @@ static func is_bedtime(minute_of_day: int) -> bool:
 	return minute_of_day >= BEDTIME_FROM_MINUTE or minute_of_day <= BEDTIME_UNTIL_MINUTE
 
 
-## Would using `habitat` now put a player to bed?
-func can_sleep(habitat: Habitat) -> bool:
-	return is_bedtime(GameClock.minutes_of_day()) and habitat.free_beds() > 0 and not is_active() \
-		and not GameClock.following_host and not Player.is_storm_warning()
+## Why nobody can be put to bed in `habitat` now, "" when this side's player can.
+func sleep_why(habitat: Habitat) -> String:
+	if GameClock.following_host:
+		return "Only the host can sleep"
+	if habitat.free_beds() <= 0:
+		return "You need a free bed to sleep here"
+	if not is_bedtime(GameClock.minutes_of_day()):
+		return "You can sleep here from %02d:00" % (BEDTIME_FROM_MINUTE / 60)
+	if is_active():
+		return "Someone is already asleep"
+	return "Storm warning: too windy to sleep" if Player.is_storm_warning() else ""
 
 
 ## Puts `player` to bed in `habitat`. Returns the message to show, or "" when this is no time or place to sleep.

@@ -31,17 +31,16 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel garden garden_panel hub_panel hud labels machine_queue requests storage storage_panel upgrade_card",
+    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
-        "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage upgrade_card"),
+        "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage"),
     "scripts/features/build_undo/*.gd": (
         "blueprint build_menu building building_paint cables charter coop creative depots drill_deposit_label first_minutes gamepad "
         "geothermal goals machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage tutorial"),
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
-    "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
         "power save scenery script_errors spire validation weather"),
@@ -441,6 +440,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/flow_arrow.gd",
     "scripts/features/building_panel/garden_page.gd",
     "scripts/features/building_panel/garden_screen.gd",
+    "scripts/features/building_panel/habitat_page.gd",
+    "scripts/features/building_panel/habitat_screen.gd",
     "scripts/features/building_panel/hub_page.gd",
     "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
@@ -449,6 +450,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
     "scripts/features/building_panel/panel_switch.gd",
+    "scripts/features/building_panel/pod_contents.gd",
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",

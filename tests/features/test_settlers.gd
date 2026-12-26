@@ -429,10 +429,13 @@ func _test_rename_colonists() -> void:
 	st.job = dome
 	st.at_home = false
 	st.global_position = dome.global_position
-	var res_text := hab.interact(p)
+	var panel_screen := HabitatScreen.new(p, hab)
+	var panel_page := HabitatPage.new(panel_screen)
+	var res_text := panel_page.state_text()
+	panel_page.free()
 	var tend_text := dome.tended_text()
 	check(res_text.contains("Zephyr") and tend_text.contains("Zephyr"),
-		"rename updates Residents and Tended by lines (#478: '%s' | '%s' dome=%s st=%s)" % [res_text, tend_text, dome.cell, world.cell_of(st.global_position)])
+		"rename updates the panel's resident line and the Tended by line (#478: '%s' | '%s' dome=%s st=%s)" % [res_text, tend_text, dome.cell, world.cell_of(st.global_position)])
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.restore(snap)
 	var restored_name := world.colony.settlers[0].settler_name if not world.colony.settlers.is_empty() else ""

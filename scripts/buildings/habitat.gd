@@ -1,8 +1,8 @@
 class_name Habitat
 extends Building
 ## A home: beds and a small pantry of biomass that drones fill. Settlers live here. Every tier
-## (habitat, cottage, lodge; see the `upgrade` rows in Buildings) runs this script; the third action
-## key (Q) grows it, and fills a Lodge's furniture slot.
+## (habitat, cottage, lodge; see the `upgrade` rows in Buildings) runs this script. Use opens its panel; the third
+## action key (Q) is a shortcut that grows it, and fills a Lodge's furniture slot.
 ## The pantry is a plain count (drones deliver, residents eat), so the building stays save-ready.
 
 ## Furniture for the slots a tier offers; `comfort` is what it adds to `comfort()`.
@@ -102,46 +102,13 @@ func eat() -> void:
 			s.hungry = true
 
 
-## Loads biomass from the player, or lists the residents.
-func interact(player: Player) -> String:
+## The load key and the panel's "Add biomass": fills the pantry from the player's bag.
+func load_interact(player: Player) -> String:
 	var n := mini(player.inventory.count(FOOD), PANTRY_MAX - pantry)
-	if n > 0:
-		pantry += player.inventory.remove(FOOD, n)
-		return "Stocked %d biomass" % n
-	var asleep := world.sleep.try_sleep(player, self) if world.sleep != null else ""
-	if asleep != "":
-		return asleep
-	if residents.is_empty():
-		return "Nobody lives here yet. Needs 3 biomass."
-	var names: PackedStringArray = []
-	for s in residents:
-		names.append(s.settler_name)
-	return "Residents: " + ", ".join(names)
-
-
-## "Sleep" while use would put the player to bed, then what Q would do.
-func use_hint(player: Player) -> String:
-	var parts: PackedStringArray = []
-	var stocks := player.inventory.count(FOOD) > 0 and pantry < PANTRY_MAX  # use stocks the pantry first
-	if not stocks and world.sleep != null and world.sleep.can_sleep(self):
-		parts.append(InputSetup.with_keys("{use}: Sleep"))
-	var grow := _grow_hint(player)
-	if grow != "":
-		parts.append(grow)
-	return " · ".join(parts)
-
-
-## What Q would do now: the next tier with its cost, or why it cannot grow; then the empty furniture slot.
-func _grow_hint(player: Player) -> String:
-	var up := Buildings.upgrade_of(id)
-	if not up.is_empty():
-		var tier: String = Buildings.def(up.to).tier
-		var err := world.upgrade_error(self)
-		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))])
-	if furniture.size() < furniture_slots():
-		var bed: Dictionary = FURNITURE.bed_upgrade
-		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))])
-	return ""
+	if n <= 0:
+		return ""
+	pantry += player.inventory.remove(FOOD, n)
+	return "Stocked %d biomass" % n
 
 
 func upgrade_offer(player: Player) -> Dictionary:
@@ -189,9 +156,9 @@ func need_tag() -> String:
 	return "Hungry" if residents.any(func(s) -> bool: return s.hungry) else ""
 
 
-## The HUD status tag over the dome.
-func status_text() -> String:
-	return need_tag()
+## The item the sign over the home shows while someone is hungry, else "".
+func warning_sign() -> String:
+	return FOOD if need_tag() != "" else ""
 
 
 ## Is a resident indoors (asleep or sitting out a need)?

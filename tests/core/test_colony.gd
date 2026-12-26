@@ -26,7 +26,8 @@ func _test_home_upgrades() -> void:
 	hab.pantry = 7
 	var resident := world.colony.spawn_settler(hab)
 	inv.clear()
-	check(hab.use_hint(p) == "Q: Cottage, 6 Glass + 10 Iron plate", "the facing tag offers the cottage (%s)" % hab.use_hint(p))
+	var offer := hab.upgrade_offer(p)
+	check(offer.title == "Upgrade to Cottage" and offer.cost == {"glass": 6, "iron_plate": 10} and offer.blocked == "", "the panel's offer is the cottage (%s)" % offer)
 	inv.add("glass", 6)
 	check(hab.prev_interact(p) == "Need 10 more Iron plate" and hab.id == "habitat" and inv.count("glass") == 6, "missing items refuse the upgrade, say why and take nothing")
 	inv.add("iron_plate", 10)
@@ -37,7 +38,7 @@ func _test_home_upgrades() -> void:
 	var blocker := world.place_building("crate", hab.cell + Vector2i(2, 1))
 	inv.add("frame", 6)
 	inv.add("circuit", 4)
-	check(hab.use_hint(p) == "Lodge blocked: Something is already here", "the tag says the bigger footprint is blocked (%s)" % hab.use_hint(p))
+	check(hab.upgrade_offer(p).blocked == "Something is already here", "the offer says the bigger footprint is blocked (%s)" % hab.upgrade_offer(p))
 	check(hab.prev_interact(p) == "Can't upgrade: Something is already here" and hab.id == "cottage" and inv.count("frame") == 6 and inv.count("circuit") == 4, "a blocked footprint refuses the upgrade and takes nothing")
 	world.remove_building(blocker.cell)
 
@@ -49,12 +50,13 @@ func _test_home_upgrades() -> void:
 	check(world.colony.settlers == [resident] and resident.home == hab and world.building_at(world.cell_of(resident.global_position)) == null, "a settler outdoors on the new column steps aside and is not lost")
 	check((main.views.buildings._buildings[hab] as Node3D).scale.x == 1.5 and main.views.buildings._buildings.size() == world.buildings.size(), "one model per building, the lodge one stretched over 3 cells")
 
-	check(hab.comfort() == 0 and hab.use_hint(p) == "Q: Bed upgrade (+2 comfort), 6 Wood + 2 Glass", "the free slot offers the bed upgrade (%s)" % hab.use_hint(p))
+	offer = hab.upgrade_offer(p)
+	check(hab.comfort() == 0 and offer.title == "Bed upgrade" and offer.cost == {"wood": 6, "glass": 2}, "the free slot offers the bed upgrade (%s)" % offer)
 	inv.add("wood", 6)
 	inv.add("glass", 2)
 	msg = hab.prev_interact(p)
 	check(msg == "Bed upgrade placed, +2 comfort" and hab.comfort() == 2 and inv.count("wood") == 0, "the bed upgrade raises comfort by 2 (%s)" % msg)
-	check(hab.prev_interact(p) == "" and hab.use_hint(p) == "", "a lodge has one slot")
+	check(hab.prev_interact(p) == "" and hab.upgrade_offer(p).is_empty(), "a lodge has one slot")
 	check(hab.build_cost() == {"wood": 18, "regolith": 12, "glass": 12, "frame": 8, "iron_plate": 10, "circuit": 4}, "removing it returns every tier and the furniture (%s)" % hab.build_cost())
 
 	var cell := hab.cell
@@ -106,7 +108,7 @@ func _test_colony() -> void:
 	var fake := Player.new()
 	fake.inventory = Inventory.new(8)
 	fake.inventory.add("biomass", 9)
-	check(hab.interact(fake) == "Stocked 4 biomass" and fake.inventory.count("biomass") == 5, "using the habitat loads biomass from the player")
+	check(hab.load_interact(fake) == "Stocked 4 biomass" and fake.inventory.count("biomass") == 5, "the load key loads biomass from the player into the habitat")
 	fake.free()
 	var hmodel := ModelLoader.instance(Buildings.def("habitat").model)
 	var emit_names: Array[String] = []

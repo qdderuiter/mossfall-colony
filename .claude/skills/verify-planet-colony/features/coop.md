@@ -10,7 +10,7 @@ One computer is one player. Friends join online or on the LAN from their own com
 
 ## How to get to it (user POV)
 
-- Main menu: `Multiplayer`, then host a new or saved colony, or join one from the list or by address. Its menu capture is `scene=multi` in [menus.md](menus.md).
+- Main menu: `Multiplayer`, then host a new or saved colony, or join one from the list or by address. Its menu capture is `scene=multi` in [menus.md](menus.md). A joined client can't choose the charter, and live tuning is off in co-op.
 
 ## Driving it with verify.ps1
 
