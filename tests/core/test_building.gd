@@ -1128,6 +1128,7 @@ func _test_machine_turns(main: Node) -> void:
 	GameClock.set_speed_index(1)
 	sm._frame = 1
 	sm._waited = 0.0
+	sm._waited_dt = 0.0
 	sm.progress = 0.0
 	sm._process(FRAME)
 	sm._process(FRAME)
@@ -1137,6 +1138,7 @@ func _test_machine_turns(main: Node) -> void:
 		"pausing on the turn frame keeps the two unpaused frames before it (%.4f s)" % sm.progress)
 	sm._frame = 1
 	sm._waited = 0.0
+	sm._waited_dt = 0.0
 	sm.progress = 0.0
 	sm._process(FRAME)
 	sm._process(FRAME)
