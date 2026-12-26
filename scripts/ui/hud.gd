@@ -965,7 +965,7 @@ func _update_status_toasts(delta: float) -> void:
 		var b: Building = null
 		if p.world != null and p.build_state == Player.BuildState.NONE:
 			b = p.world.building_at(p.target_cell)
-		if b == null or b is Machine or b is Drill or p.panel_building != null:  # these have a MachineTag
+		if b == null or b is Machine or b is Drill or b is GardenPlot or p.panel_building != null:  # these have a MachineTag
 			_info_target[i] = null
 			_info_time[i] = 0.0
 			continue

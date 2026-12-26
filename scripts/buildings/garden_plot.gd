@@ -1,6 +1,6 @@
 class_name GardenPlot
 extends Building
-## A 2x2 bed for one crop (see `Crops`): use to plant a seed, use again to harvest when it is ripe.
+## A 2x2 bed for one crop (see `Crops`): pick a crop in its panel (GardenScreen), use to harvest when it is ripe.
 ## Farmer settlers do both from the colony's stores. The bed is the building's model; the plants are a
 ## MultiMesh that plots with the same crop and stage share.
 
@@ -18,7 +18,7 @@ const PLANT_GAP_M := 0.75  # ROW_GAP in tools/blender/garden_models.py
 
 var crop := ""  # id in Crops.CROPS, "" while the bed is empty
 var growth := 0.0  # game days of growth so far, weather and zone bonuses included
-var choice := "moss_berry"  # the crop planted last or picked with Q; planting tries it first
+var choice := "moss_berry"  # the crop planted last; a farmer and the panel try it first
 var _plants: MultiMeshInstance3D  # null without a 3D view
 var _shown := STAGE_EMPTY  # "<crop id>_<stage>" of the plants on show
 static var _rows_by_key: Dictionary[String, MultiMesh] = {}  # filled by `_plant_rows`
@@ -27,13 +27,18 @@ static var _rows_by_key: Dictionary[String, MultiMesh] = {}  # filled by `_plant
 func _tick(dt: float) -> void:
 	if crop == "" or is_ripe():
 		return
-	var rate := Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"), Weather.slowing_storm_now(), Seasons.grow_mult_now()) * Charter.rate_in(world, Charter.GARDEN)
-	growth += dt / GameClock.day_seconds() * rate
+	growth += dt / GameClock.day_seconds() * rate_now()
 	_show_stage()
 
 
 func _run_clocks(dt: float) -> void:
 	_tick(dt)  # growing is all a tick does
+
+
+## Growth days a game day brings as things are now; 0 while a dust storm pauses it.
+func rate_now() -> float:
+	return Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"),
+		Weather.slowing_storm_now(), Seasons.grow_mult_now()) * Charter.rate_in(world, Charter.GARDEN)
 
 
 func days_needed() -> float:
@@ -52,12 +57,14 @@ func stage() -> String:
 	return STAGE_SPROUT if growth >= days_needed() * SPROUT_FROM else STAGE_SEED
 
 
-## Takes one seed from the first of `sources` that has it and sows it. False when none has a seed.
+## Sows the first crop `sources` hold a seed of, the one planted last before the rest. False when none has a seed.
 func plant_from(sources: Array[Inventory]) -> bool:
-	if crop != "":
-		return false
-	var id := Crops.plantable(choice, sources)
-	if id == "":
+	return plant(Crops.plantable(choice, sources), sources)
+
+
+## Takes one seed of crop `id` from `sources` and sows it. False on a sown bed or without that seed.
+func plant(id: String, sources: Array[Inventory]) -> bool:
+	if crop != "" or not Crops.CROPS.has(id) or Inventory.total_in(sources, Crops.CROPS[id].seed) == 0:
 		return false
 	Inventory.take_across(sources, {Crops.CROPS[id].seed: 1})
 	crop = id
@@ -130,33 +137,11 @@ func interact(player: Player) -> String:
 				overflow[item] = left
 		world.give_items(overflow)
 		return "Harvested " + Buildings.list_text(out)
-	if crop != "":
-		return info_text()
-	var sources: Array[Inventory] = [player.inventory]
-	if not plant_from(sources):
-		return "No seeds. Picking wild plants gives them"
-	return "Planted %s" % Crops.CROPS[crop].name.to_lower()
+	return info_text()
 
 
-## Q steps through the crops an empty bed will try to plant.
-func prev_interact(_player: Player) -> String:
-	if crop != "":
-		return ""
-	var ids: Array = Crops.CROPS.keys()
-	choice = ids[(ids.find(choice) + 1) % ids.size()]
-	return "Next planting: %s" % Crops.CROPS[choice].name.to_lower()
-
-
-func use_hint(player: Player) -> String:
-	if is_ripe():
-		return InputSetup.with_keys("{use}: harvest")
-	if crop != "":
-		return ""
-	var sources: Array[Inventory] = [player.inventory]
-	var id := Crops.plantable(choice, sources)
-	if id == "":
-		return "Needs a seed (pick wild plants)"
-	return InputSetup.with_keys("{use}: plant %s%s{prev}: other seed" % [Crops.CROPS[id].name.to_lower(), HINT_SEPARATOR])
+func use_hint(_player: Player) -> String:
+	return InputSetup.with_keys("{use}: harvest" if is_ripe() else "{use}: open")
 
 
 func info_text() -> String:

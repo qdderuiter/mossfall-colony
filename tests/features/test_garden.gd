@@ -71,7 +71,7 @@ func _test_garden() -> void:
 	player.inventory.add("moss_berry_seed", 1)
 	var cycles := true
 	for i in 3:  # one seed is enough for three harvests in a row
-		plot.interact(player)
+		GardenScreen.plant(player, plot, "moss_berry")
 		cycles = cycles and plot.crop == "moss_berry" and player.inventory.count("moss_berry_seed") == 0
 		plot.interact(player)  # not ripe: nothing happens
 		cycles = cycles and plot.crop == "moss_berry" and player.inventory.count("moss_berry") == 3 * i
@@ -110,8 +110,7 @@ func _test_garden() -> void:
 	plain.harvest()
 	shown.append(_shown_crop(main, plain))
 	player.inventory.add("glow_root_seed", 1)
-	plain.choice = "glow_root"
-	plain.interact(player)
+	GardenScreen.plant(player, plain, "glow_root")
 	shown.append(_shown_crop(main, plain))
 	check(shown == ["crop_sun_bean_seed", "crop_sun_bean_sprout", "crop_sun_bean_ripe", "", "crop_glow_root_seed"], "the 3x3 plants follow the crop as it grows, is harvested and is replanted: %s" % [shown])
 
