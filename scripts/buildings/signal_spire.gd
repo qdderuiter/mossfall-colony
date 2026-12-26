@@ -109,7 +109,7 @@ func power_use() -> float:
 ## What the bottleneck view shows over it (#917): the first part it misses, BOLT_SIGN while it cannot charge,
 ## else "".
 func bottleneck_sign() -> String:
-	if signal_sent:
+	if signal_sent or not repaired:
 		return ""
 	if not is_full():
 		return str(remaining().keys()[0])
