@@ -11,6 +11,7 @@ signal landed(kind: String, cell: Vector2i)
 ## `opened`: a player collected it; otherwise its time ran out.
 signal gone(kind: String, cell: Vector2i, opened: bool)
 signal announced(text: String)  # one line for the HUD
+signal crate_opened(gift: Array[String])  # the items the crate gave
 
 const WORLD_PART := {"key": "sky_drops", "setup": [World.Setup.BEFORE_MAP, 70],
 	"tick": [World.Tick.EVERYWHERE, 10, World.Clock.REAL],
@@ -62,7 +63,10 @@ func build_error(cell: Vector2i, _rule: String) -> String:
 
 ## The items the crate or shard at `cell` gives.
 func gift_at(cell: Vector2i) -> Array[String]:
-	var drop: Dictionary = drops[cell]
+	return _gift_of(cell, drops[cell])
+
+
+func _gift_of(cell: Vector2i, drop: Dictionary) -> Array[String]:
 	var salt := roundi(float(drop.until) - float(SkyEvents.KINDS[drop.kind].hours))  # the hour its event began
 	return SkyEvents.gift(drop.kind, world.gen.seed_value, salt, cell)
 
@@ -102,7 +106,7 @@ func mirror(rows: Array, opened: Array[Vector2i]) -> void:
 	drops = _read(rows)
 	for cell: Vector2i in old:
 		if not drops.has(cell):
-			_tell_gone(old[cell].kind, cell, cell in opened)
+			_tell_gone(cell, old[cell], cell in opened)
 		elif old[cell].left > 0.0 and drops[cell].left <= 0.0:  # it landed on the host first
 			_land(drops[cell].kind, cell)
 	changed.emit()
@@ -150,13 +154,17 @@ func _open(cell: Vector2i) -> void:
 
 
 func _remove(cell: Vector2i, opened: bool) -> void:
-	var kind: String = drops[cell].kind
+	var drop: Dictionary = drops[cell]
 	drops.erase(cell)
-	_tell_gone(kind, cell, opened)
+	_tell_gone(cell, drop, opened)
 	changed.emit()
 
 
-func _tell_gone(kind: String, cell: Vector2i, opened: bool) -> void:
-	gone.emit(kind, cell, opened)
-	if kind == SkyEvents.CRATE:
-		announced.emit("Supply crate opened!" if opened else "The supply crate is gone")
+func _tell_gone(cell: Vector2i, drop: Dictionary, opened: bool) -> void:
+	gone.emit(drop.kind, cell, opened)
+	if drop.kind != SkyEvents.CRATE:
+		return
+	if opened:
+		crate_opened.emit(_gift_of(cell, drop))
+	else:
+		announced.emit("The supply crate is gone")

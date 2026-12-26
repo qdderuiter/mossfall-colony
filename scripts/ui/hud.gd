@@ -38,7 +38,12 @@ const COST_PREFIX := "Cost:"  # starts the placing toast's line that lists the b
 const NEED_PREFIX := "Need "  # with NEED_JOIN, the shape of a shortage: "Need 2 more Iron plate"
 const NEED_JOIN := " more "
 const TAG_TEXT := Color(0.94, 0.98, 1.0)
-const TOAST_SECONDS := 2.5  # status and message toasts near the bottom
+const READ_MIN_SECONDS := 5.0  # a toast near the bottom stays at least this long...
+const READ_SECONDS_PER_CHAR := 0.08  # ...and a longer text this long for each of its characters
+const CRATE_SECONDS := 8.0  # the list of what a supply crate gave
+const CRATE_OPENED := "Supply crate opened!"
+const PUSH_AFTER_SECONDS := 3.0  # only when the stack is full may a newer message end one this old
+const MESSAGES_MAX := 4  # message toasts stacked at once; further ones wait
 const TOAST_FADE := 0.5
 const TOAST_FONT := 16
 const TOAST_LINE := 22.0
@@ -101,9 +106,7 @@ var _panel: Control  # redrawn on every frame: what follows the world and the po
 var _bar_canvas: Control  # the inventory bars, under `_panel`; redrawn when `_bar_looks()` changes
 var _drawn_bars := []  # `_bar_looks()` at the last redraw
 var _badge_canvas: Control  # the help badge, over `_panel`; redrawn when its text changes
-var _msg_text := ""
-var _msg_time := 0.0
-var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
+var _messages: Array[Dictionary] = []  # {text, items, age, seconds}, oldest first; only the first MESSAGES_MAX show
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
@@ -117,6 +120,7 @@ var _pause_label: Label
 var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
+var _info_seconds: Array[float] = []  # how long that status toast lasts in all
 var _info_text: Array[String] = []
 var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
@@ -749,6 +753,7 @@ func _connect_colony(colony: Colony) -> void:
 	colony.world.meteor_landed.connect(func(cell: Vector2i) -> void:
 		show_message("Meteor impact %s of the crash pod" % DepositList.bearing_text(colony.world, cell)))
 	colony.world.sky_drops.announced.connect(show_message)
+	colony.world.sky_drops.crate_opened.connect(show_crate)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -833,19 +838,62 @@ func add_player(p: Player) -> void:
 				sfx.play_sound("build_remove"))
 	_info_target.append(null)
 	_info_time.append(0.0)
+	_info_seconds.append(0.0)
 	_info_text.append("")
 
 
-## A short toast near the bottom of the screen.
-func show_message(text: String, seconds := TOAST_SECONDS) -> void:
-	_msg_text = text
-	_msg_time = seconds
-	_msg_seconds = seconds
+## Seconds a toast with `text` stays up.
+static func read_seconds(text: String) -> float:
+	return maxf(READ_MIN_SECONDS, text.length() * READ_SECONDS_PER_CHAR)
 
 
-## The message toast on screen ("" when none).
+## A toast near the bottom of the screen, stacked over the ones still up. It lasts `seconds`, or longer when the text
+## takes longer to read. The same text again only keeps its toast up. `items` (id -> count) are listed under it.
+func show_message(text: String, seconds := 0.0, items := {}) -> void:
+	var message := {"text": text, "items": items, "age": 0.0, "seconds": 0.0}
+	for i in _messages.size():
+		if _messages[i].text == text and _messages[i].items == items:
+			message = _messages.pop_at(i)
+			break
+	message.seconds = float(message.age) + maxf(seconds, read_seconds(text))
+	_messages.append(message)
+	_trim_messages()
+
+
+## What a supply crate gave, one row per item.
+func show_crate(gift: Array[String]) -> void:
+	var counts := {}
+	for item in gift:
+		counts[item] = int(counts.get(item, 0)) + 1
+	show_message(CRATE_OPENED, CRATE_SECONDS, counts)
+
+
+func drop_message(text: String) -> void:
+	_messages.assign(_messages.filter(func(m: Dictionary) -> bool: return m.text != text))
+
+
+## The text of the newest message toast ("" when none).
 func message_toast() -> String:
-	return _msg_text if _msg_time > 0.0 else ""
+	return "" if _messages.is_empty() else str(_messages.back().text)
+
+
+func _age_messages(delta: float) -> void:
+	for i in mini(_messages.size(), MESSAGES_MAX):
+		_messages[i].age = float(_messages[i].age) + delta
+	_messages.assign(_messages.filter(func(m: Dictionary) -> bool: return m.age < m.seconds))
+	_trim_messages()
+
+
+## A full stack makes room by ending its oldest message that has had PUSH_AFTER_SECONDS. A crate's list stays.
+func _trim_messages() -> void:
+	while _messages.size() > MESSAGES_MAX:
+		var old := -1
+		for i in MESSAGES_MAX:
+			if old < 0 and _messages[i].items.is_empty() and float(_messages[i].age) >= PUSH_AFTER_SECONDS:
+				old = i
+		if old < 0:
+			return
+		_messages.remove_at(old)
 
 
 ## The status toast of player `i` ("Burner: no fuel ..."), "" when none is showing.
@@ -871,7 +919,7 @@ func _process(delta: float) -> void:
 	if not _signal_shown and not players.is_empty() and players[0].world and players[0].world.colony.signal_sent:
 		_signal_shown = true
 		show_big(SignalSpire.MESSAGE)
-	_msg_time -= delta
+	_age_messages(delta)
 	if not players.is_empty() and players[0].world:
 		status_block.grid = players[0].world.power
 		status_block.focus = players[0].world.building_at(players[0].target_cell)
@@ -973,7 +1021,8 @@ func _update_status_toasts(delta: float) -> void:
 			continue
 		if _info_target[i] != b:
 			_info_target[i] = b
-			_info_time[i] = TOAST_SECONDS
+			_info_seconds[i] = read_seconds(b.info_text())
+			_info_time[i] = _info_seconds[i]
 		_info_time[i] -= delta
 		var text := b.info_text()
 		_info_text[i] = "" if text == b.display_name() else text  # the name tag already says the name
@@ -1193,7 +1242,7 @@ func _draw_toasts(view: Vector2) -> void:
 		var fade := 1.0
 		if text == "":
 			text = status_toast(i)
-			fade = clampf(minf(_info_time[i], TOAST_SECONDS - _info_time[i]) / TOAST_FADE, 0.0, 1.0) if text != "" else 0.0
+			fade = clampf(minf(_info_time[i], _info_seconds[i] - _info_time[i]) / TOAST_FADE, 0.0, 1.0) if text != "" else 0.0
 		if text == "":
 			continue
 		var cost: Array[Dictionary] = []
@@ -1206,15 +1255,27 @@ func _draw_toasts(view: Vector2) -> void:
 		var h := _toast_height(rows)
 		_paint_toast(rows, Vector2(BADGE_MARGIN, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
-	if _msg_time > 0.0 and _msg_text != "":
-		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
-		var rows := toast_rows(_msg_text)
+	# the newest at the bottom, older ones above it
+	for i in range(mini(_messages.size(), MESSAGES_MAX) - 1, -1, -1):
+		var m: Dictionary = _messages[i]
+		var fade := clampf(minf(m.age, m.seconds - m.age) / TOAST_FADE, 0.0, 1.0)
+		var rows := message_rows(m.text, m.items)
 		var h := _toast_height(rows)
 		var x := (view.x - _toast_width(rows)) * 0.5
 		for panel in building_panels:
 			if panel.visible:
 				x = maxf(x, panel.get_rect().end.x + UiSpace.M)
 		_paint_toast(rows, Vector2(x, base - row - h), MenuTheme.SUN, fade)
+		row += h + TOAST_GAP
+
+
+## A message's text rows, then one row per item with its icon, count and name.
+static func message_rows(text: String, items: Dictionary) -> Array[Array]:
+	var rows := toast_rows(text)
+	for item: String in items:
+		var row: Array[Dictionary] = [{"icon": item, "text": "%d %s" % [items[item], Items.item_name(item)], "color": MenuTheme.TEXT}]
+		rows.append(row)
+	return rows
 
 
 ## A toast's lines as rows of tag parts. A shortage gets its material's icon, and `cost` (Buildings.cost_lines)

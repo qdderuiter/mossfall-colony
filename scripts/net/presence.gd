@@ -71,8 +71,8 @@ func _watch_host(silent_ms: int) -> void:
 	var hud: Node = _session.followed_run().hud
 	if waiting:
 		hud.call("show_message", WAITING_TEXT, SILENCE_MS / 1000.0)  # up until the host speaks or is given up
-	elif hud.call("message_toast") == WAITING_TEXT:
-		hud.call("show_message", "", 0.0)
+	else:
+		hud.call("drop_message", WAITING_TEXT)
 
 
 ## Still here: client to host, and the host back to each client that has loaded. Unreliable, because the next beat makes

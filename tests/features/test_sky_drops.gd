@@ -8,6 +8,7 @@ const NO_CELL := Vector2i(-1, -1)
 
 func _run_tests() -> bool:
 	await _test_sky_drops()
+	await _test_messages_stay()
 	await _test_sky_drop_rules()
 	await _test_sky_drops_coop()
 	return true
@@ -76,6 +77,60 @@ func _test_sky_drops() -> void:
 	old.weather.erase("sky_fallen")
 	world.restore(old)
 	check(world.sky_drops.drops.is_empty() and _base_records(world) == bases, "a save from before sky drops loads without any")
+	await _leave(main)
+
+
+## Messages and crate contents stay long enough to read (#1265).
+func _test_messages_stay() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var hud = main.hud
+	hud.set_process(false)  # the test steps the toasts' clock
+
+	var long := "Azure crystal: " + "cool and still as deep lake water. ".repeat(3)
+	hud.show_message("Saved")
+	hud._process(4.9)
+	var short_up: bool = hud.message_toast() == "Saved"
+	hud._process(0.2)
+	var short_gone: bool = hud.message_toast() == ""
+	hud.show_message(long)
+	hud._process(hud.read_seconds(long) - 0.1)
+	var long_up: bool = hud.message_toast() == long
+	hud._process(0.2)
+	check(short_up and short_gone and hud.read_seconds("Saved") == 5.0 and hud.read_seconds(long) > 5.0
+		and long_up and hud.message_toast() == "",
+		"a message stays 5 s, and longer the longer it is (%d characters: %.1f s)" % [long.length(), hud.read_seconds(long)])
+
+	for i in hud.MESSAGES_MAX:
+		hud.show_message("First %d" % i)
+	hud._process(2.9)
+	hud.show_message("Newer")
+	var texts := func() -> Array: return hud._messages.map(func(m: Dictionary) -> String: return m.text)
+	var waited: bool = texts.call().size() == hud.MESSAGES_MAX + 1 and texts.call()[0] == "First 0"
+	hud._process(0.2)
+	check(waited and not "First 0" in texts.call() and texts.call().size() == hud.MESSAGES_MAX and hud.message_toast() == "Newer",
+		"a new message waits instead of pushing out one that was up for less than 3 s")
+	hud._process(60.0)
+	hud._process(60.0)
+
+	_start_event(world, "supply_drop")
+	_fall(world)
+	var cell := _cell_of_kind(world, SkyEvents.CRATE)
+	var gift := world.sky_drops.gift_at(cell)
+	hud._messages.clear()
+	main.coop.player(1).global_position = world.center_of(cell)
+	world.sky_drops.update(STEP)
+	var listed := {}
+	for row: Array in hud.message_rows(hud._messages[0].text, hud._messages[0].items).slice(1):
+		listed[row[0].icon] = int(str(row[0].text))
+	var all := gift.all(func(item: String) -> bool: return listed.get(item, 0) == gift.count(item))
+	for i in hud.MESSAGES_MAX + 2:
+		hud.show_message("Other %d" % i)
+	hud._process(4.0)
+	hud._process(3.9)
+	var still: bool = hud._messages.any(func(m: Dictionary) -> bool: return m.text == hud.CRATE_OPENED)
+	check(not gift.is_empty() and all and still,
+		"an opened supply crate lists every item with its icon and count for at least 8 s (%s)" % [listed])
 	await _leave(main)
 
 
