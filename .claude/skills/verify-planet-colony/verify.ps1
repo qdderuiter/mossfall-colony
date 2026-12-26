@@ -38,6 +38,7 @@ $ChecksFailedExit = 1                # the test runner's exit code after a full 
 # Short on purpose: a co-op test nests its client's user folder inside its own, and a Windows path ends at 260 characters.
 $UserDirRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\u'
 $UserDirKeepHours = 24               # longer than any run lasts, so an older folder is from a run stopped from outside
+$QuietAreas = @('place_stroke')    # frame-time checks that a suite of several shards cannot hold, see Invoke-SuiteJobs
 $ShardMaxMinutes = 120               # one shard holding every area takes about an hour on the owner's PC
 $ShardWaitMinutes = 240              # on a PC short of RAM the shards run one after another
 $PollSeconds = 1
@@ -201,6 +202,42 @@ function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir, [s
     return $job
 }
 
+# Runs the areas of a suite as jobs, stores the passes and returns the jobs that decide the result, with the areas that
+# had to run again. Checks against the clock (frame budgets, co-op clocks) can fail when shards crowd the CPU. So an
+# area with a failure runs once more on a quiet PC, and only a failure there too fails the suite. $QuietAreas fail there
+# nearly always: two or more shards leave them out, and they run once, in that same quiet job.
+function Invoke-SuiteJobs([string]$ToRun, [int]$Shards, [string]$Tier, [string]$GodotVersion, [string]$KeysFile, [string]$EvidenceDir) {
+    $areas = @($ToRun -split ',')
+    $Shards = [Math]::Max(1, [Math]::Min($Shards, $areas.Count - 1))  # smoke runs in every shard
+    $held = @()
+    if ($Shards -ge 2) {
+        $held = @($areas | Where-Object { $_ -in $QuietAreas })
+        $areas = @($areas | Where-Object { $_ -notin $QuietAreas })
+        $Shards = [Math]::Max(1, [Math]::Min($Shards, $areas.Count - 1))
+    }
+    $picks = "tier=$Tier area=$($areas -join ',')"
+    $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $EvidenceDir })
+    Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is full (jobs or free RAM)"
+    Wait-ComputeJobs $jobs { param($done) Complete-SuiteJob $done $EvidenceDir }
+    Save-PassedAreas $GodotVersion $KeysFile $jobs $EvidenceDir
+    $failedJobs = @($jobs | Where-Object { -not $_.Passed })
+    $retried = @()
+    # A shard that failed without a failed check (crash, parse error, no slot) is not run again.
+    if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.FailedAreas })) {
+        $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
+        $jobs = @($jobs | Where-Object { $_.Passed })
+    }
+    $quiet = @($held + $retried | Select-Object -Unique)
+    if ($quiet) {
+        Write-Host "quiet: $($quiet -join ',') once, when at most 2 other jobs run"
+        $job = Start-SuiteJob 'quiet' "tier=$Tier area=$($quiet -join ',')" $EvidenceDir -Quiet
+        Wait-ComputeJobs @($job) { param($done) Complete-SuiteJob $done $EvidenceDir }
+        Save-PassedAreas $GodotVersion $KeysFile @($job) $EvidenceDir
+        $jobs = @($jobs) + $job
+    }
+    return [pscustomobject]@{ Jobs = $jobs; Retried = $retried }
+}
+
 # Takes in a finished job: copies its log to the evidence, says how it went and removes what only the run needed.
 function Complete-SuiteJob([object]$Job, [string]$EvidenceDir) {
     $Job.Done = $true
@@ -298,23 +335,9 @@ switch ($Cmd) {
             exit 0
         }
         if ($Shards -le 0) { $Shards = [int](& powershell -NoProfile -File $Compute -SlotsOf suite) }
-        $picks = "tier=$Tier area=$toRun"
-        $Shards = [Math]::Max(1, [Math]::Min($Shards, ($toRun -split ',').Count - 1))  # smoke runs in every shard
-        $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $dir })
-        Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is full (jobs or free RAM)"
-        Wait-ComputeJobs $jobs { param($done) Complete-SuiteJob $done $dir }
-        Save-PassedAreas $godotVersion $keysFile $jobs $dir
-        $failedJobs = @($jobs | Where-Object { -not $_.Passed })
-        $retried = @()
-        # Checks against the clock (frame budgets, co-op clocks) fail when the shards crowd the CPU. So the areas with
-        # a failure run once more on a quiet PC, and only a failure there too fails the suite.
-        if ($failedJobs -and -not ($failedJobs | Where-Object { -not $_.FailedAreas })) {
-            $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
-            Write-Host "retry: $($retried -join ',') once more, when at most 2 other jobs run"
-            $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir -Quiet)
-            Wait-ComputeJobs $jobs { param($done) Complete-SuiteJob $done $dir }
-            Save-PassedAreas $godotVersion $keysFile $jobs $dir
-        }
+        $suite = Invoke-SuiteJobs $toRun $Shards $Tier $godotVersion $keysFile $dir
+        $jobs = $suite.Jobs
+        $retried = $suite.Retried
         Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
         Write-Host "evidence: $dir"
         if ($jobs | Where-Object { $_.Exit -eq $SlotBusyExit }) { Write-Host 'RESULT: a shard got no compute slot; run it again'; exit $SlotBusyExit }
