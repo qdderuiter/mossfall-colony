@@ -2,7 +2,7 @@ class_name Scanner
 extends RefCounted
 ## Handheld resource scanner: fires an expanding 1.2 s ground pulse every 6 s, reveals deposits within
 ## 30 cells (45 once upgraded with a focus lens), lights up floating icons for 20 s, and points to the
-## nearest unseen mineral. Pure state and queries, no scene nodes.
+## nearest unseen mineral, or to the nearest deposit of the `choice`d one at any distance. Pure state and queries, no scene nodes.
 
 signal pulsed(origin: Vector2i, range_cells: int, found: Array[Vector2i], arrow: Vector2i)
 signal deposit_pinged(cell: Vector2i, deposit_type: String)
@@ -19,6 +19,7 @@ const MIN_DIR_LEN_SQ := 0.001  # minimum squared px distance for a valid directi
 const RARE_MINERALS: Array[String] = ["crystal", "gold", "uranium", "titanium", "lithium"]  # highlighted finds
 
 var upgraded := false  # true once a focus lens has been fitted
+var choice := ""  # the mineral deposit the player picked, "" for none; not saved
 var bonus_cells := 0  # added to the range by the carrier's perk
 var cooldown_left := 0.0  # game seconds remaining until the next pulse
 var ring_age := -1.0  # 0..RING_DURATION while the ring is expanding; < 0 when finished
@@ -99,6 +100,21 @@ static func nearest_unseen_mineral(world: World, origin: Vector2i) -> Vector2i:
 	return best_unseen if best_unseen != NO_CELL else best_unmarked
 
 
+## The nearest deposit of `type` from `origin`, at any distance, or NO_CELL.
+static func nearest_of(world: World, origin: Vector2i, type: String) -> Vector2i:
+	var best := NO_CELL
+	var best_d2 := -1
+	for c: Vector2i in world.gen.deposits:
+		var dtype: String = world.gen.deposits[c].type
+		if dtype != type:
+			continue
+		var d2 := (c - origin).length_squared()
+		if best == NO_CELL or d2 < best_d2 or (d2 == best_d2 and _cell_before(c, best)):
+			best = c
+			best_d2 = d2
+	return best
+
+
 ## Effective scan radius in cells (45 once upgraded or while holding a focus lens, else 30).
 func range_cells(inv: Inventory = null) -> int:
 	if upgraded or (inv != null and inv.count(LENS_ITEM) > 0):
@@ -148,7 +164,13 @@ func pulse(world: World, origin: Vector2i, inv: Inventory = null, origin_px := V
 			pings[c].chimed = true
 			deposit_pinged.emit(c, dtype)
 	last_revealed = found
-	arrow_target = nearest_unseen_mineral(world, origin)
+	if choice == "":
+		arrow_target = nearest_unseen_mineral(world, origin)
+	else:
+		arrow_target = nearest_of(world, origin, choice)
+		if arrow_target != NO_CELL:
+			world.prospected.erase(arrow_target)  # the newest mark heads the deposit list
+			world.prospected[arrow_target] = choice
 	arrow_time_left = PING_DURATION if arrow_target != NO_CELL else 0.0
 	pulsed.emit(origin, reach, found, arrow_target)
 	return found

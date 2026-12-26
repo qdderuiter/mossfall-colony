@@ -81,6 +81,7 @@ func _test_requests() -> void:
 	await _test_use_key_on_machine(main, field)
 	await _test_naming(main, field)
 	await _test_lens_scan(main, field)
+	await _test_ore_choice(main, field)
 	await _test_edge_of_range(main, field)
 	await _test_row_range(main, field)
 	await _test_stroke_runs_out(main, field)
@@ -1128,6 +1129,31 @@ func _test_lens_scan(main: Node, field: Vector2i) -> void:
 	var drawn: int = (await _ask("screen")).get("scan_range", 0)
 	check(guest.scanner.pulse_range == Scanner.LENS_RANGE and drawn == Scanner.LENS_RANGE,
 		"the first scan after fitting a focus lens reaches 45 cells on the client as on the host (host %d, client %d)" % [guest.scanner.pulse_range, drawn])
+
+
+## #1009: the guest picks an ore on the client, and the pulse the host fires for it points there and marks it.
+func _test_ore_choice(main: Node, field: Vector2i) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	guest.inventory.clear()
+	guest.inventory.add(Scanner.ITEM, 1)
+	await _place_guest(main, field + Vector2i(1, 1), Vector2.RIGHT)
+	await _second()  # the client hears of the scanner in its bag
+	await _tap("p1_scan_ore")
+	await _tap("p1_down")
+	await _tap("p1_use")
+	var type := OreScreen.minerals_of(world)[0]
+	var target := Scanner.nearest_of(world, world.cell_of(guest.global_position), type)
+	world.prospected.clear()
+	guest.scanner.cooldown_left = 0.0
+	await _tap("p1_scan")
+	await _second()
+	var theirs := await _ask("screen")
+	var marks: Array = theirs.get("marks", [])
+	check(theirs.get("ore") == type and guest.scanner.choice == type and theirs.get("arrow") == target
+		and guest.scanner.arrow_target == target and world.prospected.get(target, "") == type and marks.has(target),
+		"a joined player picks an ore: the host's pulse marks the nearest one and the client's arrow points to it (%s, %s, host %s, client %s)" % [
+		type, target, guest.scanner.arrow_target, theirs.get("arrow")])
 
 
 ## #684: a row whose start is past the build range places nothing, as a press past it does.
