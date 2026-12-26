@@ -35,7 +35,7 @@ func run() -> bool:
 	return true
 
 
-const TOAST_WAIT := 4.0  # seconds that outlast any HUD toast
+const TOAST_WAIT := 12.0  # seconds that outlast any HUD toast
 
 
 ## A panel only this test knows: its row puts it straight over the minimap, which is under the world map.

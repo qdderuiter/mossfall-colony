@@ -179,7 +179,7 @@ const DEPOT_DEMO_STOCK := {"iron_ore": 200, "coal": 60}
 const DEPOT_DEMO_DRIVE := 3.4  # game seconds of hauling before the shot: loaded and on the way
 const BEACON_OFFSETS: Array[Vector2i] = [Vector2i(-4, 1), Vector2i(1, -2)]  # cells from the demo drill
 ## Where the player stands, in cells from the centre of the crash pod's cell (just left of the silo).
-const TOAST_HOLD := 1.5  # seconds left on a toast that is fully faded in (HUD.TOAST_SECONDS is 2.5)
+const TOAST_HOLD := 1.5  # the age in seconds that shows a message toast fully faded in
 const COLONY_PLAYER := Vector2(-5.9, 1.6)
 const COLONY_SLACK := 2  # cells a building may move from its listed anchor when that is blocked
 const HANDOFF_WIDTH := 7  # cells the handoff=1 row needs, ghost included
@@ -536,7 +536,7 @@ func _ready() -> void:
 		_face_empty_burner(main)
 	if args.has("msg") or args.get("burner", "0") == "1":
 		await get_tree().process_frame
-		main.hud._msg_time = TOAST_HOLD  # fully faded in, whatever the frame time
+		_hold_messages(main)  # fully faded in, whatever the frame time
 		if args.get("burner", "0") == "1":
 			main.hud._info_time[0] = TOAST_HOLD
 		await get_tree().process_frame
@@ -556,7 +556,7 @@ func _ready() -> void:
 		var dt := frac * Scanner.RING_DURATION
 		sp.scanner.tick(dt, main.world)
 		main.world.terrain_view.step_scan_rings(dt)
-		main.hud._msg_time = TOAST_HOLD
+		_hold_messages(main)
 		main.hud._panel.queue_redraw()
 		main.hud.deposit_list.refresh()
 		await get_tree().process_frame
@@ -2365,6 +2365,11 @@ func _set_weather(id: String, hours_in: float) -> void:
 	var hours := Weather.start_hour(id, day) + hours_in
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
 	GameClock.sync_day()
+
+
+func _hold_messages(main: Node) -> void:
+	for m: Dictionary in main.hud._messages:
+		m.age = TOAST_HOLD
 
 
 func _watch_sky_drop(main: Node, frames: int) -> void:
