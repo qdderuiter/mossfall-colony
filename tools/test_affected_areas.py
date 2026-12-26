@@ -51,7 +51,7 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_several_files_give_the_union(self):
         files = ["scripts/ui/trade_dialog.gd", "scripts/world/finds_view.gd", "scripts/world/finds_view.gd.uid"]
-        self.assertEqual(pick(files), "finds,four_players,game_version,menus,trade,trade_items")
+        self.assertEqual(pick(files), "dialog_style,finds,four_players,game_version,menus,trade,trade_items")
 
     def test_areas_that_read_a_whole_folder_join_its_mapped_files(self):
         for pattern in AREAS_BY_PATH:
