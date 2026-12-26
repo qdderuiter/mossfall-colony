@@ -283,6 +283,18 @@ func _test_pause_card_over_tags() -> void:
 		await get_tree().process_frame
 	check(tag.call() and not card.visible and bubbles._canvas.is_visible_in_tree(),
 		"resuming hides the card and keeps the machine tag and settler bubbles showing")
+	var fishing: FishingHud = hud.fishing_hud
+	p.inventory.add(Fishing.ROD, 1)  # without a rod the running game pulls the line in
+	var bars: Array[int] = []
+	for speed: int in [1, 0, 1]:
+		p.fishing.state = Fishing.State.BITE
+		p.fishing._window_left = 60.0  # a staged bite has no window of its own
+		GameClock.set_speed_index(speed)
+		for i in 2:
+			await get_tree().process_frame
+		bars.append(fishing.bars_drawn)
+	p.fishing.state = Fishing.State.IDLE
+	check(bars == ([1, 0, 1] as Array[int]), "the reel-in prompt leaves the screen while paused and returns on resume (%s)" % [bars])
 	await _free_run(main)
 
 
