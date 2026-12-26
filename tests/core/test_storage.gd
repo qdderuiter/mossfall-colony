@@ -151,7 +151,7 @@ func _test_take_and_load() -> void:
 	var burner_kept := p.inventory.count("coal") == COAL and burner.fuel_count() == 0
 	var burner_hint := burner.use_hint(p)
 	await _tap_key(KEY_F)
-	check(crate_took and crate_stored and burner_kept and burner_hint == "F: load coal" and p.inventory.count("coal") == 0 and burner.is_burning(),
+	check(crate_took and crate_stored and burner_kept and burner_hint == "Space: open to load coal" and p.inventory.count("coal") == 0 and burner.is_burning(),
 		tag + "crates and the burner follow the same split (%s %s %s %s)" % [crate_took, crate_stored, burner_kept, burner_hint])
 	p.screen = null  # use opened the burner's panel (#1127)
 	var open_cell := _spot_near(world, "crate", pod.cell + Vector2i(0, 6))

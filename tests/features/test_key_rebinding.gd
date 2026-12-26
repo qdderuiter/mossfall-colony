@@ -120,7 +120,7 @@ func _test_key_hints() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	InputSetup.rebind("p1_load", KEY_J)
+	InputSetup.rebind("p1_use", KEY_J)
 	InputSetup.rebind("toggle_help", KEY_F7)
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(12, 12)))
 	p.inventory.add("regolith", 1)
@@ -130,10 +130,10 @@ func _test_key_hints() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var goal_shown: bool = main.hud.colony_log.find_children("*", "Label", true, false).any(
-		func(label: Label) -> bool: return "press J to auto-load" in label.text)
+		func(label: Label) -> bool: return "press J, then pick iron ore" in label.text)
 	var help: String = main.hud.help_text()
-	check(prompt.begins_with("Space: open · J: store what you carry")
-			and chip.begins_with("[Space] open  [J] Store") and goal_shown
+	check(prompt.begins_with("J: open")
+			and chip.begins_with("[J] open") and goal_shown
 			and "close  F7" in help and main.hud.badge_text().begins_with("F7 help"),
 		"prompts, goal hints and the H help name the bound keys (%s | %s | goal=%s)" % [prompt, chip, goal_shown])
 	var saved_goal_pause := GameSettings.auto_pause_goal

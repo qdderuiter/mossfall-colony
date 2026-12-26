@@ -35,7 +35,7 @@ func _test_dead_ends() -> void:
 	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
-	check(pod.use_hint(p).contains("F: store what you carry") and pod.load_interact(p).begins_with("Stored"), tag + "free slots and a load still store")
+	check(pod.use_hint(p).begins_with("Space: open") and not pod.use_hint(p).contains("F:") and pod.load_interact(p).begins_with("Stored"), tag + "free slots and a load still store")
 	# machines: the panel says what it needs, what it can load and take, and has a way out
 	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
 	p.inventory = Inventory.new(8)
