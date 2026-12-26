@@ -150,7 +150,7 @@ AREAS_BY_PATH = {
     "scripts/ui/beacon_fade.gd": "hud",
     "scripts/ui/build_menu.gd": (
         "alerts build_menu building building_paint coop creative drill_deposit_label drone_restock first_minutes "
-        "gamepad hud pause paused_world requests shared_icons tutorial wishes"),
+        "gamepad goal_marker hud pause paused_world requests shared_icons tutorial wishes"),
     "scripts/ui/catch_card.gd": (
         "blueprint build_menu building coop creative event_dialog fishing four_players gamepad hud intro labels pause "
         "prediction remove_confirm requests settlers sit sleep storage tutorial"),
