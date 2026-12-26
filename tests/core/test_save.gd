@@ -5,7 +5,7 @@ extends "res://tests/test_base.gd"
 const PART_KEYS: Array[String] = ["forage", "finds", "poi", "forestry", "roads", "vents", "trucks", "fauna", "daily",
 	"letters", "trade", "charter"]
 const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops", "charter"]
-const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "forestry", "fauna"]
+const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "survey_map", "forestry", "fauna"]
 const TICK_EVERYWHERE: Array[String] = ["sky_drops"]
 const TICK_ON_HOST: Array[String] = ["trucks", "trade", "colony", "forage", "forestry", "fauna", "daily", "letters"]
 const FRAME := 0.016

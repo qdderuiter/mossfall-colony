@@ -2,7 +2,7 @@ class_name SurveyCaseView
 extends Node3D
 ## Draws the survey case of SurveyMap on the map until it is picked up, with its lamp blinking day and night.
 
-const MODEL := "res://assets/models/items/survey_case.glb"
+const MODEL := "res://assets/models/props/survey_case.glb"
 const BLINK_SECONDS := 1.6  # one bright phase and one dim phase
 const BRIGHT_PART := 0.55  # share of a blink the lamp is bright
 const DIM := 0.15  # lens and lamp in the dim phase, as a share of bright

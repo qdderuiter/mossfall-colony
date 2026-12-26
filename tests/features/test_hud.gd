@@ -11,6 +11,7 @@ func run() -> bool:
 	main.get_node("HUD").panel_roots += PackedStringArray(["res://tests/fixtures/hud_panels"])
 	add_child(main)
 	await get_tree().process_frame
+	main.world.survey_map.from_save(true)  # the checks below are about a HUD with its minimap
 	_test_panel_rows(main)
 	_test_found_panels(main)
 	_test_waiting_panels(main)
