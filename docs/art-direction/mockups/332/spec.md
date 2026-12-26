@@ -87,4 +87,7 @@ Built in the same colony hardware family (`IVORY` / `CHARCOAL` / `BRUSHED` / `OR
 
 ## Accepted deviations (owner)
 
-None yet.
+- **2026-12-26 (PR #1188, Loop A/B cap):** Accepted the remaining Loop A proportion/palette deltas, wreck overall height, and Loop B brightness margin for both models:
+  - **Mockups vs `spec.md` (Loop A):** Both models follow `spec.md`'s table heights (`1.46 m` station roof, `2.90 m` dish top) while the AI mockups draw taller elevations (station elevations `0.64–0.70` vs `1.21–1.33`, game `0.77` vs `0.94`, ivory `13–15%` / charcoal `77–81%`; wreck elevations `0.57–0.63` vs `0.73–0.77`, three-quarter heading offset, and soil colour counted as orange `34%` vs `23%`).
+  - **Wreck overall height:** `2.05 m` vs `1.68 m` in `spec.md` (the capsule hull tops out at `~1.69 m`; the beacon masts and dislodged bay cap rise above it).
+  - **Loop B brightness:** 3 Godot cells measure `15–16%` brighter than Blender (at/just over the provisional `15%` bar; the unchanged silo also reads `+8–10%` brighter in Godot under flat ambient lighting).

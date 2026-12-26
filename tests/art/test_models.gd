@@ -441,8 +441,35 @@ func _test_poi_models() -> void:
 		model.free()
 
 
+## The two colony points of interest (#332): 3x3 cells, on the ground, and no costlier to draw than the silo.
+func _test_colony_poi_models() -> void:
+	const HALF_M := 1.5 * Space.CELL_M
+	const HEIGHTS_M := {"poi_wreck": Vector2(1.5, 2.1), "poi_survey_station": Vector2(2.7, 3.0)}
+	var silo := _model_stats("buildings/silo")
+	for id: String in HEIGHTS_M:
+		var path := "res://assets/models/buildings/%s.glb" % id
+		check(ResourceLoader.exists(path), id + " loads")
+		if not ResourceLoader.exists(path):
+			continue
+		var stats := _model_stats("buildings/" + id)
+		var bounds: AABB = stats.bounds
+		var heights: Vector2 = HEIGHTS_M[id]
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and bounds.end.y >= heights.x and bounds.end.y <= heights.y
+			and maxf(-bounds.position.x, bounds.end.x) <= HALF_M and maxf(-bounds.position.z, bounds.end.z) <= HALF_M,
+			"%s stands on the ground within 3x3 cells: %s" % [id, bounds])
+		check(stats.slots <= silo.slots and stats.triangles <= silo.triangles * 3 / 2,
+			"%s costs %d surfaces and %d triangles against the silo's %d and %d"
+			% [id, stats.slots, stats.triangles, silo.slots, silo.triangles])
+	var station := ModelLoader.instance("res://assets/models/buildings/poi_survey_station.glb")
+	var led := station.find_child("emit_console", true, false) as MeshInstance3D
+	check(led != null and (led.mesh.surface_get_material(0) as StandardMaterial3D).emission_enabled,
+		"poi_survey_station keeps its dim emit_console")
+	station.free()
+
+
 func _test_models() -> void:
 	_test_poi_models()
+	_test_colony_poi_models()
 	_test_garden_models()
 	_test_fishing_models()
 	_test_bulletin_board()
