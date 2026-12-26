@@ -26,6 +26,11 @@ const SPECIES := {
 			"alert": "alert", "gallop": "gallop", "rest": "rest"},
 	},
 }
+const WORLD_PART := {"key": "fauna", "setup": [World.Setup.ON_WORKER, 60],
+	"tick": [World.Tick.ON_HOST, 60, World.Clock.GAME],
+	"blocks": [10, 50],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 20, "default": [],
+	"shape": [{"home?": SnapshotShape.CELL}]}
 const NO_CELL := Vector2i(-1, -1)
 const FOOTPRINT := Vector2i(1, 2)  # cells at spawn: the home cell and the one south of it
 const POD_CLEAR_CELLS := 30.0  # no home closer than this to the crash site
@@ -175,6 +180,10 @@ func animal_at(c: Vector2i) -> Animal:
 	return null
 
 
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "An animal is standing there" if animal_at(cell) != null else ""
+
+
 ## Logic position (px) of the middle of the body.
 func position_of(a: Animal) -> Vector2:
 	if a.mirrored_at.is_finite():
@@ -191,6 +200,10 @@ func facing_of(a: Animal) -> Vector2:
 		return a.mirrored_facing
 	var ahead := a.cell - a.tail if a.next == NO_CELL else a.next - a.cell
 	return Vector2(ahead).normalized()
+
+
+func update(dt: float) -> void:
+	step(dt, world.get_tree().get_nodes_in_group("players"))
 
 
 ## One tick of game time for every animal. `people` are the colonists (global_position and velocity).

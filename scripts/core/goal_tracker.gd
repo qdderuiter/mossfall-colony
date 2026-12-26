@@ -127,7 +127,7 @@ func current_chapter() -> int:
 	return Goals.chapter_count() + 1
 
 
-## Unfinished goals of the open chapter in table order, then optional ones left open by earlier chapters.
+## Unfinished goals of the open chapter in table order, then those left open by earlier chapters (see `left_over_goals`).
 func active_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g in Goals.in_chapter(current_chapter()):
@@ -155,6 +155,28 @@ func next_goal() -> Dictionary:
 
 func is_done(id: String) -> bool:
 	return done.has(id)
+
+
+## Is goal `id` still to do, with its chapter reached?
+func is_waiting(id: String) -> bool:
+	return not done.has(id) and int(Goals.row(id).chapter) <= current_chapter()
+
+
+## `Goals.hint_of`, led by who asks for what while the wish goal is open and a wish is up. The wish that lapses
+## first is named: host and co-op client hold the same settlers, not always in the same order.
+func hint_of(g: Dictionary) -> String:
+	var hint := Goals.hint_of(g)
+	if g.id != "first_wish" or done.has(g.id):
+		return hint
+	var asker: Settler = null
+	for s in world.colony.settlers:
+		if s.wish != "" and (asker == null or s.wish_until < asker.wish_until
+				or (s.wish_until == asker.wish_until and s.settler_name < asker.settler_name)):
+			asker = s
+	if asker == null:
+		return hint
+	var wanted: String = Wishes.row(asker.wish).text
+	return "%s asks for %s%s. %s" % [asker.settler_name, wanted.left(1).to_lower(), wanted.substr(1), hint]
 
 
 func is_medal_done(id: String) -> bool:
@@ -199,7 +221,18 @@ static func _last_day(ids: Array, finished: Dictionary) -> int:
 
 ## Something happened that a goal may be waiting for (`GoalTracker.note("settler_arrived")`).
 func note(event: String, n := 1) -> void:
+	_reset_on(event)
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "event", event), n)
+
+
+## Starts the count of every unfinished goal that `event` resets over.
+func _reset_on(event: String) -> void:
+	if paused or world.mirror_mode:
+		return
+	for g in Goals.GOALS:
+		if not done.has(g.id) and g.check.get("reset") == event and int(progress.get(g.id, 0)) > 0:
+			progress[g.id] = 0  # not erased: a co-op client only takes over the entries it is sent
+			changed.emit()
 
 
 func _on_mined(_cell: Vector2i, item: String) -> void:
@@ -277,6 +310,8 @@ func _set_counter(counts_table: Dictionary, id: String, value: int, target: int)
 
 ## The current value of a goal's counter.
 func _measure(g: Dictionary) -> int:
+	if g.id == "first_wish" and world != null and world.colony.wishes.none_possible():
+		return Goals.count_of(g)  # nothing is left to ask for, so the chapter must not wait for it
 	return _measure_check(g.check, str(g.id), progress)
 
 
@@ -291,6 +326,8 @@ func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary)
 			return _built([c.id])
 		"build_any":
 			return _built(c.ids)
+		"grid":
+			return 1 if _on_pod_grid(c.id) else 0
 		"settlers":
 			return world.colony.settlers.size() if world != null else 0
 		"stock":
@@ -330,6 +367,14 @@ func _stored(item: String) -> int:
 		if b.is_storage() and b.storage != null:
 			n += b.storage.count(item)
 	return n
+
+
+## Does a building `id` share a power network with the crash pod?
+func _on_pod_grid(id: String) -> bool:
+	if world == null:
+		return false
+	var net := world.power.net_of(world.find_building("crash_pod"))
+	return net != null and net.members.any(func(b: Building) -> bool: return Buildings.counts_as(b.id, id))
 
 
 func _built(ids: Array) -> int:
@@ -462,6 +507,10 @@ func from_save(d: Dictionary) -> void:
 	for id: String in m_counts:
 		if not Medals.row(id).is_empty():
 			medal_progress[id] = int(m_counts[id])
+	for g in Goals.GOALS:
+		var medal: String = g.get("medal", "")
+		if medals_done.has(medal) and not done.has(g.id):
+			done[g.id] = medals_done[medal]
 	_silent = d.is_empty() or not d.has("medals_done")
 	refresh()
 	_silent = false

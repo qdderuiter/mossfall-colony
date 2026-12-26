@@ -181,39 +181,32 @@ func _test_toggle_saves_and_upgrade() -> void:
 	var hub := _place(HUB) as DroneHub
 	var smelter := _place("smelter") as Machine
 	_place("silo").storage.add(ORE, PLENTY)
-	# The upgrade happens with a drone under way, cargo in the hub and paint on it.
+	# The upgrade happens with a drone under way and paint on the hub.
 	var fleet := hub.drones.duplicate()
 	(fleet[0] as Drone).cargo_id = PLATE
 	(fleet[0] as Drone).cargo = 4
-	hub.storage.add("coal", 3)
 	hub.set_paint("ff8800")
 	var refused := hub.prev_interact(_player)
 	var price: Dictionary = Buildings.upgrade_of(HUB).cost
 	_give(price)
 	hub.prev_interact(_player)
 	var paid := price.keys().all(func(item: String) -> bool: return _player.inventory.count(item) == 0)
-	var kept := hub.drones.slice(0, 3) == fleet and (fleet[0] as Drone).cargo == 4 and hub.storage.count("coal") == 3 and hub.has_paint()
+	var kept := hub.drones.slice(0, 3) == fleet and (fleet[0] as Drone).cargo == 4 and hub.has_paint()
 	check(refused.begins_with("Need") and paid and kept and hub.id == HUB_MK2 and hub.drones.size() == 5 and hub.carry() == 15 and hub.power_use() == 4.0
 		and hub.build_cost() == {"regolith": 18, "iron_plate": 24, "circuit": 3},
-		"upgrading a placed hub charges the difference and keeps its drones, cargo, storage and paint (%s)" % hub.build_cost())
+		"upgrading a placed hub charges the difference and keeps its drones, cargo and paint (%s)" % hub.build_cost())
 
 	(fleet[0] as Drone).cargo = 0
 	var on := _bound_for(_claim_and_drop(hub), smelter)
 	smelter.prev_interact(_player)
 	var off := _bound_for(_claim_and_drop(hub), smelter)
-	hub.prev_interact(_player)  # Q on a Mk2 steps the stock level: 1 to 2 batches
 	var machine_save: Dictionary = JSON.parse_string(JSON.stringify(smelter.to_save()))
-	var hub_save: Dictionary = JSON.parse_string(JSON.stringify(hub.to_save()))
 	smelter.auto_restock = true
-	hub.restock_batches = 1
 	smelter.from_save(machine_save)
-	hub.from_save(hub_save)
-	var loaded := not smelter.auto_restock and hub.restock_batches == 2
+	var loaded := not smelter.auto_restock
 	machine_save.erase("auto_restock")  # what a save from before #617 looks like
-	hub_save.erase("restock_batches")
 	smelter.from_save(machine_save)
-	hub.from_save(hub_save)
-	check(on == smelter.input_cap(ORE) and off == 0 and loaded and smelter.auto_restock and hub.restock_batches == 1 and smelter.recipe == PLATE,
+	check(on == smelter.input_cap(ORE) and off == 0 and loaded and smelter.auto_restock and smelter.recipe == PLATE,
 		"the auto-restock toggle stops the drones and survives a save; an old save without it loads with restocking on (%d, %d)" % [on, off])
 	await _stop()
 
@@ -228,10 +221,8 @@ func _test_coop_shares_drones() -> void:
 	await _start()
 	var hub := _place_mk2()
 	var smelter := _place("smelter") as Machine
-	var second := GameSession.character_for(2)
-	_main.spawn_player(2, second.suit, second.accent)
+	var other := _join_friend(_main)
 	await get_tree().process_frame
-	var other: Player = _main.get_node("Logic/Objects/Player2")
 	var before := smelter.to_save()
 	smelter.prev_interact(other)
 	var sent := BuildingStream._changed(before, smelter.to_save())
@@ -245,8 +236,16 @@ func _test_coop_shares_drones() -> void:
 	var stream := MoverStream.new()
 	var streamed: Array = stream._movers(_main).values().filter(func(entry: Array) -> bool: return entry[1] is Drone)
 	stream.free()
+	GameClock.set_speed_index(1)
+	var switches := [_player, other].map(func(p: Player) -> Array:
+		var page := MachinePage.new(MachineScreen.new(p, smelter))
+		page.icons = _main.hud.icons
+		page.refresh()
+		var shown := [page.refill_switch.is_on, page.refill_switch.why]
+		page.free()
+		return shown)
 	check(other.world == _player.world and streamed.map(func(entry: Array) -> Object: return entry[1]) == hub.drones
-		and smelter.use_hint(_player).contains("Q: Auto-restock") and smelter.use_hint(other).contains("PageUp: Auto-restock"),
+		and switches == [[false, ""], [false, ""]],
 		"both players share one fleet of %d drones, each streamed once, and one toggle per machine" % streamed.size())
 	await _stop()
 
@@ -304,7 +303,6 @@ func _test_ui_and_card() -> void:
 	check(not HUB_MK2 in menu.card_ids(), "the Mk2 card stays out of the menu until the colony has made a circuit")
 	_world.note_item("circuit")
 	var listed := HUB_MK2 in menu.card_ids()
-	var hint := hub.use_hint(_player)
 	# The card: point at the placed hub, pay the difference, and the same building is a Mk2.
 	_player.start_placing(HUB_MK2)
 	_player.cursor_cell = hub.cell + Vector2i(0, -1)
@@ -315,7 +313,7 @@ func _test_ui_and_card() -> void:
 	var ready := _player.ghost_error() == ""
 	_player.place_here()
 	_player.close_build()
-	check(hidden and listed and hint.contains("Q: Upgrade, 12 Iron plate + 3 Circuit") and aimed_off == "Point at a drone hub to upgrade it"
+	check(hidden and listed and aimed_off == "Point at a drone hub to upgrade it"
 		and broke == "Need 12 more Iron plate" and ready and _world.building_at(hub.cell) == hub and hub.id == HUB_MK2
 		and menu.icons.icon_for(HUB_MK2) != null,
 		"the build menu lists the Mk2 once a hub stands and a circuit was made, and its card upgrades that hub in place (%s; %s)" % [aimed_off, broke])
@@ -328,9 +326,9 @@ func _test_ui_and_card() -> void:
 	(_main.views.buildings.find_child("DroneRangeView", false, false) as DroneRangeView)._process(0.0)
 	var edge := hub.cell + Vector2i(DroneHub.RADIUS, 0)
 	var shown := _world.terrain_view.range_img.get_pixelv(edge).a > 0.0 and is_zero_approx(_world.terrain_view.range_img.get_pixelv(edge + Vector2i.RIGHT).a)
-	check(smelter.info_text().contains(why) and hub.idle_reason() == why + " (Smelter)" and hub.card_text().contains("0/5 drones active")
-		and Buildings.def(HUB_MK2).info.contains("Draws 4 power") and shown,
-		"the machine and the hub say what is missing, and the Z overlay shows the Mk2 range (%s)" % hub.idle_reason())
+	check(smelter.info_text().contains(why) and hub.status_line() == why + " (Smelter)" and hub.active_drones() == 0
+		and is_equal_approx(absf(Buildings.power_of(HUB_MK2)), 4.0) and shown,
+		"the machine and the hub say what is missing, and the Z overlay shows the Mk2 range (%s)" % hub.status_line())
 
 	var model: Node3D = _main.views.buildings._buildings[hub]
 	var recoloured := ModelLoader.mesh_instances(model).any(func(mi: MeshInstance3D) -> bool: return mi.get_surface_override_material(0) != null)

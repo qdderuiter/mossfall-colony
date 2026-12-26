@@ -1,6 +1,7 @@
 //! Turns the output of git, gh and the repo's scripts into what the page shows. No I/O.
 
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 /// The part of release-please-config.json that decides how notes are grouped.
 pub struct Section {
@@ -105,6 +106,38 @@ pub fn test_state(runs: &Value) -> &'static str {
         "passed"
     } else {
         "failed"
+    }
+}
+
+/// Remembers which commits of main were seen failing, so each is told about once.
+#[derive(Default)]
+pub struct TestWatch {
+    looked: bool,
+    failed: HashSet<String>,
+}
+
+impl TestWatch {
+    /// Takes the test state of main's head and returns what to notify. The first look only records: a failure
+    /// that was there when the window opened is on the screen, it did not just happen.
+    pub fn see(&mut self, head: &str, state: &str) -> Option<Value> {
+        let first = !std::mem::replace(&mut self.looked, true);
+        let new = state == "failed" && self.failed.insert(head.into());
+        let short = head.get(..8).unwrap_or(head);
+        (new && !first).then(|| notification("Tests on main failed", &format!("Commit {short}"), true))
+    }
+}
+
+fn notification(title: &str, text: &str, bad: bool) -> Value {
+    json!({ "ev": "notify", "title": title, "text": text, "bad": bad })
+}
+
+/// What to notify when release.ps1 ends. Stopping it and finding nothing to release are not news.
+pub fn release_notification(end: &Value) -> Option<Value> {
+    let tag = end["tag"].as_str().unwrap_or("The release");
+    match end["state"].as_str()? {
+        "done" => Some(notification(&format!("{tag} is released"), "The downloads are on GitHub.", false)),
+        "failed" => Some(notification("The release failed", "Mossfall Tools shows why.", true)),
+        _ => None,
     }
 }
 
@@ -233,6 +266,35 @@ mod tests {
             step = next_step(step, line);
             assert_eq!(step, expected, "{line}");
         }
+    }
+
+    #[test]
+    fn failing_tests_are_told_once_per_commit() {
+        let mut watch = TestWatch::default();
+        assert!(watch.see("aaaaaaaaaa", "passed").is_none());
+        assert!(watch.see("bbbbbbbbbb", "running").is_none());
+        assert_eq!(watch.see("bbbbbbbbbb", "failed").unwrap()["text"], "Commit bbbbbbbb");
+        assert!(watch.see("bbbbbbbbbb", "failed").is_none());
+        assert!(watch.see("bbbbbbbbbb", "running").is_none());
+        assert!(watch.see("bbbbbbbbbb", "failed").is_none());
+        assert!(watch.see("cccccccccc", "failed").is_some());
+    }
+
+    #[test]
+    fn a_failure_already_there_at_start_is_not_news() {
+        let mut watch = TestWatch::default();
+        assert!(watch.see("aaaaaaaaaa", "failed").is_none());
+        assert!(watch.see("aaaaaaaaaa", "failed").is_none());
+    }
+
+    #[test]
+    fn a_release_is_told_when_it_ends_released_or_failed() {
+        let done = release_notification(&json!({ "state": "done", "tag": "v1.4.0" })).unwrap();
+        assert_eq!(done["title"], "v1.4.0 is released");
+        assert_eq!(done["bad"], false);
+        assert_eq!(release_notification(&json!({ "state": "failed" })).unwrap()["bad"], true);
+        assert!(release_notification(&json!({ "state": "stopped" })).is_none());
+        assert!(release_notification(&json!({ "state": "nothing" })).is_none());
     }
 
     #[test]

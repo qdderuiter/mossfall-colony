@@ -2,10 +2,27 @@ extends "res://tests/test_base.gd"
 ## Snapshots, save files and changed deposits.
 
 
+const PART_KEYS: Array[String] = ["forage", "finds", "poi", "forestry", "roads", "vents", "trucks", "fauna", "daily",
+	"letters", "trade", "charter"]
+const SETUP_BEFORE_MAP: Array[String] = ["roads", "trucks", "colony", "trade", "daily", "letters", "sky_drops", "charter"]
+const SETUP_ON_WORKER: Array[String] = ["forage", "finds", "poi", "vents", "forestry", "fauna"]
+const TICK_EVERYWHERE: Array[String] = ["sky_drops"]
+const TICK_ON_HOST: Array[String] = ["trucks", "trade", "colony", "forage", "forestry", "fauna", "daily", "letters"]
+const FRAME := 0.016
+const STUB_PARTS := "res://tests/fixtures/world_parts"
+const EARLY_PART := preload("res://tests/fixtures/world_parts/early_part.gd")
+const LATE_PART := preload("res://tests/fixtures/world_parts/late_part.gd")
+
+
 func run() -> bool:
 	await _test_save()
 	await _test_save_files()
+	await _test_failed_load_keeps_the_save()
 	await _test_save_deposits()
+	await _test_world_parts()
+	await _test_stub_world_parts()
+	await _test_part_setup()
+	await _test_part_tick()
 	await _test_fog()
 	return true
 
@@ -13,7 +30,7 @@ func run() -> bool:
 ## One of every building id, with some state in each: snapshot, JSON text, clear, restore, same again.
 func _test_save() -> void:
 	print("Save-ready state")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	for item: String in Items.ITEMS:
 		world.note_item(item)
@@ -162,6 +179,31 @@ func _test_save_files() -> void:
 	await get_tree().process_frame
 
 
+## A save with a part of the wrong type ends the boot with a script error (#1057). The file has to survive that.
+func _test_failed_load_keeps_the_save() -> void:
+	var first := await _fresh_run()
+	var data: Dictionary = first.save_data()
+	first.free()
+	data.world["goals"] = []  # GoalTracker.from_save takes a Dictionary
+	_write_raw(SaveSystem.AUTOSAVE, data)
+	var path := SaveSystem.slot_path(SaveSystem.AUTOSAVE)
+	var before := FileAccess.get_file_as_string(path)
+	GameSession.pending_load = SaveSystem.read(SaveSystem.AUTOSAVE)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	Engine.print_error_messages = false  # the intended script error would fail the run; without a loading screen the boot ends in this call
+	add_child(main)
+	Engine.print_error_messages = true
+	GameClock.day_started.emit(2)
+	var after_dawn := FileAccess.get_file_as_string(path) == before
+	var saved: bool = main.autosave()
+	var after_autosave := FileAccess.get_file_as_string(path) == before
+	main.free()
+	_clear_test_saves()
+	check(after_dawn and not saved and after_autosave,
+		"a save that fails to load is left as it was at dawn and by an autosave %s" % [
+		{"after_dawn": after_dawn, "saved": saved, "after_autosave": after_autosave}])
+
+
 ## Changed deposits and ground pickups survive a snapshot into a fresh world; version 1 data still loads.
 func _test_save_deposits() -> void:
 	print("Save: deposits and pickups")
@@ -219,6 +261,130 @@ func _test_save_deposits() -> void:
 	w2.restore(legacy)
 	check(w2.buildings.size() == kept and w2.building_at(o2_cell) == null, "a snapshot with an old oxygen generator loads and skips it (%d buildings)" % w2.buildings.size())
 	fresh.queue_free()
+	await get_tree().process_frame
+
+
+## The world finds its parts by their rows, which drive the snapshot, the load and the join check (#1029, #1051).
+func _test_world_parts() -> void:
+	print("World parts")
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+	var in_save := func(key: String) -> bool: return key in PART_KEYS
+	var with_vents: Array = world.snapshot().keys().filter(in_save)
+	world.vents.enabled = false
+	var without_vents: Array = world.snapshot().keys().filter(in_save)
+	world.vents.enabled = true
+	check(with_vents == PART_KEYS and PART_KEYS.filter(func(key: String) -> bool: return key not in without_vents) == ["vents"],
+		"the %d world parts are in the snapshot in order, vents only while enabled" % PART_KEYS.size())
+
+	var fields: Array[RefCounted] = [world.forage, world.finds, world.poi, world.forestry, world.roads, world.vents,
+		world.haul, world.fauna, world.daily, world.letters, world.trade, world.charter]
+	var wrong := range(PART_KEYS.size()).filter(func(i: int) -> bool:
+		return fields[i] != world.part(PART_KEYS[i]) or fields[i].get_script().WORLD_PART.key != PART_KEYS[i])
+	check(fields.size() == PART_KEYS.size() and wrong.is_empty(),
+		"each of the %d typed fields is the instance its row saves (wrong: %s)" % [fields.size(), wrong])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _test_stub_world_parts() -> void:
+	print("World parts of one more folder")
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+	var early: EARLY_PART = world.part("test_early")
+	var late := LATE_PART.of(world)
+	early.world = world
+	late.world = world
+	var snap := world.snapshot()
+	world.restore(snap)
+	var bad: Dictionary = snap.merged({"test_late": {"n": "seven"}}, true)
+	check(snap.get("test_late") == {"n": 7} and late.loaded == {"n": 7} \
+		and SnapshotShape.fits({"world": snap}, SnapshotShape.SAVE) and not SnapshotShape.fits({"world": bad}, SnapshotShape.SAVE),
+		"a part in one more folder is saved, loaded and checked on a join")
+	var saved: int = snap.buildings.size()
+	check(saved > 0 and early.buildings_at_load == 0 and late.buildings_at_load == saved,
+		"loading %d buildings: a part before them sees %d, one after them %d" \
+		% [saved, early.buildings_at_load, late.buildings_at_load])
+	World.part_roots = own_roots
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## `build` sets the parts up by their rows (#1052). It gets the frames of a loading screen here, so that `_fill_map`
+## runs on a worker thread as in a real start.
+func _test_part_setup() -> void:
+	print("World part set-up")
+	check(World.setup_keys(World.Setup.BEFORE_MAP) == SETUP_BEFORE_MAP and World.setup_keys(World.Setup.ON_WORKER) == SETUP_ON_WORKER,
+		"%d parts are set up before the map is filled and %d on the worker, in this order: %s, %s" \
+		% [SETUP_BEFORE_MAP.size(), SETUP_ON_WORKER.size(), ", ".join(SETUP_BEFORE_MAP), ", ".join(SETUP_ON_WORKER)])
+
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
+	var world := World.new()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(world)
+	var early: EARLY_PART = world.part("test_early")
+	var late := LATE_PART.of(world)
+	await world.build(WorldGen.made(42, GameRules.DEFAULT_MAP_SIZE, 1.0, WorldGen.VERSION), null, get_tree())
+	check(early.world == world and early.setups_on_main == 1 and early.setups_on_worker == 0,
+		"a part whose row names the first group is set up once in build, on the main thread")
+	check(late.world == world and late.setups_on_worker == 1 and late.setups_on_main == 0,
+		"a part whose row names the worker group is set up once, not on the main thread")
+	World.part_roots = own_roots
+	world.queue_free()
+	await get_tree().process_frame
+
+
+## `_process` ticks the parts by their rows (#1053).
+func _test_part_tick() -> void:
+	print("World part tick")
+	check(World.tick_keys(World.Tick.EVERYWHERE) == TICK_EVERYWHERE and World.tick_keys(World.Tick.ON_HOST) == TICK_ON_HOST,
+		"%d part ticks in every world and %d only on the host, in this order: %s, %s" \
+		% [TICK_EVERYWHERE.size(), TICK_ON_HOST.size(), ", ".join(TICK_EVERYWHERE), ", ".join(TICK_ON_HOST)])
+
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray([STUB_PARTS])
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+	world.set_process(false)  # only the frames below count
+	var host_only: EARLY_PART = world.part("test_early")
+	var everywhere := LATE_PART.of(world)
+	var frame := func() -> Array[Array]:
+		host_only.ticks.clear()
+		everywhere.ticks.clear()
+		world._process(FRAME)
+		return [host_only.ticks.duplicate(), everywhere.ticks.duplicate()]
+
+	GameClock.set_speed_index(1)
+	var at_speed_1: Array[Array] = frame.call()
+	GameClock.set_speed_index(2)
+	var at_speed_2: Array[Array] = frame.call()
+	GameClock.set_speed_index(1)
+	world.mirror_mode = true
+	var on_mirror: Array[Array] = frame.call()
+	world.mirror_mode = false
+	check(at_speed_1[0].size() == 1 and on_mirror[0].is_empty() and at_speed_1[1].size() == 1 and on_mirror[1].size() == 1,
+		"a part with a host-only tick gets one a frame on the host and none on a mirror, one that ticks everywhere gets one on both")
+	check(at_speed_1[0] == [FRAME] and at_speed_2[0] == [2.0 * FRAME] and at_speed_1[1] == [FRAME] and at_speed_2[1] == [FRAME],
+		"in a frame of %s s a part on game time gets %s at speed 1 and %s at speed 2, one on real time %s and %s" \
+		% [FRAME, at_speed_1[0], at_speed_2[0], at_speed_1[1], at_speed_2[1]])
+
+	var ticking := World.tick_keys(World.Tick.EVERYWHERE) + World.tick_keys(World.Tick.ON_HOST)
+	var names := ticking.duplicate()
+	for property in world.get_property_list():
+		var value: Variant = world.get(property.name)
+		if ticking.any(func(key: String) -> bool: return is_same(value, world.part(key))):
+			names.append(property.name)
+	var script: Script = World
+	var body := script.source_code.get_slice("\nfunc _process(", 1).get_slice("\nfunc ", 0)
+	var named := names.filter(func(part_name: String) -> bool:
+		return RegEx.create_from_string("\\b%s\\b" % part_name).search(body) != null)
+	check("_tick_parts" in body and "haul" in names and named.is_empty(),
+		"_process names none of the %d parts that have a tick in their row (named: %s)" % [ticking.size(), named])
+	World.part_roots = own_roots
+	main.queue_free()
 	await get_tree().process_frame
 
 

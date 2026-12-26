@@ -4,7 +4,7 @@ extends RefCounted
 ## ends are both inside its range. Jobs reserve their units at both ends, so two drones never
 ## take the same units or overfill a machine. Priorities, best first:
 ##   1 producer output -> a request, 2 storage surplus -> a request, then producer output -> the best storage
-##   (highest priority, then silo before crate with a matching filter first, then nearest), else the hub's own storage.
+##   (highest priority, then silo before crate with a matching filter first, then nearest).
 ## Requests are a machine's needs and the request slot of a machine, crate or silo. A storage keeps what its own
 ## request asks for. Candidates are listed in map-cell order, so the same state always gives the same job.
 ## Never storage -> storage except to fill a request, never back to the source.
@@ -72,11 +72,11 @@ static func preview_outputs(world: World, id: String, anchor: Vector2i) -> Array
 
 
 ## The first neighbour, clockwise from north, that takes one of `items`: {building, item, cell, side},
-## {} when none does. A drone hub is skipped: its buffer is only for drones, so items would be stuck there.
+## {} when none does.
 func adjacent_target(world: World, anchor: Vector2i, size: Vector2i, items: Array) -> Dictionary:
 	for edge in edge_cells(anchor, size):
 		var b := world.building_at(edge.cell)
-		if b == null or b is DroneHub:
+		if b == null:
 			continue
 		for item: String in items:
 			if b.accepts_delivery(item):
@@ -122,22 +122,19 @@ func status(hub: Building, carry: int) -> Dictionary:
 	return {"jobs": plan.jobs, "blocked": plan.blocked}
 
 
-## Why the hub's idle drones are idle, always a sentence: "" only when `idle` is zero.
-func idle_reason(hub: Building, carry: int, idle: int) -> String:
-	if idle <= 0:
-		return ""
-	if hub.power_ratio() <= 0.0:
-		return "No power"
-	var plan := _plan(hub, carry)
-	if not plan.jobs.is_empty():
-		return "Jobs waiting for a free drone"
-	if not plan.blocked.is_empty():
-		return DroneHub.REASON_BLOCKED + Items.item_name(plan.blocked[0])
+## Why none of the hub's drones is working, as the line its panel shows.
+func idle_reason(hub: DroneHub) -> String:
+	var plan := _plan(hub, hub.carry())
+	if not plan.jobs.is_empty() and hub.drones.any(func(d: Drone) -> bool: return d.cargo == 0):
+		return DroneHub.WAITING
+	if not plan.blocked.is_empty() or hub.drones.any(hub.is_stuck):
+		var has_store := _within(hub.world, hub.cell, DroneHub.RADIUS).any(func(b: Building) -> bool: return b.is_storage())
+		return DroneHub.FULL if has_store else DroneHub.NO_STORE
 	for b in _within(hub.world, hub.cell, DroneHub.RADIUS):
-		var short := restock_reason(hub as DroneHub, b as Machine) if b is Machine else ""
+		var short := restock_reason(hub, b as Machine) if b is Machine else ""
 		if short != "":
 			return "%s (%s)" % [short, b.display_name()]
-	return DroneHub.REASON_IDLE
+	return DroneHub.IDLE
 
 
 ## "Needs 4 iron ore: none in storage in range" for the first input of `m` that auto-restock is short of and nothing
@@ -146,7 +143,7 @@ func restock_reason(hub: DroneHub, m: Machine) -> String:
 	if not hub.auto_restocks() or not m.auto_restock:
 		return ""
 	for item: String in m.batch_inputs():
-		var short := m.restock_target(item, hub.restock_batches) - _covered(m, item)
+		var short := m.restock_target(item) - _covered(m, item)
 		if short > 0 and not _is_offered(hub, m, item):
 			return RESTOCK_SHORT % [short, Items.item_name(item).to_lower()]
 	return ""
@@ -194,7 +191,7 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 	var requests: Array = []  # {dest, item, n, level: batches a machine already has, 0 unless the hub restocks}
 	for b in near:
 		if restocker != null and b is Machine:
-			_add_restock_requests(requests, b as Machine, restocker.restock_batches)
+			_add_restock_requests(requests, b as Machine)
 			continue
 		var w := b.all_wants()
 		var items: Array = w.keys()
@@ -232,12 +229,9 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 				continue
 			var dest := _storage_for(near, s, item)
 			if dest == null:
-				if hub.storage.can_add(item) and s != hub:
-					dest = hub
-				else:
-					if not blocked.has(item):
-						blocked.append(item)
-					continue
+				if not blocked.has(item):
+					blocked.append(item)
+				continue
 			found.append({"job": {"source": s, "dest": dest, "item": item, "count": mini(avail, carry)}, "tier": 2, "level": 0.0, "drain": 0, "score": _score(s, dest, item)})
 	# Stable sort: entries equal in all four keys keep the cell-then-item order they were found in.
 	var order: Array = range(found.size())
@@ -261,13 +255,13 @@ func _plan(hub: Building, carry: int) -> Dictionary:
 
 ## What a Mk2 hub brings to `m`: once an input (with what is on its way) is below its target, enough to fill the
 ## buffer, so drones fly full loads. The hand-set request counts too, and alone when auto-restock is off.
-func _add_restock_requests(requests: Array, m: Machine, batches: int) -> void:
+func _add_restock_requests(requests: Array, m: Machine) -> void:
 	var asked := m.request_wants()
 	var needs := m.batch_inputs()
 	for item: String in needs:
 		var covered := _covered(m, item)
 		var n: int = asked.get(item, 0) - _reserved(_in, m, item)
-		if m.auto_restock and covered < m.restock_target(item, batches):
+		if m.auto_restock and covered < m.restock_target(item):
 			n = maxi(n, m.input_cap(item) - covered)
 		if n > 0:
 			var batch: int = needs[item]

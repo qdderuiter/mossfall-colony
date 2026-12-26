@@ -92,9 +92,16 @@ func settle(delta: float) -> void:
 	if _owed_seconds <= 0.0 or not is_instance_valid(_colonist):
 		return
 	var step := _owed * minf(delta / _owed_seconds, 1.0)
-	_colonist.global_position += step
 	_owed -= step
 	_owed_seconds -= delta
+	# At rest a correction may cross a corner, and a wide one is a jump. Walking, it must not push into what stops the walk.
+	if _colonist.velocity == Vector2.ZERO or step.length() >= SNAP_PX:
+		_colonist.global_position += step
+		return
+	var hit := _colonist.move_and_collide(step)
+	if hit != null:
+		for i in _spots.size():
+			_spots[i] -= hit.get_remainder()  # or the next message would take the blocked part for applied
 
 
 ## The predicted position for `tick`: the newest one that is not later, else the oldest there is.

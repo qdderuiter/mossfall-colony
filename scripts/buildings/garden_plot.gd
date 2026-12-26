@@ -27,8 +27,8 @@ static var _rows_by_key: Dictionary[String, MultiMesh] = {}  # filled by `_plant
 func _tick(dt: float) -> void:
 	if crop == "" or is_ripe():
 		return
-	var rate := Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"), Weather.slowing_storm_now(), Seasons.grow_mult_now())
-	growth += dt / GameClock.DAY_LENGTH * rate
+	var rate := Crops.growth_rate(zone_mult, Weather.intensity_now("jungle_bloom"), Weather.intensity_now("rain"), Weather.slowing_storm_now(), Seasons.grow_mult_now()) * Charter.rate_in(world, Charter.GARDEN)
+	growth += dt / GameClock.day_seconds() * rate
 	_show_stage()
 
 
@@ -149,14 +149,14 @@ func prev_interact(_player: Player) -> String:
 
 func use_hint(player: Player) -> String:
 	if is_ripe():
-		return InputSetup.with_keys("{use}: harvest", player)
+		return InputSetup.with_keys("{use}: harvest")
 	if crop != "":
 		return ""
 	var sources: Array[Inventory] = [player.inventory]
 	var id := Crops.plantable(choice, sources)
 	if id == "":
 		return "Needs a seed (pick wild plants)"
-	return InputSetup.with_keys("{use}: plant %s%s{prev}: other seed" % [Crops.CROPS[id].name.to_lower(), HINT_SEPARATOR], player)
+	return InputSetup.with_keys("{use}: plant %s%s{prev}: other seed" % [Crops.CROPS[id].name.to_lower(), HINT_SEPARATOR])
 
 
 func info_text() -> String:

@@ -7,6 +7,10 @@ extends RefCounted
 ## An offer was accepted, or the saved state was loaded.
 signal changed
 
+const WORLD_PART := {"key": "trade", "setup": [World.Setup.BEFORE_MAP, 40],
+	"tick": [World.Tick.ON_HOST, 20, World.Clock.REAL],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 50, "default": {},
+	"shape": {}}
 const PAD_ID := "trade_pad"
 const VISIT_EVERY_DAYS := 2  # days 2, 4, 6 ...
 const ARRIVAL_HOUR := 8.0
@@ -75,7 +79,7 @@ func next_visit_day() -> int:
 
 
 ## Host, every tick: picks the ship's own item as it lands, so no site mapped later that day can change it.
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	if is_visiting():
 		_pick_special()
 

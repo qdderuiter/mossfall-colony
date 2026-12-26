@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## The Esc menu in a run: Resume, Save game, Load game, local co-op Join or Leave, Quit to menu, Quit to desktop. Built in code
+## The Esc menu in a run: Resume, Save game, Load game, Quit to menu, Quit to desktop. Built in code
 ## like the main menu, with the same glass panels and NeonButtons, over a blurred, warm-tinted view of
 ## the game, and a colony card beside the buttons. While it is open `GameSession.menu_open` keeps this
 ## machine's players still, and game time is paused (speed 0) unless the run is shared online. Any pad can use it.
@@ -24,14 +24,12 @@ const RULES_FONT := 12  # small enough for the whole rules line to fit the card
 const VERSION_FONT := 14  # same small size as the main menu version
 const VERSION_MARGIN := 40.0
 const REPLAY_SECONDS := 6.0  # long enough to read a full tip
-const JOIN_TEXT := "JOIN PLAYER 2"  # local co-op seats two players (Coop.LOCAL_PLAYERS)
-const LEAVE_TEXT := "PLAYER 2 LEAVES"
 const LEAVE_TUTORIAL_TEXT := "LEAVE TUTORIAL"
+const CHARTER_BUTTON := "CHOOSE"
 const SUBTITLES := {
 	"RESUME": "Back to work", "SAVE GAME": "Keep this moment", "LOAD GAME": "Return to another day",
 	"PHOTO MODE": "Frame and save a picture", "SETTINGS": "Video, audio and controls", "WORK": "Give your settlers jobs",
 	"QUIT TO MENU": "Autosaves first", "QUIT TO DESKTOP": "Autosaves first",
-	JOIN_TEXT: "A free gamepad or the arrow keys", LEAVE_TEXT: "Their things go into storage",
 	LEAVE_TUTORIAL_TEXT: "On to a new game"}
 
 var _settings_panel: SettingsPanel = null
@@ -124,21 +122,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## True while a player has the build panel, a placement, a recipe panel, the trade screen or the colony log, a HUD panel or the catch card up:
+## True while a player has the build panel, a placement or a screen (`Player.screen`), or a HUD panel or the catch card is up:
 ## Esc closes those first.
 func _something_open() -> bool:
 	if GameSession.typing:
 		return true
 	for p in get_tree().get_nodes_in_group("players"):
-		if p.build_state != Player.BuildState.NONE or p.panel_machine != null or p.trade_open or p.log_open or p.removal_cell != Player.NO_CELL \
+		if p.build_state != Player.BuildState.NONE or p.screen != null or p.removal_cell != Player.NO_CELL \
 				or (p.player_index == 1 and (p.is_sitting() or p.is_sleeping()) and not GameClock.is_paused()):  # Esc gets player 1 up (paused, they cannot get up, so they get the menu); another player's seat or bed is not theirs
 			return true
 	var hud: Node = main.hud
-	return hud != null and (hud.work_panel.visible or hud.fishing_hud.card.visible
+	return hud != null and (hud.fishing_hud.card.visible
 		or (hud.event_dialog != null and hud.event_dialog.is_open)
-		or (hud.recipe_book != null and hud.recipe_book.is_open)
-		or (hud.world_map != null and hud.world_map.is_open)
-		or hud.stats_panel != null and hud.stats_panel.is_open())
+		or hud.cancellable_panels().any(func(panel: Control) -> bool: return panel != hud.settler_card))  # over a lone settler card Esc opens this menu
 
 
 func open() -> void:
@@ -238,7 +234,6 @@ func _show_main() -> void:
 		load_button.disabled = not SaveSystem.has_any()
 	_add_button("PHOTO MODE", _open_photo_mode)
 	_add_button("SETTINGS", _show_settings.bind(0))
-	_add_coop_button()
 	var quit_buttons: Array[NeonButton] = [_add_button("QUIT TO MENU", _quit_to_menu), _add_button("QUIT TO DESKTOP", _quit_to_desktop)]
 	if tutorial != null:
 		for button in quit_buttons:
@@ -270,7 +265,7 @@ func _build_tip_card() -> void:
 	var text := row.get_child(1) as Label
 	text.custom_minimum_size.x = 0.0  # its usual width would push the card past the columns; it wraps instead
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_add_button(Tips.OPEN_BUTTON, _show_tips, row)
+	_add_button(Tips.OPEN_BUTTON, _show_tips, row).fit_width()  # flush with the box's right edge
 	_tip_card.add_child(row)
 
 
@@ -294,33 +289,9 @@ func _replay_tip(tip: Dictionary) -> void:
 		main.hud.show_message(Tips.text_of(tip), REPLAY_SECONDS)
 
 
-## Join for a free seat with a free device, Leave once a local player 2 is in; nothing outside a run.
-## Online the other seats are other machines', which leave by quitting.
-func _add_coop_button() -> void:
-	var coop: Coop = main.get("coop") if main != null else null
-	if coop == null:
-		return
-	var second := coop.player(Coop.LOCAL_PLAYERS)
-	if second != null and not second.remote:
-		if not GameClock.is_shared_online():
-			_add_button(LEAVE_TEXT, _coop_leave.bind(coop))
-	elif coop.can_join():
-		_add_button(JOIN_TEXT, _coop_join.bind(coop))
-
-
-func _coop_join(coop: Coop) -> void:
-	close()
-	coop.join_from_menu()
-
-
 func _leave_tutorial(tutorial: Tutorial) -> void:
 	close()
 	tutorial.leave()
-
-
-func _coop_leave(coop: Coop) -> void:
-	close()
-	coop.leave(Coop.LOCAL_PLAYERS)
 
 
 func _show_settings(start_tab := 0) -> void:
@@ -386,12 +357,45 @@ func _build_card() -> void:
 		supply += b.power_output()
 		demand += b.power_use()
 	box.add_child(_stat_row("Power", "%d / %d" % [roundi(supply), roundi(demand)], MenuTheme.BADGE_COLORS[1]))
+	_add_charter(box, world)
 	var rules := MenuTheme.label(_rules_line(GameSession.rules), RULES_FONT, MenuTheme.TEAL, 1)
 	rules.name = "CardRules"
 	rules.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(rules)
 	_add_button("WORK", _open_work, box)
 	_card.add_child(box)
+
+
+## The colony's charter (#936): what it is, or while the choice is put off the button that asks again.
+func _add_charter(box: VBoxContainer, world: World) -> void:
+	var charter := world.charter
+	if charter.id == "" and not charter.has_home():
+		return
+	var chosen: Dictionary = Charter.CHOICES.get(charter.id, {})
+	var row := _stat_row("Charter", str(chosen.get("name", "Not chosen")), MenuTheme.BADGE_COLORS[2])
+	row.name = "CardCharter"
+	box.add_child(row)
+	if not chosen.is_empty():
+		var bonus := MenuTheme.label(str(chosen.bonus), RULES_FONT, MenuTheme.TEAL, 1)
+		bonus.name = "CardCharterBonus"
+		bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(bonus)
+	elif charter.can_choose():  # a small button in the row, so the card stays on screen at 1280x720
+		var choose := Button.new()
+		choose.text = CHARTER_BUTTON
+		choose.tooltip_text = "Choose your colony's charter"
+		choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		choose.custom_minimum_size = Vector2(72, 32)
+		choose.add_theme_font_size_override("font_size", 12)
+		choose.pressed.connect(func() -> void:
+			Sfx.trigger("ui_click")
+			_open_charter())
+		row.add_child(choose)
+
+
+func _open_charter() -> void:
+	close()
+	CharterDialog.of(main.hud).ask()
 
 
 ## The preset's name with the values picked, since the sliders can move off the preset (#380).

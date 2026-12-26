@@ -26,7 +26,8 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
-- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art|sweeps` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- The suite skips every area that already passed on the same files, in any worktree, and names the ones it skipped. When nothing is left it starts no Godot. `-NoSkip` runs them too, for example when you suspect a flaky pass. The passes are in `%LOCALAPPDATA%\planet-colony-survivor\area-passes.sqlite`: per area, the key of [`tools/area_keys.py`](../../../tools/area_keys.py) that it last passed on. Only `-Cmd suite` reads and writes them. Don't edit the checkout while a suite runs: an area whose files changed by the end is not stored, but an edit that you undo before the end is not noticed.
 - Teardown: none needed. The wrapper stops a job after 30 minutes, a suite shard after 120.
 
 ## Doctor
@@ -44,13 +45,13 @@ Pick the feature file in [features/README.md](features/README.md), copy its `-Sh
 Rules:
 - Use the arg that exercises the real code path (`mine=`, `walk=`; `ghost=`, `fish=1` and `demo=1` only stage the state, so prove their input with the test area). Do not set state through test-only args when a real-input arg exists.
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
-- For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art}/test_<area>.gd`. Smoke always runs.
+- For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art,sweeps}/test_<area>.gd`. Smoke always runs.
 - While writing a test, `-Cmd tests -Tests <name>` runs only `_test_<name>`, without smoke. Run the area before reporting done.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
 
 ## Evidence
 
-Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
+Each call writes `%LOCALAPPDATA%\planet-colony-survivor\verify\<yyyyMMdd-HHmmss>-<name>-<pid>\` holding `<name>.png` (shots), `tests.log` or one `shard-<n>.log` per suite shard (and `retry.log` for a second run), plus a copy of the Godot log. It is outside the repo on purpose: `repo-hygiene.yml` rejects committed `tmp_*.png`.
 
 Proof standard (matches COLLABORATION.md "Pull request images"):
 - `logic` change: the new `ok` lines from `tests.log` and `ALL PASSED`.
@@ -69,4 +70,4 @@ Instances run side by side only through the wrapper's slots. Test runs at the sa
 
 ## Helpers
 
-`verify.ps1`, invocation shown above: `-Cmd doctor|tests|suite|shot`, `-Areas`, `-Tests`, `-Affected` (tests and suite: the areas [`tools/affected_areas.py`](../../../tools/affected_areas.py) picks for your changes since `origin/main`), `-Tier`, `-Shards`, `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).
+`verify.ps1`, invocation shown above: `-Cmd doctor|tests|suite|shot`, `-Areas`, `-Tests`, `-Affected` (tests and suite: the areas [`tools/affected_areas.py`](../../../tools/affected_areas.py) picks for your changes since `origin/main`), `-Tier`, `-Shards`, `-NoSkip` (suite: also the areas that already passed on the same files), `-Name`, `-ShotArgs`. It copies the job log next to the evidence and fails a run whose log contains `SCRIPT ERROR` (the test runner fails itself on script errors too; this is the backstop).

@@ -124,7 +124,7 @@ func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
 	var stocks := player.inventory.count(FOOD) > 0 and pantry < PANTRY_MAX  # use stocks the pantry first
 	if not stocks and world.sleep != null and world.sleep.can_sleep(self):
-		parts.append(InputSetup.with_keys("{use}: Sleep", player))
+		parts.append(InputSetup.with_keys("{use}: Sleep"))
 	var grow := _grow_hint(player)
 	if grow != "":
 		parts.append(grow)
@@ -137,11 +137,21 @@ func _grow_hint(player: Player) -> String:
 	if not up.is_empty():
 		var tier: String = Buildings.def(up.to).tier
 		var err := world.upgrade_error(self)
-		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))], player)
+		return "%s blocked: %s" % [tier, err] if err != "" else InputSetup.with_keys("{prev}: %s, %s" % [tier, Buildings.list_text(Buildings.price(up.cost))])
 	if furniture.size() < furniture_slots():
 		var bed: Dictionary = FURNITURE.bed_upgrade
-		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))], player)
+		return InputSetup.with_keys("{prev}: %s (+%d comfort), %s" % [bed.name, bed.comfort, Buildings.list_text(Buildings.price(bed.cost))])
 	return ""
+
+
+func upgrade_offer(player: Player) -> Dictionary:
+	var offer := super(player)
+	if not offer.is_empty():
+		offer.blocked = world.upgrade_error(self)
+	elif furniture.size() < furniture_slots():
+		var bed: Dictionary = FURNITURE.bed_upgrade
+		offer = {"title": bed.name, "cost": Buildings.price(bed.cost), "blocked": ""}
+	return offer
 
 
 ## Q: upgrade to the next tier, or furnish a free slot.
@@ -158,7 +168,7 @@ func _upgrade(player: Player, cost: Dictionary) -> String:
 	var err := world.upgrade_error(self)
 	if err != "":
 		return "Can't upgrade: " + err
-	var short := player.pay_for(self, cost)
+	var short := player.payment.pay_for(self, cost)
 	if short != "":
 		return short
 	world.upgrade_building(self)
@@ -167,7 +177,7 @@ func _upgrade(player: Player, cost: Dictionary) -> String:
 
 
 func _furnish(player: Player, piece: String) -> String:
-	var short := player.pay_for(self, FURNITURE[piece].cost)
+	var short := player.payment.pay_for(self, FURNITURE[piece].cost)
 	if short != "":
 		return short
 	furniture.append(piece)

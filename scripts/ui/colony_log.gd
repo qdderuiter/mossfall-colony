@@ -2,14 +2,18 @@ class_name ColonyLog
 extends GlassPanel
 ## The Colony log, opened with L: the open chapter's goals with ticks and one-line hints, finished
 ## chapters folded into a line, the next chapter as a locked line. Sits on the right edge, never
-## pauses the game. The player owns the open flag (`Player.log_open`); this panel only shows it.
-## Opened from the bulletin board (`Player.board_open`) it lists the daily tasks with claim buttons.
+## pauses the game. The player holds it as a `LogScreen`; this panel only shows that.
+## Opened from the bulletin board (`LogScreen.is_board`) it lists the daily tasks with claim buttons.
 
+const HUD_PANEL := {
+	"name": "ColonyLog", "when": "goals", "order": 2000, "takes": "set_tracker", "first_player": "bind",
+	"gives": ["DepositList.colony_log", "PinnedPanel.colony_log"],
+}
 const WIDTH := 400.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const TOP := 88.0  # below the clock, power readout, and toast
+const TOP := 88.0  # below the help badge and the last-event chip
 const BOTTOM_GAP := float(UiSpace.S)  # clearance above the bottom-right minimap
-const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
+const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + StatusBlock.MAX_H + BOTTOM_GAP  # keeps the status and minimap clear
 const PAD := UiSpace.M
 const TITLE_SIZE := 21
 const CHAPTER_SIZE := 13
@@ -60,6 +64,10 @@ func _ready() -> void:
 	add_child(_box)
 
 
+func bind(_world: World, p_player: Player) -> void:
+	player = p_player
+
+
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.changed.connect(func() -> void: _dirty = true)
@@ -79,19 +87,20 @@ func set_journal_tab(tab: String) -> void:
 
 
 func _process(delta: float) -> void:
-	var want := player != null and player.log_open
+	var screen := player.screen as LogScreen if player != null else null
+	var want := screen != null
 	if want != visible:
 		visible = want
 		_dirty = true
 	if not visible or tracker == null:
 		return
-	var board := "%s:%d:%s:%s" % [player.board_open, player.board_index, journal_tab, tracker.world.trade.is_visiting()]
+	var board := "%s:%d:%s:%s" % [screen.is_board, screen.index, journal_tab, tracker.world.trade.is_visiting()]
 	if board != _shown_board:
 		_shown_board = board
 		_dirty = true
 	if _dirty:
 		_dirty = false
-		_rebuild()
+		_rebuild(screen)
 	var view := get_viewport_rect().size
 	var max_h := maxf(160.0, view.y - TOP - BOTTOM)
 	var fixed_h := float(PAD * 2) + _footer_box.get_combined_minimum_size().y
@@ -108,7 +117,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 
 
-func _rebuild() -> void:
+func _rebuild(screen: LogScreen) -> void:
 	for c in _box.get_children():
 		if c != _scroll and c != _footer_box:
 			_box.remove_child(c)
@@ -122,8 +131,8 @@ func _rebuild() -> void:
 	claim_buttons.clear()
 	letter_buttons.clear()
 	medal_pins.clear()
-	if player.board_open:
-		_rebuild_board()
+	if screen.is_board:
+		_rebuild_board(screen.index)
 		return
 	var title := MenuTheme.title_row("Colony log", TITLE_SIZE)
 	_box.add_child(title)
@@ -257,14 +266,14 @@ func _rebuild_letters() -> void:
 		read_btn.text = "Read"
 		read_btn.focus_mode = Control.FOCUS_NONE
 		read_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		read_btn.pressed.connect(func() -> void: player.open_mailbox(i))
+		read_btn.pressed.connect(func() -> void: MailboxScreen.open(player, i))
 		letter_buttons[i] = read_btn
 		row.add_child(read_btn)
 		_scroll_box.add_child(row)
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
-func _rebuild_board() -> void:
+func _rebuild_board(picked: int) -> void:
 	var daily := tracker.world.daily
 	var title := MenuTheme.title_row("Bulletin board", TITLE_SIZE)
 	_box.add_child(title)
@@ -272,11 +281,11 @@ func _rebuild_board() -> void:
 	_scroll_box.add_child(MenuTheme.label("Streak: %d  (bonus every %d days)" % [daily.current_streak(), DailyTasks.STREAK_DAYS],
 		CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
 	for i in daily.tasks.size():
-		_scroll_box.add_child(_task_row(daily, i))
+		_scroll_box.add_child(_task_row(daily, i, i == picked))
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{up}/{down} pick, {use} claims, {cancel} closes"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
-func _task_row(daily: DailyTasks, index: int) -> Control:
+func _task_row(daily: DailyTasks, index: int, picked: bool) -> Control:
 	var task := daily.tasks[index]
 	var done := DailyTasks.is_done(task)
 	var row := HBoxContainer.new()
@@ -291,9 +300,9 @@ func _task_row(daily: DailyTasks, index: int) -> Control:
 	var title := DailyTasks.text_of(task)
 	if not done:
 		title += "   %d / %d" % [task.progress, task.count]
-	if index == player.board_index:
+	if picked:
 		title = "> " + title
-	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.SUN if index == player.board_index else MenuTheme.TEXT))
+	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.SUN if picked else MenuTheme.TEXT))
 	var note := "Reward: " + Goals.reward_text(DailyTasks.row(task.id).reward)
 	if task.claimed:
 		note = "Claimed"
@@ -305,7 +314,7 @@ func _task_row(daily: DailyTasks, index: int) -> Control:
 		button.text = "Claim"
 		button.focus_mode = Control.FOCUS_NONE  # Space is handled by the player, once
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		button.pressed.connect(player.claim_task.bind(index))
+		button.pressed.connect(LogScreen.claim_task.bind(player, index))
 		claim_buttons[index] = button
 		col.add_child(button)
 	row.add_child(col)
@@ -339,7 +348,7 @@ func _goal_row(g: Dictionary) -> Control:
 		title += "   %d / %d" % [tracker.progress_of(g), count]
 	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.DIM if done else MenuTheme.TEXT))
 	if not done:
-		col.add_child(_wrapped(InputSetup.with_keys(Goals.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
+		col.add_child(_wrapped(InputSetup.with_keys(tracker.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
 		var reward := Goals.reward_of(g)
 		if not reward.is_empty():
 			col.add_child(_wrapped("Reward: " + Goals.reward_text(reward), HINT_SIZE, MenuTheme.SUN))

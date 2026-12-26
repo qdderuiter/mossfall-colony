@@ -95,7 +95,7 @@ func _test_mining_and_saves() -> void:
 
 
 func _test_collisions() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var spot := _spot_near(world, "crate", world.gen.spawn_cell)
 	var building := world.place_building("crate", spot)

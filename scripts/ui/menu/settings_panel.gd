@@ -98,7 +98,7 @@ func select_tab(idx: int) -> void:
 		sb.bg_color = Color(MenuTheme.SUN, 0.14) if active else Color(0, 0, 0, 0)
 		sb.border_width_left = 2 if active else 0
 		sb.border_color = MenuTheme.SUN
-		sb.set_corner_radius_all(4)
+		sb.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 		sb.content_margin_left = UiSpace.M
 		sb.content_margin_right = UiSpace.M
 		for state: String in ["normal", "pressed", "hover", "hover_pressed"]:
@@ -153,7 +153,7 @@ static func _card(parent: Control) -> VBoxContainer:
 	style.bg_color = Color(1, 1, 1, 0.03)
 	style.border_color = Color(MenuTheme.TEAL, 0.18)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.content_margin_left = UiSpace.L
 	style.content_margin_right = UiSpace.L
 	style.content_margin_top = BLOCK_GAP
@@ -432,7 +432,7 @@ static func _style_box(button: Button) -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(1, 1, 1, 0.1 if state == "hover" else 0.05)
-		box.set_corner_radius_all(4)
+		box.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 		box.content_margin_left = UiSpace.M
 		box.content_margin_right = UiSpace.M
 		if state == "focus":

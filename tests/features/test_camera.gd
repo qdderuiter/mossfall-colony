@@ -94,25 +94,23 @@ func run() -> bool:
 	var open_cell := _open_block(w, Vector2i(1, 1), 1)
 	p.target_cell = open_cell
 	p.build_state = Player.BuildState.NONE
-	p.board_open = false
 	p.log_open = false
-	p.panel_machine = null
 	GameSession.menu_open = false
-	check(cam._can_rotate() and cam._can_edge_pan(), "camera rotates and edge-pans on open ground with no UI open")
-	p.board_open = true
-	check(not cam._can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while bulletin board is open")
-	p.board_open = false
+	check(cam.can_rotate() and cam._can_edge_pan(), "camera rotates and edge-pans on open ground with no UI open")
+	LogScreen.open_board(p)
+	check(not cam.can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while bulletin board is open")
+	p.screen.close()
 	p.build_state = Player.BuildState.MENU
-	check(not cam._can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while build menu is open")
+	check(not cam.can_rotate() and not cam._can_edge_pan(), "camera rotation and edge pan suppressed while build menu is open")
 	p.build_state = Player.BuildState.PLACING
-	check(not cam._can_rotate() and cam._can_edge_pan(), "camera rotation suppressed while placing, edge pan still enabled")
+	check(not cam.can_rotate() and cam._can_edge_pan(), "camera rotation suppressed while placing, edge pan still enabled")
 	p.build_state = Player.BuildState.NONE
 	var crate := w.place_building("crate", open_cell)
-	check(crate != null and not cam._can_rotate() and cam._can_edge_pan(), "camera rotation suppressed when facing a building, edge pan still enabled")
+	check(crate != null and not cam.can_rotate() and cam._can_edge_pan(), "camera rotation suppressed when facing a building, edge pan still enabled")
 	w.remove_building(open_cell)
 	var dep_cell: Vector2i = w.gen.deposits.keys()[0]
 	p.target_cell = dep_cell
-	check(not cam._can_rotate(), "camera rotation suppressed when facing a deposit")
+	check(not cam.can_rotate(), "camera rotation suppressed when facing a deposit")
 	main.queue_free()
 	await get_tree().process_frame
 

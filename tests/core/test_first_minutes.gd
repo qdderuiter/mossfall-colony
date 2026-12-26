@@ -55,7 +55,7 @@ func _test_first_minutes() -> void:
 	p.build_state = Player.BuildState.NONE
 	check(not line._menu_open(), "and is back when the menu closes")
 	line._on_goal_done(Goals.row("first_plate"), {"iron_plate": 4})
-	check(line.toast_text().ends_with("at the crash pod"), "a reward toast says where the reward is (%s)" % line.toast_text())
+	check(line.toasts.back().detail == "at the crash pod", "a reward notice says where the reward is (%s)" % line.toasts.back().detail)
 	# Power: drill + smelter fit the pod's 6; a drone hub on top is announced.
 	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
 	p.inventory = Inventory.new(8)

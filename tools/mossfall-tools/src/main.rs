@@ -3,7 +3,10 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod data;
+mod game;
+mod jobs;
 mod tasks;
+mod win;
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -11,7 +14,7 @@ use std::sync::Arc;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Icon, Theme, WindowBuilder};
 use wry::WebViewBuilder;
 
@@ -51,19 +54,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_navigation_handler(|url| url.starts_with("data:") || url.starts_with("about:"))
         .build(&window)?;
 
+    let mut notifier = win::Notifier::new(window.hwnd());
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(message) if message["ev"] == "sky" => {
                 window.set_theme(Some(if message["day"] == true { Theme::Light } else { Theme::Dark }));
             }
+            Event::UserEvent(message) if message["ev"] == "notify" => {
+                let text = |key: &str| message[key].as_str().unwrap_or_default();
+                notifier.show(text("title"), text("text"), message["bad"] == true);
+            }
             Event::UserEvent(message) => {
                 let _ = webview.evaluate_script(&format!("receive({message})"));
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                // A release must not carry on without a window to show it.
-                app.stop_release();
-                *flow = ControlFlow::Exit;
+                if !app.releasing() || win::confirm_stop(window.hwnd()) {
+                    // A release must not carry on without a window to show it.
+                    app.stop_release();
+                    notifier.remove();
+                    *flow = ControlFlow::Exit;
+                }
             }
             _ => {}
         }

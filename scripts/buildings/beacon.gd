@@ -77,7 +77,7 @@ func status_text() -> String:
 
 func use_hint(player: Player) -> String:
 	var to := chosen()
-	return "" if to == null else InputSetup.with_keys("{use}: travel to %s  {prev}: next", player) % BeaconTravel.describe(self, to)
+	return "" if to == null else InputSetup.with_keys("{use}: travel to %s  {prev}: next") % BeaconTravel.describe(self, to)
 
 
 func interact(player: Player) -> String:

@@ -9,8 +9,22 @@ const PAUSE_SHADE_CENTRE := Color(0.16, 0.18, 0.24, 0.28)  # gray over the pause
 const PAUSE_SHADE_EDGE := Color(0.05, 0.06, 0.12, 0.68)  # and its darker vignette
 const CORAL := Color(1.0, 0.48, 0.42)  # warm second tone, tags
 const TEAL := Color(0.32, 0.86, 0.78)  # cool second accent
+const ENOUGH := Color(0.56, 0.9, 0.63)  # green: there is enough of a material
 const INDIGO := Color(0.06, 0.07, 0.16)  # panel top and dark fills
 const DEEP := Color(0.04, 0.12, 0.16, 0.9)  # panel bottom, deep teal-indigo
+const HUD_GLASS := Color(0.06, 0.07, 0.16, 0.9)  # dark blue of HUD pills, toasts and panels
+const HUD_CARD := Color(0.06, 0.07, 0.16, 0.82)  # a flat card over the world
+const BLOCK := Color(0.88, 0.95, 1.0, 0.055)  # a section of a building panel, on the glass
+const BUTTON := Color(0.88, 0.95, 1.0, 0.13)  # a plain button on the glass
+const BUTTON_QUIET := Color(0.88, 0.95, 1.0, 0.05)  # one that steps back: Remove, Back, or anything unavailable
+const LIT_ALPHA := 0.18  # the warm fill of a focused row or quiet button
+const LIT_BORDER := 2
+## Button type variations: a row that is pressed as a whole, and a small button that steps back.
+const ROW_BUTTON := "RowButton"
+const QUIET_BUTTON := "QuietButton"
+const QUIET_SIZE := 14
+const ON_SUN := Color(0.11, 0.08, 0.03)  # text on an amber button
+const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
 const BADGE_COLORS: Array[Color] = [
 	Color(0.32, 0.86, 0.78), Color(1.0, 0.72, 0.38), Color(1.0, 0.48, 0.42),
@@ -64,6 +78,22 @@ static func make() -> Theme:
 
 	t.set_color("font_color", "Label", TEXT)
 
+	# Unlike NeonButton these have boxes. The focus box lies over the resting one; `focus_on_hover` lets the mouse move it.
+	var lit := flat_box(Color(SUN, LIT_ALPHA), UiSpace.RADIUS_CONTROL)
+	lit.border_color = SUN
+	lit.set_border_width_all(LIT_BORDER)
+	for variation: String in [ROW_BUTTON, QUIET_BUTTON]:
+		t.set_type_variation(variation, "Button")
+		var rest := flat_box(BUTTON, UiSpace.RADIUS_CONTROL) if variation == ROW_BUTTON \
+			else flat_box(BUTTON_QUIET, UiSpace.RADIUS_CONTROL, UiSpace.L)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			t.set_stylebox(state, variation, rest)
+		t.set_stylebox("focus", variation, lit)
+	for color in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(color, QUIET_BUTTON, DIM)
+	t.set_font("font", QUIET_BUTTON, font(2, 0.3))
+	t.set_font_size("font_size", QUIET_BUTTON, QUIET_SIZE)
+
 	# GlassPanel paints the panel (gradient, rim, sweep); the box only carries the margins.
 	var panel := StyleBoxEmpty.new()
 	panel.set_content_margin_all(UiSpace.L)
@@ -108,6 +138,82 @@ static func label(text: String, size := 20, color := TEXT, spacing := 2, bold :=
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+
+## A flat rounded box; `side` and `above` are the margins round what it holds.
+static func flat_box(fill: Color, radius: int, side := 0.0, above := 0.0) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(radius)
+	box.content_margin_left = side
+	box.content_margin_right = side
+	box.content_margin_top = above
+	box.content_margin_bottom = above
+	return box
+
+
+## The mouse takes the focus it passes over, so only one button is lit.
+static func focus_on_hover(button: Button) -> void:
+	button.mouse_entered.connect(button.grab_focus)
+
+
+## A full-width button holding `content`, which the mouse passes through: a click anywhere in the row presses it.
+static func row_button(content: Control) -> Button:
+	var row := Button.new()
+	row.theme_type_variation = ROW_BUTTON
+	focus_on_hover(row)
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("margin_left", UiSpace.L)
+	pad.add_theme_constant_override("margin_right", UiSpace.L)
+	pad.add_theme_constant_override("margin_top", UiSpace.MID)
+	pad.add_theme_constant_override("margin_bottom", UiSpace.MID)
+	pad.add_child(content)
+	row.add_child(pad)
+	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# A Button does not grow with its children.
+	var fit := func() -> void: row.custom_minimum_size.y = pad.get_combined_minimum_size().y
+	pad.minimum_size_changed.connect(fit)
+	fit.call()
+	return row
+
+
+## A small dim button for putting something off.
+static func quiet_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.theme_type_variation = QUIET_BUTTON
+	button.custom_minimum_size.y = UiSpace.CONTROL_H
+	focus_on_hover(button)
+	return button
+
+
+## The key or gamepad button named `key`, as a light cap.
+static func key_cap(key: String, size: int) -> PanelContainer:
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_theme_stylebox_override("panel", flat_box(TEXT, UiSpace.RADIUS_CONTROL, UiSpace.S))
+	var name_label := label(key, size, INDIGO, 0, 0.6)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.add_child(name_label)
+	return cap
+
+
+## An icon in a `side` px square, for `ModelIcons.icon_for` to fill.
+static func picture(side: float) -> TextureRect:
+	var out := TextureRect.new()
+	out.custom_minimum_size = Vector2(side, side)
+	out.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	out.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return out
+
+
+## A row or column with `gap` px between its children, which lets the mouse through.
+static func stack(box: BoxContainer, gap: int) -> BoxContainer:
+	box.add_theme_constant_override("separation", gap)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return box
 
 
 ## Sky colours for a time of day: [top, bottom].
@@ -166,6 +272,15 @@ static func draw_gradient_box(ci: CanvasItem, r: Rect2, radius: float, top: Colo
 	var cols := PackedColorArray()
 	for p in pts:
 		cols.append(top.lerp(bottom, clampf((p.y - r.position.y) / maxf(r.size.y, 1.0), 0.0, 1.0)))
+	ci.draw_polygon(pts, cols)
+
+
+## Fills a rounded rectangle with a horizontal gradient: the frameless wash behind text over the world.
+static func draw_fade_box(ci: CanvasItem, r: Rect2, radius: float, left: Color, right: Color) -> void:
+	var pts := rounded_points(r, radius)
+	var cols := PackedColorArray()
+	for p in pts:
+		cols.append(left.lerp(right, clampf((p.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)))
 	ci.draw_polygon(pts, cols)
 
 

@@ -1,11 +1,27 @@
 class_name Mailbox
 extends Building
 ## Fixed mailbox beside the crash pod that receives daily orbital postcards (see Letters).
-## Shows a raised red flag only while unread mail waits.
+## Shows a raised red flag only while unread mail waits. Gifts to claim, or unread mail, float above it.
 
 const FLAG_NODE_NAME := "mail_flag"
 const FLAG_UP_ROT_Z := 0.0  # upright when unread mail waits
 const FLAG_DOWN_ROT_Z := -PI * 0.5  # folded flat once all mail is read
+
+
+func _ready() -> void:
+	add_child(RewardMarker.new(self, waiting_mail))
+
+
+## Item id -> count over every unclaimed gift. With none, unread mail is one envelope (count 0: an icon alone).
+func waiting_mail() -> Dictionary:
+	var out := {}
+	for id: String in world.letters.delivered.filter(world.letters.has_unclaimed_gift):
+		var gift: Dictionary = Letters.entry(id).gift
+		for item: String in gift:
+			out[item] = int(out.get(item, 0)) + int(gift[item])
+	if out.is_empty() and world.letters.has_unread():
+		out[StatusLamps.ENVELOPE] = 0
+	return out
 
 
 func info_text() -> String:
@@ -19,8 +35,8 @@ func info_text() -> String:
 func use_hint(player: Player) -> String:
 	var unread := world.letters.unread_count()
 	if unread > 0:
-		return InputSetup.with_keys("{use}: read %d new letter%s" % [unread, "" if unread == 1 else "s"], player)
-	return InputSetup.with_keys("{use}: open mailbox", player)
+		return InputSetup.with_keys("{use}: read %d new letter%s" % [unread, "" if unread == 1 else "s"])
+	return InputSetup.with_keys("{use}: open mailbox")
 
 
 func has_mail_flag() -> bool:
@@ -28,19 +44,8 @@ func has_mail_flag() -> bool:
 
 
 func interact(player: Player) -> String:
-	if player.controls_index() == 1:
-		player.open_mailbox()
-		return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes", player)
-	var notes: PackedStringArray = []
-	for id: String in world.letters.unread_ids():
-		var data := Letters.entry(id)
-		world.letters.mark_read(id)
-		var line := "%s: %s" % [str(data.get("sender", "Orbit")), str(data.get("subject", "Postcard"))]
-		var gift := world.letters.claim_gift(id)
-		if not gift.is_empty():
-			line += " (Gift: %s)" % Letters.gift_text(gift)
-		notes.append(line)
-	return "\n".join(notes) if not notes.is_empty() else info_text()
+	MailboxScreen.open(player)
+	return InputSetup.with_keys("Mailbox: reading postcards, {cancel} closes")
 
 
 ## Stand-in 3D mailbox until Codex delivers the glTF model (#247).

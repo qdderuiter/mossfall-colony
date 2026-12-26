@@ -112,13 +112,16 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 			await frames.process_frame  # a model still being read would hold up the first prop that asks for it
 		WorkerThreadPool.wait_for_task_completion(_ahead_task)
 		_ahead_task = NO_TASK
-	var slice_end := FrameBudget.loading_slice_end()
-	for c: Vector2i in world.gen.deposits:
-		refresh_prop(c)
-		# by time, not count: the first prop of each model also loads it
-		if frames != null and FrameBudget.passed(slice_end):
-			await frames.process_frame
-			slice_end = FrameBudget.loading_slice_end()
+	if frames == null and WorldReuse.on:
+		_reuse_props()
+	else:
+		var slice_end := FrameBudget.loading_slice_end()
+		for c: Vector2i in world.gen.deposits:
+			refresh_prop(c)
+			# by time, not count: the first prop of each model also loads it
+			if frames != null and FrameBudget.passed(slice_end):
+				await frames.process_frame
+				slice_end = FrameBudget.loading_slice_end()
 	_bulk = false
 	_flush_chunks()
 	_ahead_models.clear()  # `_prop_meshes` holds every mesh in use
@@ -126,6 +129,59 @@ func setup(p_world: World, p_terrain: TerrainView, frames: SceneTree = null) -> 
 	world.deposit_restored.connect(refresh_prop)
 	world.building_placed.connect(_on_building_changed)
 	world.building_removed.connect(_on_building_changed)
+
+
+## Takes where the models and clumps stand from an earlier view of the same world (see WorldReuse), or places them. The
+## copy is this view's own to change. The sprites are nodes, so every view makes its own.
+func _reuse_props() -> void:
+	_prop_meshes = WorldReuse.take("prop meshes", [], _read_models, _with_new_materials)
+	var placed: Array = WorldReuse.take("props", _prop_inputs(), func() -> Array:
+		for c: Vector2i in world.gen.deposits:
+			refresh_prop(c)
+		return [_models, _clumps, _batch_cells],
+		func(kept: Array) -> Array: return kept.duplicate(true))
+	_models = placed[0]
+	_clumps = placed[1]
+	_batch_cells = placed[2]
+	for chunk: Vector2i in _batch_cells:
+		_dirty_chunks[chunk] = true
+	if not _clumps.is_empty() and _clump_mesh == null:
+		_build_clump()
+	for c: Vector2i in world.gen.deposits:
+		if not has_prop(c) and world.building_at(c) == null:
+			_refresh_sprite_prop(c, world.sprite_info(c))
+
+
+## Every deposit model as {path: [mesh, the material of each surface]}. The files stay the same during a run, so
+## nothing goes in the key.
+func _read_models() -> Dictionary:
+	var models := {}
+	for path in model_paths():
+		var mesh := _prop_mesh(path)
+		models[path] = [mesh, range(mesh.get_surface_count()).map(
+			func(i: int) -> Material: return mesh.surface_get_material(i).duplicate())]
+	return models
+
+
+## The meshes of `models` by path. Godot shares a mesh between all who draw it, so each view puts new materials on it:
+## what an earlier test did to the old ones is gone.
+static func _with_new_materials(models: Dictionary) -> Dictionary:
+	var meshes := {}
+	for path: String in models:
+		var mesh: Mesh = models[path][0]
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i, (models[path][1][i] as Material).duplicate())
+		meshes[path] = mesh
+	return meshes
+
+
+## Everything `refresh_prop` reads for a model or a clump besides constants and the model files. What it reads from now
+## on belongs in here too, or a test can get the props of another world.
+func _prop_inputs() -> Array:
+	var gen := world.gen
+	var covered := gen.deposits.keys().filter(func(c: Vector2i) -> bool: return world.building_at(c) != null)
+	return [gen.seed_value, gen.grid, hash(gen.regions), hash(gen.deposits), terrain.height_hash(), covered,
+		_view_ppm, _view_fwd]
 
 
 ## The sprites are pre-lit, so they get a hand-made night tint. The sun lights the models.

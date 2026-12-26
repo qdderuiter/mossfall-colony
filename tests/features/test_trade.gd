@@ -13,6 +13,7 @@ func run() -> bool:
 	await _test_unlock()
 	await _test_visits_and_offers()
 	await _test_trading()
+	await _test_one_screen()
 	await _test_upgrade_and_save()
 	GameClock.elapsed = _elapsed_before
 	return true
@@ -95,7 +96,6 @@ func _test_visits_and_offers() -> void:
 
 
 func _test_trading() -> void:
-	GameSession.same_screen = true  # a second player joins to find the pad taken
 	print("Trade: accepting and declining")
 	var main := await _padded_run()
 	var world: World = main.world
@@ -109,8 +109,8 @@ func _test_trading() -> void:
 	var item: String = offer.give.keys()[0]
 	var got: String = offer["get"].keys()[0]
 	player.inventory.add(item, int(offer.give[item]) + 3)
-	player.open_trade()
-	player.close_trade()
+	TradeScreen.open(player)
+	player.screen.close()
 	var declined := player.inventory.count(item) == int(offer.give[item]) + 3 and not trade.is_taken(offer.id)
 	trade.accept(index, player.inventory)
 	check(short.begins_with("Not enough") and declined and player.inventory.count(item) == 3
@@ -132,19 +132,72 @@ func _test_trading() -> void:
 		func(l: Label) -> bool: return l.text == "TRADE SHIP AT THE PAD")
 	check(shown and logged, "using the pad lists the offers, and the colony log shows them")
 	player.log_open = false
+	pad.interact(player)  # the log took the offers' place
 	check(main.pause_menu._something_open(), "Esc goes to the open trade screen, not the pause menu")
-	var coop: Coop = main.coop
-	coop.join(InputSetup.KEYS_RIGHT)
-	coop.finish_join(Characters.PRESETS[1].id)
-	var second := coop.player(2)
-	var refused := pad.interact(second)
-	check(refused == "The other player is trading" and not second.trade_open,
-		"a second local player can't open a screen they would not see")
 	_jump(2, 21.0)
-	player._process_trade()
+	player.screen.process(PlayerInput.new())
 	check(not player.trade_open and trade.accept(index, player.inventory) == "The trade ship has left",
 		"the screen closes when the ship leaves and nothing can be taken")
 	await _end(main)
+
+
+func _test_one_screen() -> void:
+	print("Trade: the one open screen")
+	var main := await _padded_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var world: World = main.world
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	var trade := world.trade
+	var first: Dictionary = trade.offers()[0]
+	for item: String in first.give:
+		player.inventory.add(item, int(first.give[item]))  # the highlighted offer can be paid, so a stray accept would show
+	var bag := str(player.inventory.to_save())
+	player.global_position = world.center_of(trade.pad().cell + Vector2i.LEFT)
+	player.facing = Vector2.RIGHT
+	var states: Array[bool] = [player.trade_open, player.screen is TradeScreen]
+	await _press(player, "use")
+	states.append_array([player.trade_open, player.screen is TradeScreen])
+	var opened := player.trade_open and not trade.is_taken(first.id) and str(player.inventory.to_save()) == bag
+	var stood := await _walked(player) == 0.0
+	await _press(player, "cancel")
+	states.append_array([player.trade_open, player.screen is TradeScreen])
+	var closed := not player.trade_open
+	var walks_again := await _walked(player) > 0.0
+	check(opened and stood and closed and walks_again,
+		"one cancel press closes the offers, a held direction moves nobody while they are open, and the opening press accepts nothing (%s)"
+		% [[opened, stood, closed, walks_again]])
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		if from < 0 or body.containsn("trade"):
+			named.append(function)
+	check(states == ([false, false, true, true, false, false] as Array[bool]) and named.is_empty(),
+		"trade_open is true exactly while the one field holds the trade screen %s, and no branch of the frame loop names it %s"
+		% [states, named])
+	await _end(main)
+
+
+## One frame with `key` pressed for `player`, as the keyboard gives it.
+func _press(player: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	player.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with left held moves `player`.
+func _walked(player: Player) -> float:
+	var from := player.global_position
+	var frame := PlayerInput.new()
+	frame.direction = Vector2.LEFT
+	player.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(player.global_position)
 
 
 func _test_upgrade_and_save() -> void:

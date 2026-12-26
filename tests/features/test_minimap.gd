@@ -83,9 +83,7 @@ func _test_corner_minimap() -> void:
 	# Check rects at 1600x900 design space (no overlap with GoalOverlay or AlertStrip).
 	var mm_rect := Rect2(Vector2(1600.0 - Minimap.FRAME_PX - Minimap.MARGIN_PX, 900.0 - Minimap.FRAME_PX - Minimap.MARGIN_PX),
 		Vector2(Minimap.FRAME_PX, Minimap.FRAME_PX))
-	var goal_rect := Rect2(Vector2(500.0, TopBar.TOP), Vector2(600.0, 120.0))
-	if hud.goal_overlay != null and hud.goal_overlay.size.x > 0.0:
-		goal_rect = Rect2(hud.goal_overlay.position, hud.goal_overlay.size)
+	var goal_rect := Rect2(GoalOverlay.POS, Vector2(GoalOverlay.WIDTH, hud.goal_overlay.bottom() - GoalOverlay.POS.y))
 	var alert_rect := Rect2(AlertStrip.POS, Vector2(360.0, 180.0))
 	if hud.alert_strip != null and hud.alert_strip.size.x > 0.0 and hud.alert_strip.size.y > 0.0:
 		alert_rect = Rect2(hud.alert_strip.position, hud.alert_strip.size)

@@ -5,6 +5,7 @@ const HITS := 3
 const MAX_FRAMES := 60 * 8  # HITS on the slowest deposit take 4.5 s
 const NUDGE_TOGGLE := "MINING CAMERA NUDGE"
 const HUE_SLACK := 0.01
+const PITCH_SLACK := 0.0001  # float noise on a pitch
 const FELT_M := CameraRig.NUDGE_M / 2.0  # a nudge one frame after the hit is still more than this
 const STILL_M := 0.001  # float noise in the camera position stays under this
 const WALK_CELLS := 5  # how far out of reach the deposit of the walking test is
@@ -46,7 +47,10 @@ func _test_mining_feel() -> void:
 	var combo := (await _mine(_ordinary("iron"))).map(func(hit: Dictionary) -> float: return hit.pitch)
 	await _wait(HitSound.RESET_IDLE)
 	var after_pause: float = (await _mine(_ordinary("iron")))[0].pitch
-	check(is_equal_approx(combo[0], 1.0) and combo[1] > combo[0] and combo[2] > combo[1] and is_equal_approx(after_pause, 1.0),
+	var iron := pow(2.0, HitSound.TOUGH_SEMITONES * HitSound.toughness("iron") / HitSound.SEMITONES_PER_OCTAVE)
+	var slack := pow(2.0, HitSound.PITCH_VARIATION / HitSound.SEMITONES_PER_OCTAVE)
+	var at_base := func(pitch: float) -> bool: return pitch >= iron / slack - PITCH_SLACK and pitch <= iron * slack + PITCH_SLACK
+	check(at_base.call(combo[0]) and combo[1] > combo[0] and combo[2] > combo[1] and at_base.call(after_pause),
 		"consecutive hits raise the hit sound's pitch and it resets after a pause %s, then %.2f" % [combo, after_pause])
 
 	await _test_rare_vein()

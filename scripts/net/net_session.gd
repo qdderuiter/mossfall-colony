@@ -13,7 +13,7 @@ signal joined
 signal closed(reason: String)
 
 const NODE_NAME := "NetSession"  # RPCs find each other by path, so it is /root/NetSession on both sides
-const PROTOCOL := 20  # raise it whenever a network message changes
+const PROTOCOL := 26  # raise it whenever a network message changes
 const DEFAULT_PORT := 47522
 const MAX_PEERS := Coop.MAX_PLAYERS  # one more than the free seats, so a client too many hears why it can't join
 const LOAD_TIMEOUT_MS := 60000  # a client is silent for seconds while it loads
@@ -315,7 +315,7 @@ func _on_peer_disconnected(id: int) -> void:
 	var coop: Coop = _run.coop
 	var index := coop.remote_index(id)
 	if index != 0:
-		coop.leave(index, true)
+		coop.leave(index)
 
 
 ## The other side hung up; a host that only went quiet is `presence`'s to notice. A loading client answers the network

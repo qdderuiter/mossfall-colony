@@ -7,6 +7,11 @@ extends RefCounted
 ## The site at `cell` was seen or opened, or a load reset it.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "poi", "setup": [World.Setup.ON_WORKER, 30],
+	"blocks": [20, 10],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 30, "default": {},
+	"shape": {"seen?": [SnapshotShape.CELL], "opened?": [SnapshotShape.CELL]}}
+
 ## Kind id -> its name, the regions that suit it, what it pays out once and its story fragment.
 const SITES := {
 	"wrecked_pod": {"name": "Wrecked pod", "regions": [WorldGen.Region.RED_PLAINS, WorldGen.Region.SHORE],
@@ -43,6 +48,10 @@ func setup(p_world: World) -> void:
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
 	spots = WorldReuse.take_cells("poi", world.gen, taken, place.bind(world.gen, taken))
+
+
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "Something old lies here" if spots.has(cell) else ""
 
 
 ## Where the sites of a generated map lie: {cell: kind id}. `taken` cells (finds, wild plants) are left alone.

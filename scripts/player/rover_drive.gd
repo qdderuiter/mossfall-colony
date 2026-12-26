@@ -43,7 +43,7 @@ func enter(player: Player, rover: Rover) -> String:
 	player.velocity = Vector2.ZERO
 	set_record(player, saved)
 	player.global_position = centre
-	return InputSetup.with_keys("Driving the rover, {use} gets out", player)
+	return InputSetup.with_keys("Driving the rover, {use} gets out")
 
 
 ## What the keys do while driving besides moving: use gets out. A co-op client asks the host to.

@@ -3,7 +3,8 @@ extends RefCounted
 ## The wish board: each resident may ask for one small thing at a time (a bench by the door, a planter...).
 ## At most MAX_ACTIVE are up across the colony, and each settler is offered one a day. A wish is granted once its
 ## check holds: a thank-you bubble and toast, a mood thought for a few days, and one copy of a reward decoration that
-## can be had no other way. A wish left alone lapses with no penalty and is never asked for again. Per-settler state
+## can be had no other way. A wish left alone lapses with no penalty and is not asked for again, except while the
+## `first_wish` goal waits for one. Per-settler state
 ## lives on Settler, the earned rewards here (both saved with the colony); this owns the rules.
 
 signal granted(s: Settler, wish: Dictionary)  # the check held; the mood thought is already set
@@ -69,10 +70,11 @@ static func is_met(s: Settler, w: Dictionary) -> bool:
 
 
 ## The wish `s` is asked for on `day`: the same for the same settler, day and world seed. "" when none is left for them.
-static func pick(s: Settler, day: int, seed_value: int) -> String:
+## `again` offers the ones in `wishes_used` too.
+static func pick(s: Settler, day: int, seed_value: int, again := false) -> String:
 	var open: Array[Dictionary] = []
 	for w: Dictionary in WISHES:
-		if not (w.id in s.wishes_used) and not is_met(s, w):
+		if (again or not (w.id in s.wishes_used)) and not is_met(s, w):
 			open.append(w)
 	if open.is_empty():
 		return ""
@@ -88,6 +90,18 @@ func active_count() -> int:
 		if s.wish != "":
 			n += 1
 	return n
+
+
+## No resident has a wish up or could be asked one, lapsed ones included. False while nobody has a home.
+func none_possible() -> bool:
+	var housed := false
+	for s in world.colony.settlers:
+		if not is_instance_valid(s.home):
+			continue
+		if s.wish != "" or pick(s, GameClock.day_number(), world.gen.seed_value, true) != "":
+			return false
+		housed = true
+	return housed
 
 
 ## Grants the wishes whose check now holds, lets go of the ones that ran out, then offers a wish to each settler
@@ -110,7 +124,7 @@ func update() -> void:
 		if s.wish != "" or s.wish_day == day or not is_instance_valid(s.home):
 			continue
 		s.wish_day = day
-		var id := pick(s, day, world.gen.seed_value)
+		var id := pick(s, day, world.gen.seed_value, world.goals != null and world.goals.is_waiting("first_wish"))
 		if id != "":
 			s.wish = id
 			s.wish_until = now + float(row(id).cooldown) * GameClock.DAY_LENGTH

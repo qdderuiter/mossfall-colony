@@ -24,7 +24,7 @@ Each row: `id`, `chapter`, `title`, `hint`, `check` (a kind + parameters, see 3)
 **Chapter 2 · Hands off**
 6. `build_drill`: Build a drill on a deposit. (`build drill`)
 7. `build_hub`: Build a drone hub. (`build drone_hub`)
-8. `auto_plates`: Have drones carry 20 items. (`event drone_delivery`, count 20) reward 6 iron_plate
+8. `hands_off`: Let drones store 10 iron plates while nobody touches a machine. (`event drone_stored_plate`, count 10, reset by `hand_work`) reward 6 iron_plate
 9. `build_crate`: Build a crate or silo to store things. (`build_any [crate, silo]`)
 
 **Chapter 3 · Lights on**

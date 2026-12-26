@@ -58,6 +58,9 @@ func _test_requests() -> void:
 	await _test_last_item(main, crate, requests)
 	await _test_unpaid(main)
 	await _test_paid(main, crate)
+	await _test_storage_panel(main, crate)
+	await _test_drill_panel(main)
+	await _test_hub_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -65,6 +68,7 @@ func _test_requests() -> void:
 	await _tap("p1_cancel")  # the client is still placing what the hotbar gave it
 	var field := _open_block(world, FIELD, 3)
 	await _test_walking(main, field)
+	await _test_only_own_moves(main)
 	await _test_mining(main)
 	await _test_building_keys(main, field)
 	await _test_other_keys(main, field)
@@ -75,6 +79,7 @@ func _test_requests() -> void:
 	await _test_row_range(main, field)
 	await _test_stroke_runs_out(main, field)
 	await _test_panel_overlap(main, field)
+	await _test_board(main)
 	await _end_run(main)
 	session.free()  # the next test gets a session with the real requests
 
@@ -150,13 +155,15 @@ func _test_last_item(main: Node, crate: Building, requests: RacingRequests) -> v
 		guest.inventory.remove(LAST_ITEM, 1)
 		crate.storage.add(LAST_ITEM, 1)
 		await _second()
+		await _open_storage(crate)
 		requests.rival_first = host_first
 		requests.rival = func() -> void: host.press_on(crate, "use")
-		await _ask("do press use" + _on(crate.cell))
+		await _ask("do panel_button take_button")
 		await _soon(func() -> bool: return not requests.rival.is_valid())
 		await _second()
 		var shown: Array = (await _ask("sections")).get("players", {}).get(GUEST, {}).get("inventory", [])
 		held.append([host.inventory.count(LAST_ITEM), guest.inventory.count(LAST_ITEM), crate.storage.count(LAST_ITEM), shown == guest.inventory.to_save()])
+		await _ask("do panel_button Close")
 	check(held == [[1, 0, 0, true], [0, 1, 0, true]],
 		"two players taking the last item from one crate in the same tick end with exactly one between them, whoever is first %s" % [held])
 	host.inventory.clear()
@@ -216,11 +223,155 @@ func _test_paid(main: Node, crate: Building) -> void:
 	guest.inventory.add("regolith", 3)
 	await _ask("do press load" + _on(crate.cell))
 	var stored := await _soon(func() -> bool: return crate.storage.count("regolith") == 3 and guest.inventory.count("regolith") == 0)
-	await _ask("do press use" + _on(crate.cell))
+	await _second()  # the client shows what is inside before it can take it
+	await _open_storage(crate)
+	await _ask("do panel_button take_button")
 	var took := await _soon(func() -> bool: return crate.storage.count("regolith") == 0 and guest.inventory.count("regolith") == 3)
+	await _ask("do panel_button Close")
 	check(built and emptied and chose and stored and took,
 		"the client builds what it can pay for, picks its recipe and trades with a crate (built %s, paid %s, recipe %s, stored %s, took %s)"
 		% [built, emptied, chose, stored, took])
+
+
+## The client presses use on the crate and waits for the panel the host opens for it.
+func _open_storage(crate: Building) -> bool:
+	await _ask("do close_build")  # a ghost left from placing would take the use key
+	await _ask("do press use" + _on(crate.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		if (await _ask("screen")).get("recipes", Player.NO_CELL) == crate.cell:  # "recipes": the building of the open panel
+			return true
+		await _frame()
+	return false
+
+
+func _test_storage_panel(main: Node, crate: Building) -> void:
+	var box := crate as StorageScreen.CRATE
+	var guest: Player = main.coop.player(GUEST)
+	guest.inventory.clear()
+	guest.inventory.slots[0] = {"id": "wood", "count": 4}
+	guest.inventory.slots[1] = {"id": "salt", "count": 2}
+	box.storage.clear()
+	box.storage.add("wood", 1)
+	await _second()
+	var missing: Array[String] = []
+	if not await _open_storage(crate):
+		missing.append("open")
+	var presses := [  # what the client presses -> how the host's run shows it
+		["panel_button match_button", func() -> bool: return box.storage.count("wood") == 5 and box.storage.count("salt") == 0],
+		["bag_slot 1", func() -> bool: return box.storage.count("salt") == 2 and guest.inventory.count("salt") == 0],
+		["panel_button slot_tiles:1", func() -> bool: return guest.inventory.count("salt") == 2 and box.storage.count("salt") == 0 and box.storage.count("wood") == 5],
+		["panel_button store_button", func() -> bool: return box.storage.count("salt") == 2 and guest.inventory.count("salt") == 0],
+		["panel_button priority_buttons:2", func() -> bool: return box.priority == Building.PRIORITY_HIGH],
+		["panel_button filter_tiles:0", func() -> bool: return box.filters == ["wood"]],
+		["panel_button label_tiles:2", func() -> bool: return box.label == "salt"],
+		["panel_button take_button", func() -> bool: return box.used_slots() == 0 and guest.inventory.count("wood") == 5 and guest.inventory.count("salt") == 2],
+	]
+	for press: Array in presses:
+		await _ask("do " + press[0])
+		if not await _soon(press[1]):
+			missing.append(press[0])
+		await _second()  # the client shows it before the next one
+	await _ask("do panel_button rename_button")
+	await _second()
+	await _ask("do write_name " + NEW_NAME)
+	if not await _soon(func() -> bool: return box.given_name() == NEW_NAME):
+		missing.append("rename")
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's presses on a crate's panel reach the host, single stacks included (missing: %s)" % [missing])
+	box.set_given_name("")
+	box.filters.clear()
+	box.priority = Building.PRIORITY_NORMAL
+	box.label = ""
+
+
+## Use, Take and Upgrade of a drill, pressed by the client.
+func _test_drill_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var spots := world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "" and world.colony.is_open(c + Vector2i.LEFT))
+	var drill := world.place_building("drill", spots[0]) as Drill
+	drill.storage.add("iron_ore", 3)
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	var cost: Dictionary = Buildings.upgrade_of("drill").cost
+	for item: String in cost:
+		guest.inventory.add(item, cost[item])
+	await _place_guest(main, drill.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(drill.cell))
+	if not await _soon(func() -> bool: return guest.inventory.count("iron_ore") >= 3):
+		missing.append("use takes")
+	await _second()
+	await _ask("do press use" + _on(drill.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	var shown := Player.NO_CELL
+	while shown != drill.cell and Time.get_ticks_msec() < deadline:
+		shown = (await _ask("screen")).get("recipes", Player.NO_CELL)
+	if shown != drill.cell:
+		missing.append("use opens")
+	drill.storage.add("iron_ore", 2)
+	var held := guest.inventory.count("iron_ore")
+	await _second()
+	await _ask("do panel_button take_button")
+	if not await _soon(func() -> bool: return guest.inventory.count("iron_ore") >= held + 2):
+		missing.append("take")
+	await _second()
+	await _ask("do panel_button Upgrade")
+	if not await _soon(func() -> bool: return drill.id == "drill_mk2"):
+		missing.append("upgrade")
+	await _second()
+	await _second()
+	var title := str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drill Mk2":
+		missing.append("new tier shown (%s)" % title)
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use, Take and Upgrade on a drill reach the host (missing: %s)" % [missing])
+	world.remove_building(drill.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use and Upgrade of a drone hub, pressed by the client.
+func _test_hub_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", near)) as DroneHub
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	var cost: Dictionary = Buildings.upgrade_of("drone_hub").cost
+	for item: String in cost:
+		guest.inventory.add(item, cost[item])
+	await _place_guest(main, hub.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(hub.cell))
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	var title := ""
+	while title != "Drone hub" and Time.get_ticks_msec() < deadline:
+		title = str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drone hub":
+		missing.append("use opens (%s)" % title)
+	await _second()
+	await _ask("do panel_button Upgrade")
+	if not await _soon(func() -> bool: return hub.id == "drone_hub_mk2"):
+		missing.append("upgrade")
+	await _second()
+	await _second()
+	title = str((await _ask("screen")).get("panel_name", ""))
+	if title != "Drone hub Mk2":
+		missing.append("new tier shown (%s)" % title)
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use and Upgrade on a drone hub reach the host (missing: %s)" % [missing])
+	world.remove_building(hub.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
 
 
 func _test_cheats(main: Node) -> void:
@@ -229,12 +380,16 @@ func _test_cheats(main: Node) -> void:
 	far.storage.add("circuit", 5)
 	(main.coop.player(1) as Player).inventory.slots[3] = {"id": "wood", "count": 1}  # sorting would move it
 	await _second()
+	var near := world.find_building("crate") as StorageScreen.CRATE
+	var settings := [near.priority, near.filters.duplicate(), near.label]
 	var before := [NET_CLIENT.Built.of(world), NET_CLIENT.Sections.of(main)]
 	await _ask("do cheat" + _on(far.cell))
 	await _second()
 	var after := [NET_CLIENT.Built.of(world), NET_CLIENT.Sections.of(main)]
 	var changed := KEPT.filter(func(key: String) -> bool: return before[1][key] != after[1][key])
 	var told: Array = (await _ask("sections")).get("told", [])
+	if settings != [near.priority, near.filters, near.label]:
+		changed.append("crate settings")
 	check(before[0] == after[0] and changed.is_empty() and told.has(Requests.NOT_YOURS) and told.has(Requests.TOO_FAR),
 		"another player's slot, unknown acts, wrong arguments, free or far buildings and storages out of reach change nothing (changed: %s)" % [changed])
 
@@ -308,8 +463,16 @@ func _tap(action: String) -> void:
 
 ## Puts the guest on `cell` in the host's run and waits until the client shows it there.
 func _place_guest(main: Node, cell: Vector2i, facing: Vector2) -> void:
-	_stand(main.world, main.coop.player(GUEST), cell, facing)
+	var guest: Player = main.coop.player(GUEST)
+	_stand(main.world, guest, cell, facing)
 	await _second()
+	# These frames are not paced, so under load they can pass before the message gets there.
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		var shown: Vector2 = (await _ask("movers")).get("at", {}).get("player %d" % GUEST, Vector2.INF)
+		if shown.distance_to(guest.global_position) <= SAME_SPOT_PX:
+			break
+		await _frame()
 
 
 func _test_walking(main: Node, field: Vector2i) -> void:
@@ -339,6 +502,30 @@ func _test_walking(main: Node, field: Vector2i) -> void:
 	await _second()  # a message still on its way would turn it again
 	check(guest.facing == Vector2.DOWN and guest.global_position.distance_to(end) <= SAME_SPOT_PX,
 		"the client's right stick turns its colonist on the host without walking it")
+
+
+## One computer is one player: what a client presses and clicks moves its colonist and no other.
+func _test_only_own_moves(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var host: Player = main.coop.player(1)
+	var rock := _rock_near(world, world.find_building("crash_pod").cell)
+	await _place_guest(main, _free_cell_near(world, rock + Vector2i(-3, 0), []), Vector2.RIGHT)
+	var host_at := host.global_position
+	var from := guest.global_position
+	await _ask("do hold p1_down")
+	var by_key := await _soon(func() -> bool: return guest.global_position.distance_to(from) > World.TILE * 0.5)
+	await _ask("do release p1_down")
+	await _second()
+	from = guest.global_position
+	await _ask("do mouse_hold %d %d" % [rock.x, rock.y])
+	var by_mouse := await _soon(func() -> bool: return guest.global_position.distance_to(from) > World.TILE * 0.5)
+	await _ask("do mouse_release %d %d" % [rock.x, rock.y])
+	await _second()
+	var theirs: Vector2 = (await _ask("movers")).get("at", {}).get("player 1", Vector2.INF)
+	check(by_key and by_mouse and host.global_position == host_at and theirs.distance_to(host_at) <= SAME_SPOT_PX,
+		"a client's keys and mouse move only its own colonist (key %s, mouse %s, host moved %.1f px, client shows the host %.1f px off)"
+		% [by_key, by_mouse, host.global_position.distance_to(host_at), theirs.distance_to(host_at)])
 
 
 func _test_mining(main: Node) -> void:
@@ -396,6 +583,7 @@ func _test_building_keys(main: Node, field: Vector2i) -> void:
 	var placed := await _soon(func() -> bool: return _crate_at(world, by_key) != null)
 	await _ask("do click" + _on(by_click))
 	var clicked := await _soon(func() -> bool: return _crate_at(world, by_click) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	var closed: bool = (await _ask("screen")).get("placing", "?") == ""
 	var paid := guest.inventory.count("regolith") == 0
@@ -447,6 +635,7 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	var row := here + Vector2i(3, 2)
 	await _ask("do stroke" + _on(row))
 	await expect.call("place a row", func() -> bool: return _crate_at(world, row) != null and _crate_at(world, row + Vector2i.DOWN) != null)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 	await _tap("p1_undo")
 	await expect.call("undo a row", func() -> bool: return _crate_at(world, row) == null and _crate_at(world, row + Vector2i.DOWN) == null)
@@ -466,34 +655,80 @@ func _test_other_keys(main: Node, field: Vector2i) -> void:
 	guest.inventory.add(Items.CRYSTAL_AMBER, 1)
 	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
 	await _tap("p1_use")
-	await _tap("p1_load")
-	await expect.call("queue", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 1)
-	await _tap("p1_fish")
+	await _ask("do panel_button change_button")
+	await _second()
+	await _ask("do panel_button iron_plate")
+	await _ask("do panel_button queue_one")
+	await expect.call("queue 1", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 1)
+	await _ask("do panel_button queue_many")
+	await expect.call("queue 10", func() -> bool: return smelter.queue.size() == 1 and int(smelter.queue[0].count) == 11)
+	await _ask("do panel_button Back")
+	await _second()
+	await _ask("do panel_button crystal_button")
 	await expect.call("crystal", func() -> bool: return smelter.crystal == Items.CRYSTAL_AMBER and guest.inventory.count(Items.CRYSTAL_AMBER) == 0)
-	await _second()  # the client sees the queue before the key that clears it, which closes the panel of an empty one
-	await _tap("p1_demolish")
+	guest.inventory.add("iron_ore", 4)
+	await _second()
+	await _ask("do panel_button load_button")
+	await expect.call("load", func() -> bool: return smelter.inputs.get("iron_ore", 0) == 4 and guest.inventory.count("iron_ore") == 0)
+	guest.inventory.slots[0] = {"id": "iron_ore", "count": 3}
+	await _second()
+	await _ask("do bag_slot 0")
+	await expect.call("load one stack", func() -> bool: return smelter.inputs.get("iron_ore", 0) == 7 and guest.inventory.count("iron_ore") == 0)
+	smelter.storage.add("iron_plate", 2)
+	await _second()
+	await _ask("do panel_button take_button")
+	await expect.call("take", func() -> bool: return smelter.storage.count("iron_plate") == 0 and guest.inventory.count("iron_plate") == 2)
+	var was_shared := world.power.legacy_shared_grid
+	world.power.legacy_shared_grid = true
+	for i in 3:
+		world.place_building("solar", field + Vector2i(1 + i, 4))
+	await _second()
+	await _ask("do panel_button overdrive_switch")
+	await expect.call("overdrive", func() -> bool: return smelter.overdrive)
+	var hub := world.place_building("drone_hub", smelter.cell + Vector2i(0, 3)) as DroneHub
+	for item: String in Buildings.upgrade_of("drone_hub").cost:
+		guest.inventory.add(item, Buildings.upgrade_of("drone_hub").cost[item])
+	hub.prev_interact(guest)
+	await _second()
+	await _ask("do panel_button refill_switch")
+	await expect.call("drone refill", func() -> bool: return not smelter.auto_restock)
+	smelter.auto_restock = true
+	world.remove_building(hub.cell)
+	world.power.legacy_shared_grid = was_shared
+	for i in 3:
+		world.remove_building(field + Vector2i(1 + i, 4))
+	await _second()  # the client sees the queue before it presses the button that clears it
+	await _ask("do panel_button clear_button")
 	await expect.call("clear queue", func() -> bool: return smelter.queue.is_empty())
-	await _tap("p1_cancel")
+	await _ask("do panel_button Close")
+	smelter.inputs.clear()  # no plates left or made while the next test counts them
+	smelter.storage.clear()
 
 	var mailbox := world.find_building("mailbox")
 	world.letters.read.clear()
+	world.letters.claimed.clear()
 	await _second()
 	var unread := world.letters.unread_ids()
 	var beside: Array = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].filter(
 		func(side: Vector2i) -> bool: return world.colony.is_open(mailbox.cell + side))
 	await _place_guest(main, mailbox.cell + beside[0], Vector2(-beside[0]))
+	var floats: Dictionary = (await _ask("screen")).get("mail", {})
+	if floats.is_empty() or floats != mailbox.call("waiting_mail"):
+		missing.append("the same mail above the mailbox, client %s" % floats)
 	await _tap("p1_use")
 	await expect.call("mark letter read", func() -> bool: return not unread.is_empty() and world.letters.read.has(unread[0]))
 	var reader: bool = (await _ask("screen")).get("reader", false)
 	await _tap("p1_build")  # closes it
 	check(missing.is_empty() and reader and not _client_log().contains("SCRIPT ERROR"),
-		"quick stack, demolish, undo, paint, recipe queue and clear, tuning crystal, mark letter read and dragging bag slots on the client all reach the host (missing: %s, postcard reader open: %s)" % [missing, reader])
+		"quick stack, demolish, undo, paint, the buttons of a machine's panel (queue 1 and 10, crystal, load, take, overdrive, drone refill, clear), loading a bag stack, mark letter read and dragging bag slots on the client all reach the host, and the client floats the host's mail above the mailbox (missing: %s, postcard reader open: %s)" % [missing, reader])
 
 
 func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	var world: World = main.world
 	var guest: Player = main.coop.player(GUEST)
 	var smelter := world.building_at(field + Vector2i(5, 1)) as Machine
+	for s in world.colony.settlers:
+		s.set_job("prospector")  # a hauler takes plates away before the guest does
 	smelter.storage.add("iron_plate", 3)
 	guest.inventory.clear()
 	await _place_guest(main, smelter.cell + Vector2i.LEFT, Vector2.RIGHT)
@@ -505,8 +740,8 @@ func _test_use_key_on_machine(main: Node, field: Vector2i) -> void:
 	await _second()
 	var when_empty: Vector2i = (await _ask("screen")).get("recipes", Player.NO_CELL)
 	await _tap("p1_cancel")
-	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_machine == null,
-		"the use key on a machine that hands over its output opens no recipe panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
+	check(took and after_taking == Player.NO_CELL and when_empty == smelter.cell and guest.panel_building == null,
+		"the use key on a machine that hands over its output opens no panel on the client, and on an empty one it does (took %s, panel then %s, panel when empty %s)"
 		% [took, after_taking != Player.NO_CELL, when_empty == smelter.cell])
 
 
@@ -632,6 +867,7 @@ func _test_stroke_runs_out(main: Node, field: Vector2i) -> void:
 	var said := _shortages((await _ask("sections")).get("told", [])) - before
 	check(_crate_at(world, start) != null and said == 1,
 		"a stroke that runs out of materials says so once on the client, as on the host (said %d times)" % said)
+	await _tap("p1_cancel")  # back to the build bar
 	await _tap("p1_cancel")
 
 
@@ -654,6 +890,41 @@ func _test_panel_overlap(main: Node, field: Vector2i) -> void:
 		"the client's build menu hides the goal hint and only one of it and the settler card stays open (hint hidden %s, menu %s under card %s, card %s under menu %s)"
 		% [open.get("goal_hint_hidden"), carded.get("dock"), carded.get("settler_card"), reopened.get("settler_card"), reopened.get("dock")])
 	await _tap("p1_cancel")
+
+
+## #1109: the bulletin board opened, used and closed with the joined player's own keys.
+func _test_board(main: Node) -> void:
+	var world: World = main.world
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	for task: Dictionary in world.daily.tasks:  # more than one to claim, so a second claim would show
+		task.progress = task.count
+		task.claimed = false
+	var claimed := func() -> int: return world.daily.tasks.filter(func(t: Dictionary) -> bool: return t.claimed).size()
+	var host_open: Array[String] = []  # where the host's run showed the board or a log, after which press
+	var look := func(after: String) -> void:
+		if guest.log_open or guest.board_open:
+			host_open.append("guest's copy after " + after)
+		if host.log_open or host.board_open or (main.hud.colony_log as ColonyLog).visible:
+			host_open.append("host's log after " + after)
+	var board := world.find_building(DailyTasks.BOARD_ID)
+	await _place_guest(main, board.cell + Vector2i.DOWN, Vector2.UP)
+	await _tap("p1_use")
+	await _second()  # a claim sent by the opening press would be here by now
+	var opened: bool = (await _ask("screen")).get("board", false) and claimed.call() == 0
+	look.call("the opening press")
+	await _tap("p1_use")
+	await _second()  # so would a second claim
+	var claims: int = claimed.call()
+	look.call("the claiming press")
+	await _tap("p1_cancel")
+	await _second()
+	var closed: bool = not (await _ask("screen")).get("board", true)
+	look.call("cancel")
+	check(opened and claims == 1 and closed,
+		"a joined player opens the bulletin board with use, which claims nothing, the next press claims one task on the host and cancel closes it (opened %s, claimed %d, closed %s)"
+		% [opened, claims, closed])
+	check(host_open.is_empty(), "while a joined player reads the board, the host's copy of them and the host's own log stay closed %s" % [host_open])
 
 
 func _client_log() -> String:

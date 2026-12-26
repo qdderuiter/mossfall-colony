@@ -12,6 +12,8 @@ func run() -> bool:
 	await _check_daily_claims()
 	await _check_daily_streak()
 	await _check_board_controls()
+	await _check_one_screen()
+	await _check_reward_marker()
 	return true
 
 
@@ -84,7 +86,7 @@ func _pod_total(world: World) -> int:
 
 
 func _check_daily_claims() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	world.daily.update()
 	var board := world.find_building(DailyTasks.BOARD_ID)
@@ -129,7 +131,7 @@ func _claim_on_day(world: World, day: int) -> String:
 
 
 func _check_daily_streak() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_claim_on_day(world, 1)
 	_claim_on_day(world, 2)
@@ -182,6 +184,147 @@ func _check_board_controls() -> void:
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _check_one_screen() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.daily.update()
+	_finish_tasks(world)
+	var claimed := func() -> int: return world.daily.tasks.filter(func(t: Dictionary) -> bool: return t.claimed).size()
+	var board := world.find_building(DailyTasks.BOARD_ID)
+	p.global_position = world.center_of(board.cell + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	await _press(p, "use")
+	var opened: bool = p.board_open and claimed.call() == 0
+	var stood := await _walked(p, Vector2.DOWN) == 0.0
+	await _press(p, "use")
+	var claims: bool = claimed.call() == 1
+	await _press(p, "cancel")
+	var closed := not p.board_open and not p.log_open
+	var walks_again := await _walked(p, Vector2.DOWN) > 0.0
+	check(opened and stood and claims and closed and walks_again,
+		"daily tasks: one cancel press closes the board, a held direction moves nobody while it is open, and the opening press claims no task but the next one does (%s)"
+		% [[opened, stood, claims, closed, walks_again]])
+
+	var reads := {}  # what is shown -> [log_open, board_open]
+	p.log_open = true
+	reads["log"] = [p.log_open, p.board_open]
+	LogScreen.open_board(p)
+	reads["board"] = [p.log_open, p.board_open]
+	p.log_open = false
+	reads["neither"] = [p.log_open, p.board_open]
+	check(reads == {"log": [true, false], "board": [true, true], "neither": [false, false]},
+		"daily tasks: log_open and board_open tell the log, the board and neither apart (%s)" % reads)
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		if from < 0 or body.containsn("board") or body.contains("log_open") or body.contains("LogScreen"):
+			named.append(function)
+	check(named.is_empty(), "daily tasks: no branch of the player's frame loop names the board or the open log %s" % [named])
+	GameClock.set_speed_index(0)
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The rewards that float above the board (#968).
+func _check_reward_marker() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var cam: CameraRig = main.camera
+	world.daily.update()
+	var board := world.find_building(DailyTasks.BOARD_ID) as BulletinBoard
+	var marker := board.get_node("RewardMarker") as RewardMarker
+	var task := func(id: String, done: bool) -> Dictionary:
+		return {"day": 1, "id": id, "count": 3, "progress": 3 if done else 0, "claimed": false}
+	world.daily.tasks.assign([task.call("bring_regolith", true), task.call("bring_regolith", true), task.call("mine_iron", false)])
+	await _frames(2)
+	var over := cam.unproject_position(Space.to_3d(board.global_position, world.terrain_view.height_at_px(board.global_position)))
+	check(marker.card.visible and _marker_row(marker) == [["iron_ore", "6"]] and marker.card.get_global_rect().end.y < over.y,
+		"reward marker: two claimable rewards of 3 iron ore float above the board as one icon with 6, and the unfinished task is left out (%s)" % [_marker_row(marker)])
+
+	var rows := []
+	for kinds: int in [4, 5, 6]:
+		var waiting := {}
+		for item: String in ["iron_ore", "regolith", "iron_plate", "glass", "crystal", "wood"].slice(0, kinds):
+			waiting[item] = 1
+		marker.items = func() -> Dictionary: return waiting
+		await _frames(2)
+		rows.append(_marker_row(marker).map(func(slot: Array) -> String: return slot[0]))
+	check(rows == [["iron_ore", "regolith", "iron_plate", "glass"], ["iron_ore", "regolith", "iron_plate", "+2"],
+		["iron_ore", "regolith", "iron_plate", "+3"]], "reward marker: one row, 4 kinds show 4 icons, 5 and 6 kinds show 3 and +N %s" % [rows])
+	marker.items = board.claimable_rewards
+
+	var sizes := []
+	var inside := true
+	for zoom: float in [CameraRig.ZOOM_MIN, CameraRig.ZOOM_MAX]:
+		cam.base_zoom = zoom
+		cam.snap_to_target()
+		await _frames(3)
+		sizes.append(marker.card.size)
+		inside = inside and marker.card.visible and get_viewport().get_visible_rect().encloses(marker.card.get_global_rect())
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var home := p.global_position
+	p.global_position = home + Vector2(60, 0) * World.TILE
+	cam.snap_to_target()
+	await _frames(3)
+	var away := marker.card.visible
+	p.global_position = home
+	cam.snap_to_target()
+	await _frames(3)
+	var back := marker.card.visible
+	world.daily.claim(0)
+	world.daily.claim(1)
+	await _frames(2)
+	check(inside and sizes[0] == sizes[1] and not away and back and not marker.card.visible,
+		"reward marker: same size and on screen at both zoom limits, hidden with the board off screen and once all is claimed (%s)"
+		% [[inside, sizes, away, back, marker.card.visible]])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The marker's row as [item id, count] per slot; the overflow slot is just its text.
+func _marker_row(marker: RewardMarker) -> Array:
+	var out := []
+	for slot in marker.row.get_children():
+		if slot is Label:
+			out.append([(slot as Label).text])
+			continue
+		var picture := (slot.get_child(0) as TextureRect).texture
+		var item: Array = Items.ITEMS.keys().filter(func(id: String) -> bool: return StatusLamps.item_icon(id) == picture)
+		out.append([item[0], (slot.get_child(1) as Label).text])
+	return out
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+## One frame with `key` pressed for `p`, as the keyboard gives it.
+func _press(p: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with `direction` held moves `p`.
+func _walked(p: Player, direction: Vector2) -> float:
+	var from := p.global_position
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(p.global_position)
 
 
 ## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).

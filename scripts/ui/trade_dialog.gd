@@ -1,8 +1,12 @@
 class_name TradeDialog
 extends PanelContainer
-## The trade ship's offers, one row each with give and receive icons (#199). Player owns `trade_open` and
-## `trade_index`, so keys, mouse and co-op all drive the same panel.
+## The trade ship's offers, one row each with give and receive icons (#199). Player's open TradeScreen holds the
+## highlighted offer, so keys, mouse and co-op all drive the same panel.
 
+const HUD_PANEL := {
+	"name": "TradeDialog", "when": "goals", "order": 2200, "gets": {"icons": "ModelIcons"},
+	"each_player": "add_player", "first_player": "bind",
+}
 const WIDTH := 520.0  # at least; a longer row widens the panel
 const PAD := UiSpace.L
 const GAP := UiSpace.S
@@ -30,11 +34,19 @@ func _ready() -> void:
 	custom_minimum_size.x = WIDTH
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.07, 0.09, 0.15, 0.96)
-	style.set_corner_radius_all(10)
+	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	style.set_content_margin_all(PAD)
 	add_theme_stylebox_override("panel", style)
 	_box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(_box)
+
+
+func add_player(p: Player) -> void:
+	players.append(p)
+
+
+func bind(p_world: World, _p_player: Player) -> void:
+	world = p_world
 
 
 ## The local player reading the offers, null when nobody is.
@@ -52,7 +64,7 @@ func _process(_delta: float) -> void:
 		_shown = ""
 		return
 	var offers := world.trade.offers()
-	var state := "%d:%d:%s:%s" % [player.trade_index, GameClock.day_number(), str(player.inventory.to_save()),
+	var state := "%d:%d:%s:%s" % [(player.screen as TradeScreen).index, GameClock.day_number(), str(player.inventory.to_save()),
 		str(world.trade.to_save())]
 	if state != _shown:
 		_shown = state
@@ -74,7 +86,7 @@ func _rebuild(player: Player, offers: Array[Dictionary]) -> void:
 			block.add_child(_subheading("EXCLUSIVE"))
 		block.add_child(_row(player, offers[i], i))
 		_box.add_child(block)
-	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close", player),
+	_box.add_child(MenuTheme.label(InputSetup.with_keys("{use}: accept  ·  {cancel}: close"),
 		HINT_SIZE, MenuTheme.DIM))
 
 
@@ -101,8 +113,9 @@ func _rule() -> HSeparator:
 
 ## A PanelContainer, so the row and with it the panel grow with their text; a bare button on top takes the click.
 func _row(player: Player, offer: Dictionary, index: int) -> Control:
+	var screen := player.screen as TradeScreen  # null when the rows are built with the offers closed
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", _row_style(index == player.trade_index))
+	row.add_theme_stylebox_override("panel", _row_style(screen != null and index == screen.index))
 	var lines := VBoxContainer.new()
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", GAP)
@@ -122,8 +135,11 @@ func _row(player: Player, offer: Dictionary, index: int) -> Control:
 	button.flat = true
 	button.focus_mode = Control.FOCUS_NONE  # Space must keep meaning "use"
 	button.pressed.connect(func() -> void:
-		player.trade_index = index
-		player.accept_offer(index)
+		var open := player.screen as TradeScreen  # read on the click: the offers may have been opened again since
+		if open == null:  # or closed in this same frame
+			return
+		open.index = index
+		open.accept_offer(index)
 		_shown = ""
 	)
 	rows.append(button)
@@ -134,7 +150,7 @@ func _row(player: Player, offer: Dictionary, index: int) -> Control:
 func _row_style(selected: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = ROW_FILL
-	style.set_corner_radius_all(GAP)
+	style.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	style.set_content_margin_all(GAP)
 	style.border_color = MenuTheme.SUN
 	style.set_border_width_all(SELECTED_BORDER if selected else 0)

@@ -31,7 +31,7 @@ Status: proposed (issue #522). Investigated on 2026-12-21 at `7d4feb18`; line nu
 | Pickups on the ground | `scripts/world/pickup.gd` | Snapshot (`pickups`) | Event: appeared (with its pop direction), taken |
 | Meteors and craters | `World.spawn_meteor` | Landed ones in the snapshot; a **falling one is not saved** | Event with the salt; the spot follows from seed and salt |
 | Weather and seasons | `scripts/core/weather.gd`, `seasons.gd` | Recomputed from seed, clock and the host's `seasons` setting | Recomputed |
-| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time twice a second; pause and speed are events |
+| Clock | `scripts/core/game_clock.gd` | Snapshot (`elapsed`) | Elapsed time 20 times a second, the client at most 75 ms past it; pause and speed are events |
 | Goals, daily tasks, letters, medals | `scripts/core/goal_tracker.gd` and records in `World.snapshot()` | Snapshot | Event per changed entry |
 | Statistics | `scripts/core/stats.gd` | Snapshot | On request, when the panel opens |
 | Alerts | `scripts/core/alerts.gd` | Recomputed from world state | Recomputed |
@@ -98,14 +98,14 @@ Everything else goes through `Player`. These calls need a request to the host (#
 
 The clock is written from `pause_menu.gd:129` and `:141`, `event_dialog.gd:142` and `:158`, `alert_strip.gd:78`, `hud.gd:216`, `:406` and `:495`, and the hotkeys in `game_clock.gd:188`. Those become pause and speed requests (#596).
 
-### Local co-op (#200)
+### Seats (#200)
 
-Local co-op (#530) did half of the preparation: players have an index, a device binding, join and leave, and a kept slot (`scripts/player/coop.gd`). A remote peer takes the place of a device in that model, and the spike did exactly that with `main.spawn_player(2, ...)` and an empty device list.
+Players already had an index, join and leave, and a kept slot (`scripts/player/coop.gd`). A remote peer takes such a slot with an empty device list, and the spike did exactly that with `main.spawn_player(2, ...)`.
 
-- **Changes online:** no shared camera, no 1.6x zoom and no pulling a far player back; each screen follows its own colonist.
+- **Camera:** each screen follows its own colonist.
 - **Stays the same:** resting at 4x keeps "the fastest seat wins" (`GameClock.set_speed_override` is per player).
-- **Limit:** this plan was for two players. Since #790 `Coop.MAX_PLAYERS` is 4 online; one shared screen still holds `Coop.LOCAL_PLAYERS`, 2.
-- **Bug found on the way (#588):** if player 2 leaves while resting, the game stays at 4x. A save made after they left does not contain them either.
+- **Limit:** this plan was for two players. Since #790 `Coop.MAX_PLAYERS` is 4.
+- **Bug found on the way (#588):** if a player leaves while resting, the game stays at 4x.
 
 ## 3. Spike: measured bandwidth and object count
 
@@ -206,10 +206,10 @@ I found no statement from Valve on whether its relay costs anything, so check th
 
 - **The host owns the save.** The client never writes one: dawn, F5 and quitting do nothing to its files (`main.gd:205`). The file stays an ordinary single-player save, so the host can continue alone.
 - **Joining a loaded world is the only kind of joining.** New or loaded, the host sends `save_data()` and the client goes through the existing `load_data` path (`main.gd:251`).
-- **Dropping out:** the colonist leaves the map after the timeout and the host keeps their bag and gear in their slot. This differs from leaving on purpose in local co-op, where bag items go to the nearest crates. A short dropout should not empty someone's pockets.
+- **Dropping out:** the colonist leaves the map after the timeout and the host keeps their bag and gear in their slot. A short dropout should not empty someone's pockets.
 - **Coming back:** the same install gets its own slot back, also after the host saved and loaded. For this the game makes a random id once, and the host stores it with the slot (#599). It is not derived from the computer or any account.
 - **The host stops:** the host saves, the client sees "The host ended the game" and returns to the menu. If the host crashes, the last autosave counts. The host role does not move to the client.
-- **The save needs one addition:** `save_data()` only writes players who are present. #588 adds those who left, and older saves still load.
+- **The save needs one addition:** A friend who is away waits in `away_players` (`Coop.park_remotes`), and older saves still load.
 
 ## 7. Estimate and landing order
 
