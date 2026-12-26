@@ -33,7 +33,7 @@ const POLE_LINK := 6  # cells between two poles that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
-const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
+const DRAG_MAX_COST := 15  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -133,7 +133,7 @@ const DEFS := {
 		"tier": "Drill",
 		"rate": 1.0,
 		"upgrade": {"to": "drill_mk2", "cost": {"circuit": 2, "frame": 1}},
-		"cost": {"regolith": 10, "iron_plate": 4},
+		"cost": {"regolith": 15, "iron_plate": 6},
 		"needs_deposit": true,
 		"script": "res://scripts/buildings/drill.gd",
 		"model": "res://assets/models/buildings/drill.glb",
@@ -198,7 +198,7 @@ const DEFS := {
 		"category": "base",
 		"reveal": "iron_plate",
 		"name": "Drone hub",
-		"cost": {"regolith": 12, "iron_plate": 8},
+		"cost": {"regolith": 18, "iron_plate": 12},
 		"script": "res://scripts/buildings/drone_hub.gd",
 		"model": "res://assets/models/buildings/drone_hub.glb",
 		"power": 2,
@@ -227,7 +227,7 @@ const DEFS := {
 		"category": "power",
 		"reveal": "iron_plate",
 		"name": "Solar panel",
-		"cost": {"regolith": 4, "iron_plate": 6},
+		"cost": {"regolith": 6, "iron_plate": 9},
 		"drag": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",

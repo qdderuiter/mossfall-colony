@@ -193,7 +193,7 @@ func _test_toggle_saves_and_upgrade() -> void:
 	var paid := price.keys().all(func(item: String) -> bool: return _player.inventory.count(item) == 0)
 	var kept := hub.drones.slice(0, 3) == fleet and (fleet[0] as Drone).cargo == 4 and hub.has_paint()
 	check(refused.begins_with("Need") and paid and kept and hub.id == HUB_MK2 and hub.drones.size() == 5 and hub.carry() == 15 and hub.power_use() == 4.0
-		and hub.build_cost() == {"regolith": 12, "iron_plate": 20, "circuit": 3},
+		and hub.build_cost() == {"regolith": 18, "iron_plate": 24, "circuit": 3},
 		"upgrading a placed hub charges the difference and keeps its drones, cargo and paint (%s)" % hub.build_cost())
 
 	(fleet[0] as Drone).cargo = 0

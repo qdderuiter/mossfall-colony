@@ -129,7 +129,7 @@ func _play() -> void:
 	await _gather("regolith", 24)
 	await _collect(smelter, "iron_plate")
 	mark("first iron plate")
-	while _count("iron_plate") < 4 and now() < run_seconds:
+	while _count("iron_plate") < Buildings.def("drill").cost.iron_plate and now() < run_seconds:
 		await _wait(3.0)
 		await _collect(smelter, "iron_plate")
 	var drill := await _build("drill", _nearest_deposit("iron"))
@@ -140,7 +140,7 @@ func _play() -> void:
 	await _collect(smelter, "iron_plate")
 	await _gather("regolith", 12)
 	for n in ["first solar", "second solar"]:
-		while _count("iron_plate") < 6 and now() < run_seconds:
+		while _count("iron_plate") < Buildings.def("solar").cost.iron_plate and now() < run_seconds:
 			await _feed(smelter)
 			await _gather("iron_ore", 6)
 			await _feed(smelter)
@@ -148,8 +148,8 @@ func _play() -> void:
 			await _collect(smelter, "iron_plate")
 		if await _build("solar", _site) != null:
 			mark(n)
-	await _gather("regolith", 12)
-	while _count("iron_plate") < 8 and now() < run_seconds:
+	await _gather("regolith", Buildings.def("drone_hub").cost.regolith)
+	while _count("iron_plate") < Buildings.def("drone_hub").cost.iron_plate and now() < run_seconds:
 		await _gather("iron_ore", 8)
 		await _feed(smelter)
 		await _wait(24.0)
@@ -719,6 +719,9 @@ func _place(id: String, near: Vector2i) -> Building:
 	if not Buildings.can_afford(id, player.inventory):
 		print("    cannot afford %s yet: %s" % [id, Buildings.missing_text(id, player.inventory)])
 		return null
+	# The menu is sampled once a second, so a card paid for right after the last pickup would read "never".
+	if not affordable_at.has(id):
+		affordable_at[id] = now()
 	var cell := near if Buildings.place_rule(id) != "land" and near != Vector2i(-1, -1) else _free_cell(id, near)
 	if cell == Vector2i(-1, -1):
 		return null
