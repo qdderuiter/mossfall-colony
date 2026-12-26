@@ -1,6 +1,6 @@
 # Writes the affinity mask of the processors that local-compute.ps1 jobs share, as a decimal number.
 # It takes one thread of every core first and second threads after that, so the jobs use all cores.
-# E.g. 9 of 12 threads on 6 cores: 0, 2, 4, 6, 8, 10, then 1, 3, 5. The second threads of the last cores stay free.
+# E.g. 11 of 12 threads on 6 cores: 0, 2, 4, 6, 8, 10, then 1, 3, 5, 7, 9. The second thread of the last core stays free.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][int]$Logical,

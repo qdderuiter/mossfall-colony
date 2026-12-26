@@ -8,7 +8,7 @@ from pathlib import Path
 SCRIPT = Path(__file__).with_name("lane-slots.ps1")
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 GIB = 2**30
-OWNER_THREADS = 9  # 80% of the owner's 12 logical processors
+OWNER_THREADS = 11  # 95% of the owner's 12 logical processors
 
 
 @unittest.skipUnless(POWERSHELL, "PowerShell is not installed")

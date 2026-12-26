@@ -1,5 +1,5 @@
 # Runs local Blender/Godot jobs on the owner's PC with multi-lane scheduling, live logs, and resource limits.
-# All jobs share one CPU pool of 80% of the logical processors, spread over all cores (job-affinity.ps1); the RAM cap
+# All jobs share one CPU pool of 95% of the logical processors, spread over all cores (job-affinity.ps1); the RAM cap
 # follows free memory.
 # At most 6 jobs run at once on 12 logical processors, all lanes together (lane-slots.ps1); more wait.
 # Lanes (auto-detected unless -Lane is passed):
@@ -37,7 +37,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
+$MaxCpuShare = 0.95                     # about 5% of the CPU stays free for the owner (owner, 2026-12-26)
+$MaxRamShare = 0.80                     # hard 80% ceiling on owner's PC (owner, 2026-12-13)
 $OwnerRamBytes = [int64]5GB             # keep about 5 GB free for the owner's browser (owner, 2026-12-24)
 $SmallPcReserveShare = 0.22             # of the RAM, where 5 GB is too much to keep: 3.5 GB of 16 GB, as before
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
@@ -49,13 +50,13 @@ $AdmissionWaitMs = 1000                 # the check it guards takes well under a
 $MaxLogFiles = 100
 
 $Logical = [Environment]::ProcessorCount
-# Rounded down to stay under the ceiling, e.g. 12 logical processors -> 9. One affinity mask holds at most 62.
-$JobThreads = [Math]::Max(1, [Math]::Min(62, [int][Math]::Floor($Logical * $MaxShare)))
+# Rounded down to stay under the ceiling, e.g. 12 logical processors -> 11. One affinity mask holds at most 62.
+$JobThreads = [Math]::Max(1, [Math]::Min(62, [int][Math]::Floor($Logical * $MaxCpuShare)))
 # The same processors for every job, so all jobs together never exceed the pool.
 $Cores = [int](Get-CimInstance Win32_Processor -Property NumberOfCores | Measure-Object NumberOfCores -Sum).Sum
 $JobAffinity = [IntPtr][int64](& (Join-Path $PSScriptRoot 'job-affinity.ps1') -Logical $Logical -Cores $Cores -JobThreads $JobThreads)
 $TotalRamBytes = [int64](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-$MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
+$MaxRamBytes = [int64]($TotalRamBytes * $MaxRamShare)
 $ReserveRamBytes = [int64][Math]::Min($OwnerRamBytes, $TotalRamBytes * $SmallPcReserveShare)
 
 $StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'

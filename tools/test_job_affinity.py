@@ -20,6 +20,9 @@ class JobAffinityTests(unittest.TestCase):
     def test_9_of_12_threads_use_all_6_cores(self):
         self.assertEqual([0, 1, 2, 3, 4, 5, 6, 8, 10], self.threads(12, 6, 9))
 
+    def test_11_of_12_threads_leave_the_last_one_free(self):
+        self.assertEqual(list(range(11)), self.threads(12, 6, 11))
+
     def test_25_of_32_threads_use_all_16_cores(self):
         threads = self.threads(32, 16, 25)
         self.assertEqual(25, len(threads))
