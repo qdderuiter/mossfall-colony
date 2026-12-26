@@ -2188,6 +2188,8 @@ func _go_to_region(main: Node, region_name: String) -> void:
 ## Marks the first `n` goals done without rewards or toasts, as if they were played.
 ## Jumps the clock into event `id` (first day it happens on this seed), `hours_in` after its start.
 func _set_weather(id: String, hours_in: float) -> void:
+	if Weather.is_uncalled(id):
+		Weather.call_event(id, GameClock.absolute_hours())
 	var day := Weather.first_day_of(Weather.world_seed, id)
 	var hours := Weather.start_hour(id, day) + hours_in
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
