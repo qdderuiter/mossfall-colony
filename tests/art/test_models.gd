@@ -7,6 +7,7 @@ func run() -> bool:
 	_test_models()
 	_test_vehicle_models()
 	_test_luminant_hart()
+	_test_glimmerstag()
 	_test_buddy_model()
 	_test_model_lods()
 	_test_refinery_vat()
@@ -801,6 +802,151 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 				var after := _joint_position(rig, joint) + travel
 				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
 		check(planted, "Hart keeps all four planted hooves stable during " + clip)
+
+
+func _test_glimmerstag() -> void:
+	const CLIPS: Array[String] = ["idle_stand", "idle_graze", "walk", "flee", "special_glow"]
+	const DRAW_BUDGET := 1.5
+	const SPECS := {
+		"glimmerstag": {
+			"scale": 1.0,
+			"height": 1.50,
+			"height_tol": 0.06,
+			"max_width": 0.59,
+			"min_length": 1.15,
+			"max_length": 1.40,
+			"graze_drop": 0.50,
+		},
+		"glimmerstag_fawn": {
+			"scale": 0.60,
+			"height": 0.78,
+			"height_tol": 0.08,
+			"max_width": 0.36,
+			"min_length": 0.68,
+			"max_length": 0.86,
+			"graze_drop": 0.30,
+		},
+	}
+	var colonist := _model_stats("characters/colonist")
+	var colonist_tris: int = colonist.triangles
+	var lengths := {}
+	for id: String in SPECS:
+		var spec: Dictionary = SPECS[id]
+		var path := "res://assets/models/fauna/%s.glb" % id
+		check(ResourceLoader.exists(path), id + " model exists")
+		if not ResourceLoader.exists(path):
+			continue
+		var model := ModelLoader.instance(path)
+		add_child(model)
+		var ap := ModelLoader.find_animation_player(model)
+		var skeletons := model.find_children("*", "Skeleton3D", true, false)
+		var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
+		var meshes := ModelLoader.mesh_instances(model)
+		var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+		check(loaded, id + " loads with a skinned mesh, Skeleton3D and AnimationPlayer")
+		if not loaded:
+			model.free()
+			continue
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var triangles: int = stats.triangles
+		var expected_height: float = spec["height"]
+		var height_tol: float = spec["height_tol"]
+		var max_width: float = spec["max_width"]
+		var min_length: float = spec["min_length"]
+		var max_length: float = spec["max_length"]
+		lengths[id] = bounds.size.z
+		check(absf(bounds.position.y) < 0.01 and absf(bounds.get_center().x) < 0.02 and absf(bounds.get_center().z) < 0.12,
+			"%s stands grounded and centred: %s" % [id, bounds])
+		check(absf(bounds.end.y - expected_height) < height_tol and bounds.size.x <= max_width
+			and bounds.size.z >= min_length and bounds.size.z <= max_length,
+			"%s matches spec dimensions (size=%s, top=%.3f)" % [id, bounds.size, bounds.end.y])
+		check(triangles > 0 and triangles <= colonist_tris * DRAW_BUDGET,
+			"%s triangle budget: %d <= 1.5x colonist (%d)" % [id, triangles, colonist_tris])
+		var emissive := {}
+		for mesh in meshes:
+			for surface in mesh.mesh.get_surface_count():
+				var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+				if material != null and material.emission_enabled:
+					emissive[material.resource_name] = true
+		check(emissive.size() == 1 and emissive.has("emit_antler"),
+			"%s enables emission only on emit_antler: %s" % [id, emissive.keys()])
+		var required_bones: Array[String] = ["anim_body", "anim_tail", "anim_neck", "anim_head", "anim_ear_l", "anim_ear_r"]
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				for part: String in ["upper", "middle", "lower", "hoof"]:
+					required_bones.append("anim_%s_%s_%s" % [part, pair, side])
+		var missing_bones := required_bones.filter(func(b: String) -> bool: return rig.find_bone(b) < 0)
+		check(missing_bones.is_empty(), "%s has all required joints (missing %s)" % [id, missing_bones])
+		var exported_clips: Array[String] = []
+		for clip_name in ap.get_animation_list():
+			exported_clips.append(String(clip_name))
+		var exact_clips := exported_clips.size() == CLIPS.size()
+		for clip in CLIPS:
+			exact_clips = exact_clips and ap.has_animation(clip)
+		check(exact_clips, "%s exposes the exact 5 clips: %s" % [id, exported_clips])
+		if exact_clips and missing_bones.is_empty():
+			for clip in CLIPS:
+				var anim := ap.get_animation(clip)
+				var closed := anim.loop_mode == Animation.LOOP_LINEAR and anim.get_track_count() > 0
+				for track in anim.get_track_count():
+					var last := anim.track_get_key_count(track) - 1
+					var first_val: Variant = anim.track_get_key_value(track, 0)
+					closed = closed and first_val.is_equal_approx(anim.track_get_key_value(track, last))
+				check(closed, "%s %s loops linearly with matching start/end poses" % [id, clip])
+			_check_glimmerstag_motion(id, rig, ap, float(spec["scale"]), float(spec["graze_drop"]))
+		model.free()
+	if lengths.has("glimmerstag") and lengths.has("glimmerstag_fawn"):
+		var ratio: float = float(lengths["glimmerstag_fawn"]) / float(lengths["glimmerstag"])
+		check(absf(ratio - 0.60) < 0.06, "fawn length is ~60%% of adult (ratio=%.3f)" % ratio)
+
+
+func _check_glimmerstag_motion(id: String, rig: Skeleton3D, ap: AnimationPlayer, scale_factor: float, min_graze_drop: float) -> void:
+	const ADULT_ANKLE := 0.08
+	const ADULT_STRIDES := {"walk": 0.68, "flee": 1.50}
+	const SAMPLE_PHASE := 0.05
+	var ankle_height := ADULT_ANKLE * scale_factor
+	for clip: String in ["idle_stand", "idle_graze", "special_glow", "walk", "flee"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.50 if side == "l" else 0.0)
+				elif clip == "flee":
+					phase = (0.42 if pair == "front" else 0.0) + (0.10 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var stride: float = float(ADULT_STRIDES.get(clip, 0.0)) * scale_factor
+				var travel := Vector3.BACK * stride * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ankle_height) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "%s keeps all four planted hooves stable during %s" % [id, clip])
+	ap.play("idle_graze")
+	ap.seek(0.0, true)
+	var head_start := _joint_position(rig, "anim_head")
+	ap.seek(ap.current_animation_length * 0.5, true)
+	var head_graze := _joint_position(rig, "anim_head")
+	check(head_start.y - head_graze.y > min_graze_drop,
+		"%s lowers head to graze (drop=%.3f m)" % [id, head_start.y - head_graze.y])
+	ap.play("idle_stand")
+	ap.seek(0.0, true)
+	var ear_l := rig.find_bone("anim_ear_l")
+	var ear_r := rig.find_bone("anim_ear_r")
+	var start_l := rig.get_bone_pose_rotation(ear_l)
+	var start_r := rig.get_bone_pose_rotation(ear_r)
+	var max_flick_l := 0.0
+	var max_flick_r := 0.0
+	for step in 40:
+		ap.seek(ap.current_animation_length * float(step) / 40.0, true)
+		max_flick_l = maxf(max_flick_l, start_l.angle_to(rig.get_bone_pose_rotation(ear_l)))
+		max_flick_r = maxf(max_flick_r, start_r.angle_to(rig.get_bone_pose_rotation(ear_r)))
+	check(max_flick_l > deg_to_rad(10.0) and max_flick_r > deg_to_rad(10.0),
+		"%s flicks both ears in idle_stand (L=%.1f deg, R=%.1f deg)" % [id, rad_to_deg(max_flick_l), rad_to_deg(max_flick_r)])
 
 
 func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
