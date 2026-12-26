@@ -1,6 +1,7 @@
 extends Node3D
 ## Contact sheet of the exported models for art review (needs a display, so use xvfb, not --headless).
 ## For group=colonist use presets=1 labels=1 for the lineup or headings=1 for four poses in eight directions.
+## group=spire shows the wreck, repaired base, open gantry and finished tower side by side.
 ## `godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|garden|colonist|all [time=day|dusk] [labels=1]`
 ## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
@@ -14,6 +15,7 @@ const GROUPS := {
 	"garden": ["garden_plot", "crop_moss_berry_seed", "crop_moss_berry_sprout", "crop_moss_berry_ripe", "crop_sun_bean_seed", "crop_sun_bean_sprout", "crop_sun_bean_ripe", "crop_glow_root_seed", "crop_glow_root_sprout", "crop_glow_root_ripe"],
 }
 const HOME_SPACING := 4.6  # allow for the three-cell Lodge
+const SPIRE_STAGES := [-1, 0, 16, 33]  # -1 is the unrepaired base, as in screenshot.gd
 const SPACING := 3.2  # metres between models
 const PITCH := 48.0  # degrees below the horizon, the game camera
 const WARMUP_FRAMES := 20
@@ -44,6 +46,9 @@ func _ready() -> void:
 				for _heading in HEADINGS:
 					rows_of.append(n)
 			names = rows_of
+	elif group == "spire":
+		names.resize(SPIRE_STAGES.size())
+		names.fill(SignalSpire.ID)
 	elif group == "all":
 		for g: String in GROUPS:
 			names.append_array(GROUPS[g])
@@ -57,7 +62,7 @@ func _ready() -> void:
 	var species: bool = not names.is_empty() and names[0] in Characters.SETTLER_SPECIES
 	var spacing := SUIT_SPACING if presets or species else SPACING
 	_build_environment(args.get("time", "day") == "dusk", species)
-	if "habitat_lodge" in names or args.has("homes"):
+	if "habitat_lodge" in names or SignalSpire.ID in names or args.has("homes"):
 		spacing = HOME_SPACING
 	var rows := ceili(names.size() / float(cols))
 	var models: Array[Node3D] = []
@@ -67,6 +72,15 @@ func _ready() -> void:
 		m.position = Vector3((i % cols - (cols - 1) / 2.0) * spacing, 0, (i / cols - (rows - 1) / 2.0) * spacing)
 		add_child(m)
 		models.append(m)
+		if names[i] == SignalSpire.ID:
+			# The raw GLB contains two mutually exclusive stages. Other sheets show the complete spire.
+			var spire := SignalSpire.new()
+			var parts: int = SPIRE_STAGES[i] if group == "spire" else spire.parts_total()
+			spire.repaired = parts >= 0
+			for item: String in SignalSpire.NEEDS:
+				spire.deliver(item, parts - spire.parts_done())
+			SpireModel.show_stage(m, spire)
+			spire.free()
 		if headings:
 			m.rotation.y = TAU * (i % cols) / HEADINGS
 			if lineup:

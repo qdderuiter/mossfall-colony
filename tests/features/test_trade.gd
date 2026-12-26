@@ -61,7 +61,7 @@ func _test_unlock() -> void:
 	var world: World = main.world
 	var at := _find_block(world, world.gen.spawn_cell, 4, 4)
 	var locked := world.placement_error("trade_pad", at)
-	var spire := world.place_building("signal_spire", _find_block(world, at + Vector2i(30, 0), 3, 3)) as SignalSpire
+	var spire := world.find_building("signal_spire") as SignalSpire
 	spire.from_save({"signal_sent": true})
 	var open := world.placement_error("trade_pad", at)
 	var pad := world.place_building("trade_pad", at) as TradePad

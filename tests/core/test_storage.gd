@@ -186,7 +186,8 @@ func _test_take_and_load() -> void:
 	check(load_key_stocks and p.screen is HabitatScreen and home.pantry == 0 and p.inventory.count(Habitat.FOOD) == STOCK,
 		tag + "F stocks a Habitat's pantry, and Space opens its panel without loading")
 	p.screen = null
-	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(8, -8))) as SignalSpire
+	var spire := world.find_building("signal_spire") as SignalSpire
+	spire.repaired = true
 	p.inventory.add("frame", STOCK)
 	await _face_building(p, world, spire)
 	await _tap_key(KEY_SPACE)

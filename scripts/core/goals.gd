@@ -10,7 +10,8 @@ class_name Goals
 ## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network),
+## {kind: spire_base} (the Signal spire's base is repaired).
 ## An event check with a "reset" name starts its counter over whenever that event happens.
 ## A "place" is where the goal happens, for the world marker (see `GoalMarker`): {deposit: item} the nearest deposit that
 ## yields it, {building: id} the nearest such building, {maker: item} the nearest machine that makes it. No place, no marker.
@@ -127,9 +128,9 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press {fish} to slot it.",
 		"check": {"kind": "event", "name": "machine_tuned"}},
 
-	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
-		"hint": "Needs a circuit. Press {build}, Base, Signal spire.",
-		"check": {"kind": "build", "id": "signal_spire"}},
+	{"id": "build_spire", "chapter": 6, "title": "Repair the base of the Signal spire",
+		"hint": "Go to the broken spire near the crash pod and press {use}.",
+		"check": {"kind": "spire_base"}, "place": {"building": "signal_spire"}},
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
 		"check": {"kind": "event", "name": "signal_sent"}, "place": {"building": "signal_spire"}},
@@ -201,7 +202,7 @@ static func in_chapter(chapter: int) -> Array[Dictionary]:
 	return out
 
 
-## The buildings this goal asks you to build (checks `build` and `build_any`), else none.
+## The buildings this goal asks you to build (checks `build`, `build_any` and `spire_base`), else none.
 static func buildings_of(g: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	match str(g.check.kind):
@@ -209,6 +210,8 @@ static func buildings_of(g: Dictionary) -> Array[String]:
 			out.append(str(g.check.id))
 		"build_any":
 			out.assign(g.check.ids)
+		"spire_base":
+			out.append(SignalSpire.ID)
 	return out
 
 

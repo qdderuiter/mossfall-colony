@@ -53,7 +53,7 @@ func _test_save() -> void:
 			continue  # a cell set, not a building (test_roads saves it)
 		if Buildings.is_reward(id):
 			world.colony.wishes.rewards[id] = 1  # only granted wishes earn a copy to place
-		if id in ["crash_pod", DailyTasks.BOARD_ID, Letters.MAILBOX_ID]:  # already standing
+		if id in ["crash_pod", DailyTasks.BOARD_ID, Letters.MAILBOX_ID, SignalSpire.ID]:  # already standing
 			placed[id] = world.find_building(id)
 			continue
 		var near := spawn + Vector2i(-6, -4)
@@ -80,6 +80,7 @@ func _test_save() -> void:
 	(placed.silo as Building).storage.add("iron_plate", 12)
 	placed.silo.filters = ["iron_plate"] as Array[String]
 	(placed.drill as Building).storage.add((placed.drill as Drill).item_id(), 6)
+	(placed.signal_spire as SignalSpire).repaired = true
 	(placed.signal_spire as SignalSpire).deliver("frame", 7)
 	(placed.signal_spire as SignalSpire).charge = 12.5
 	var hab := placed.habitat as Habitat

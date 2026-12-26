@@ -85,7 +85,6 @@ AREAS_BY_PATH = {
     "scripts/buildings/shore_pump.gd": (
         "build_menu building building_stream mover_stream power rain_fog save script_errors"),
     "scripts/buildings/sign_post.gd": "labels power requests save script_errors worldgen",
-    "scripts/buildings/signal_spire.gd": "blueprint building colony power save script_errors storage trade",
     "scripts/buildings/silo.gd": (
         "build_menu building building_stream drone_restock drones labels machine_queue models mover_stream palms "
         "pause place_stroke power requests save scenery script_errors settlers shared_icons storage validation"),
@@ -274,6 +273,8 @@ AREAS_BY_PATH = {
 SHARED_SCRIPTS = (
     "scripts/buildings/building.gd",
     "scripts/buildings/crash_pod.gd",
+    "scripts/buildings/signal_spire.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/crate.gd",
     "scripts/buildings/decor.gd",
     "scripts/buildings/drill.gd",
@@ -393,9 +394,10 @@ SWEEP_SCRIPTS = (
     "scripts/buildings/rover.gd",
     "scripts/buildings/rover_model.gd",
     "scripts/buildings/shore_pump.gd",
-    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/sign_post.gd",
+    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/smelter.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/trade_pad.gd",
     "scripts/buildings/truck.gd",
     "scripts/buildings/vein_extractor.gd",

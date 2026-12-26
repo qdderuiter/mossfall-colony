@@ -378,7 +378,7 @@ func _test_goals() -> void:
 				ids_ok = ids_ok and Items.ITEMS.has(c.item)
 			"mood":
 				ids_ok = ids_ok and c.above < Mood.MAX
-			"event", "settlers":
+			"event", "settlers", "spire_base":
 				pass
 			"grid":
 				ids_ok = ids_ok and Buildings.DEFS.has(c.id)

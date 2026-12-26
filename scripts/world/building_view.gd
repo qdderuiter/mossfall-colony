@@ -101,9 +101,16 @@ func _on_building_placed(b: Building) -> void:
 	if b is Mailbox:
 		_mailboxes.append(b)
 		(b as Mailbox).sync_flag(m)
+	if b is SignalSpire:
+		(b as SignalSpire).parts_changed.connect(_show_spire_stage.bind(b))
+		_show_spire_stage(b)
 	if b is GardenPlot:
 		(b as GardenPlot).attach_plants(m)
 	_register_building_lod(b, model, m)
+
+
+func _show_spire_stage(spire: SignalSpire) -> void:
+	SpireModel.show_stage(_buildings[spire], spire)
 
 
 ## The model node of a building: the glTF at `model` ("" for the stand-ins), tinted and scaled, not yet in the tree.

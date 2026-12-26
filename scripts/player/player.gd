@@ -216,7 +216,7 @@ func load_kit(d: Dictionary) -> void:
 	recent_buildings.clear()
 	var saved: Array = d.get("recent_buildings", [])  # older saves have none
 	for id: String in saved:
-		if Buildings.DEFS.has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
+		if Buildings.menu_ids().has(id) and not recent_buildings.has(id) and recent_buildings.size() < HOTBAR_SIZE:
 			recent_buildings.append(id)
 	scanner.upgraded = bool(d.get("scanner_upgraded", false))
 	rover.set_record(self, d.get("rover", {}))  # older saves have none: on foot

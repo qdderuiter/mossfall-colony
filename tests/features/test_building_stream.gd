@@ -29,7 +29,38 @@ class CountingStream extends BuildingStream:
 
 func _run_tests() -> bool:
 	await _test_building_stream()
+	await _test_spire_shared()
 	return true
+
+
+## #854: a co-op client sees the Signal spire as far as the host has it, on joining and after a delivery.
+func _test_spire_shared() -> void:
+	print("Signal spire online (#854)")
+	var main := await _fresh_run()
+	var spire := main.world.find_building(SignalSpire.ID) as SignalSpire
+	var joined := NetSession.of(get_tree()).host_run(main, 0, LOOPBACK) == OK and not (await _client([])).is_empty()
+	var lines: Array[String] = [(await _ask("built")).get("spire_line", "")]
+	spire.repaired = true
+	spire.deliver("frame", 4)
+	GameClock.set_speed_index(1)
+	await _run_for(WITHIN)
+	GameClock.set_speed_index(0)
+	var theirs := await _ask("built")
+	lines.append(theirs.get("spire_line", ""))
+	var same: bool = theirs.get("buildings", {}).get(spire.cell) == NET_CLIENT.Built.of(main.world).get(spire.cell)
+	check(joined and same and lines == ["Signal: 0/33 parts", "Signal: 4/33 parts"], "the client's HUD says %s" % [lines])
+	await _end_run(main)
+
+	main = await _fresh_run()  # an old save: the signal was sent and the spire demolished
+	main.world.remove_building(main.world.find_building(SignalSpire.ID).cell)
+	main.world.colony.signal_sent = true
+	SignalSpire.stand_broken(main.world)
+	spire = main.world.find_building(SignalSpire.ID) as SignalSpire
+	joined = NetSession.of(get_tree()).host_run(main, 0, LOOPBACK) == OK and not (await _client([])).is_empty()
+	theirs = await _ask("built")
+	same = spire != null and theirs.get("buildings", {}).get(spire.cell) == NET_CLIENT.Built.of(main.world).get(spire.cell)
+	check(joined and same and spire.signal_sent and theirs.get("spire_line") == "", "the client sees the sent spire of an old save")
+	await _end_run(main)
 
 
 func _test_building_stream() -> void:
@@ -37,6 +68,7 @@ func _test_building_stream() -> void:
 	var world: World = main.world
 	world.power.legacy_shared_grid = false  # several networks, some with no source
 	world.power.rebuild(world.buildings.values())
+	world.remove_building(world.find_building(SignalSpire.ID).cell)  # it stands in the last free way for a cable
 	_wire_one_network(world)
 	var crate := world.find_building("crate")
 	crate.request = {"item": "glass", "count": Building.REQUEST_TARGETS[0]}
@@ -152,12 +184,17 @@ func _change_buildings(world: World, crate: Building) -> void:
 ## Returns what `trace` noted in those frames.
 func _paced(trace: Node, seconds: float) -> Array:
 	trace.times.clear()
+	await _run_for(seconds)
+	return trace.times.duplicate()
+
+
+## Runs the game for `seconds` of real time.
+func _run_for(seconds: float) -> void:
 	var next := Time.get_ticks_usec()
 	for frame in roundi(seconds * FPS):
 		next += roundi(1000000.0 / FPS)
 		OS.delay_usec(maxi(0, next - Time.get_ticks_usec()))
 		await get_tree().process_frame
-	return trace.times.duplicate()
 
 
 ## The most the client's clock was off the host's at the same moment, INF without samples to compare.
