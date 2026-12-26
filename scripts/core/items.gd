@@ -23,6 +23,10 @@ const ITEMS := {
 	"crystal_amber": {"name": "Amber crystal", "color": Color(1.00, 0.72, 0.22)},
 	"crystal_azure": {"name": "Azure crystal", "color": Color(0.30, 0.68, 1.00)},
 	"crystal_violet": {"name": "Violet crystal", "color": Color(0.68, 0.45, 0.95)},
+	# Sold by the trade ship and found nowhere else (see Trade.SHIP_ONLY, #940).
+	"prism_crystal": {"name": "Prism crystal", "color": Color(0.96, 0.62, 0.84)},
+	"orbital_chart": {"name": "Orbital chart", "color": Color(0.36, 0.62, 0.86)},
+	"recall_flare": {"name": "Recall flare", "color": Color(0.95, 0.34, 0.26)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 	# Picked from wild plants by hand (see Forage).
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
@@ -143,7 +147,12 @@ const WATER_COLLECT_TIME := 0.9
 const CRYSTAL_AMBER := "crystal_amber"
 const CRYSTAL_AZURE := "crystal_azure"
 const CRYSTAL_VIOLET := "crystal_violet"
-const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]
+const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]  # the ones deposits and meteors drop
+const CRYSTAL_PRISM := "prism_crystal"  # amber and azure in one, only from the trade ship (#940)
+const TUNING_CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET, CRYSTAL_PRISM]  # all that fit a machine
+const ORBITAL_CHART := "orbital_chart"
+const RECALL_FLARE := "recall_flare"
+const USABLE: Array[String] = [ORBITAL_CHART, RECALL_FLARE]  # a click in the bag uses one up (Player.use_slot)
 const CRYSTAL_SPEED_BONUS := 0.25  # amber: +25% machine speed
 const CRYSTAL_POWER_CUT := 0.30  # azure: -30% power draw
 const CRYSTAL_BONUS_CHANCE := 0.20  # violet: 20% chance a finished batch yields one extra item
@@ -187,6 +196,8 @@ func crystal_effect(id: String) -> String:
 			return "-%d%% power draw" % roundi(CRYSTAL_POWER_CUT * 100.0)
 		CRYSTAL_VIOLET:
 			return "%d%% bonus output" % roundi(CRYSTAL_BONUS_CHANCE * 100.0)
+		CRYSTAL_PRISM:
+			return "%s, %s" % [crystal_effect(CRYSTAL_AMBER), crystal_effect(CRYSTAL_AZURE)]
 		_:
 			return ""
 

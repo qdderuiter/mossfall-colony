@@ -4,7 +4,7 @@ extends Node3D
 ## The pod as the intro films it: clean until the fire and scorched after it, with a lit porthole, blinking lamps
 ## and thruster jets.
 
-const NAV_PERIOD := 2.0  # Seconds between beacon pings in intro_flight.ogg.
+const NAV_PERIOD := 2.0  # Seconds between beacon blinks.
 const WARN_PERIOD := 1.25
 const NAV_COLOR := Color(0.22, 0.90, 1.0)
 const WARN_COLOR := Color(1.0, 0.60, 0.10)
@@ -17,8 +17,8 @@ const WINDOW_GLOW := 1.15
 const RING_FOLDED := -0.33  # Height of the thruster ring in its two rest poses, from tools/blender/pod_models.py.
 const RING_OUT := -0.46
 
-@export var nav_from := 0.2  ## Timeline second of the first cyan beacon ping.
-@export var nav_until := 8.4  ## The beacon dies in the boom of the reentry.
+@export var nav_from := 0.2  ## Timeline second of the first cyan beacon blink.
+@export var nav_until := 8.4  ## The beacon dies at the height of the reentry.
 @export var warn_from := 4.8  ## Timeline second the amber warning starts.
 @export_range(0.0, 1.0) var window_light := 0.0  ## Cabin light behind the porthole.
 @export_range(0.0, 1.0) var ring := 0.0  ## How far the thruster ring has slid out.
@@ -53,7 +53,7 @@ func show_at(clock: float, wind: Vector3) -> void:
 	_burnt.visible = scorched
 	_burnt_ring.position.y = lerpf(RING_FOLDED, RING_OUT, ring)
 	_fire.show_at(clock, wind)
-	# The beacon snaps like its ping. The warning swells, so it worries without alarming.
+	# The beacon snaps. The warning swells, so it worries without alarming.
 	var nav := _blink(clock - nav_from, NAV_PERIOD, 0.05, 5.5) if clock < nav_until else 0.0
 	var warn := _blink(clock - warn_from, WARN_PERIOD, 0.18, 3.2)
 	_light_lamp(_nav, _nav_halo, _nav_light, NAV_COLOR, nav)
@@ -69,7 +69,7 @@ func show_at(clock: float, wind: Vector3) -> void:
 func _blink(since: float, period: float, attack: float, decay: float) -> float:
 	if since < -attack:
 		return 0.0
-	# Start the rise early, so the peak lands on the sound.
+	# Start the rise early, so the peak lands on the beat.
 	var phase := fposmod(since + attack, period)
 	return phase / attack if phase < attack else exp(-decay * (phase - attack))
 

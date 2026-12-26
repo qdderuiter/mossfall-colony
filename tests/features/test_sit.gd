@@ -65,21 +65,20 @@ func _test_sit() -> void:
 	# 2b. Co-op: two players seated at dusk; first standing keeps 4x, second standing restores previous speed.
 	GameClock.set_speed_index(2)
 	_set_hour(1, 18.0)
-	var p2 := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
+	var p2 := _join_friend(main)
 	var bench2_cell := _spot_near(world, "bench", bench.cell + Vector2i(2, 0))
 	var bench2 := world.place_building("bench", bench2_cell) as Decor
 	bench.interact(p)
-	var p2_dusk_msg := bench2.interact(p2)
-	var p2_msg_ok := p2_dusk_msg.contains("PageDown toggles") and not p2_dusk_msg.contains("R ")
+	bench2.interact(p2)
 	var both_speed := GameClock.speed()
 	p.stand()
 	var after_p1_stands := GameClock.speed()
 	p2.stand()
 	var after_p2_stands := GameClock.speed()
-	check(p2_msg_ok and is_equal_approx(both_speed, Player.SIT_TIME_SCALE)
+	check(is_equal_approx(both_speed, Player.SIT_TIME_SCALE)
 		and is_equal_approx(after_p1_stands, Player.SIT_TIME_SCALE)
 		and GameClock.speed_index == 2 and is_equal_approx(after_p2_stands, 2.0),
-		"co-op speed override stays 4x until the last seated player stands (both=%.1f p1_stood=%.1f p2_stood=%.1f p2_msg=%s)" % [both_speed, after_p1_stands, after_p2_stands, p2_dusk_msg])
+		"co-op speed override stays 4x until the last seated player stands (both=%.1f p1_stood=%.1f p2_stood=%.1f)" % [both_speed, after_p1_stands, after_p2_stands])
 
 	# 2c. Event pause/resume while seated at dusk keeps 4x override and restores pre-sit speed only on last stand.
 	GameClock.set_speed_index(2)
@@ -164,7 +163,7 @@ func _set_hour(day: int, hour: float) -> void:
 
 ## Loading a save while seated frees the old Player without stand(); the new run must start at normal speed.
 func _test_reload_while_seated() -> void:
-	var old_run := await _fresh_run()
+	var old_run := await _fresh_run(["world", "players", "goals", "camera"])
 	var old_world: World = old_run.world
 	var old_player := old_run.camera.player as Player
 	_set_hour(1, 18.0)
@@ -174,7 +173,7 @@ func _test_reload_while_seated() -> void:
 	var seated_speed := GameClock.speed()
 	old_run.queue_free()
 	await get_tree().process_frame
-	var new_run := await _fresh_run()
+	var new_run := await _fresh_run(["world", "players", "goals"])
 	GameClock.set_speed_index(1)
 	check(is_equal_approx(seated_speed, Player.SIT_TIME_SCALE) and is_equal_approx(GameClock.speed(), 1.0),
 		"a new run after loading while seated starts at normal speed (seated=%.1f new=%.1f)" % [seated_speed, GameClock.speed()])
@@ -334,17 +333,15 @@ func _physics_ticks(count: int) -> void:
 		await get_tree().physics_frame
 
 
-## Drives the real input action path (Input.parse_input_event) so E/PageDown collisions are caught.
+## Drives the real input action path (Input.parse_input_event) so E collisions are caught.
 func _test_sit_key_actions() -> void:
 	InputSetup.reset_bindings()
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p1 := main.camera.player as Player
-	var p2 := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
-	_set_hour(1, 12.0)  # midday: 4x starts OFF so E / PageDown toggles it ON then OFF
+	_set_hour(1, 12.0)  # midday: 4x starts OFF so E toggles it ON then OFF
 	GameClock.set_speed_index(1)
 	var bench1 := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))) as Decor
-	var bench2 := world.place_building("bench", _spot_near(world, "bench", bench1.cell + Vector2i(2, 0))) as Decor
 
 	# Player 1: E is bound to BOTH p1_next and p1_use; E must toggle 4x without standing.
 	bench1.interact(p1)
@@ -391,31 +388,7 @@ func _test_sit_key_actions() -> void:
 	check(p1_space_stood and p1_move_stood and p1_esc_stood,
 		"P1 stands via Space, W movement, or Esc without opening pause (space=%s move=%s esc=%s pause=%s)" % [p1_space_stood, p1_move_stood, p1_esc_stood, main.pause_menu.is_open])
 
-	# Player 2: PageDown toggles 4x without standing; Enter stands.
-	bench2.interact(p2)
-	await _physics_ticks(2)
-	_send_key(KEY_PAGEDOWN, true)
-	await _physics_ticks(2)
-	var p2_pd_on_sit := p2.is_sitting()
-	var p2_pd_on_ff := p2.sit_fast_forward and is_equal_approx(GameClock.speed(), Player.SIT_TIME_SCALE)
-	_send_key(KEY_PAGEDOWN, false)
-	await _physics_ticks(2)
-	_send_key(KEY_PAGEDOWN, true)
-	await _physics_ticks(2)
-	var p2_pd_off_sit := p2.is_sitting()
-	var p2_pd_off_ff := not p2.sit_fast_forward and is_equal_approx(GameClock.speed(), 1.0)
-	_send_key(KEY_PAGEDOWN, false)
-	await _physics_ticks(2)
-	_send_key(KEY_ENTER, true)
-	await _physics_ticks(2)
-	var p2_enter_stood := not p2.is_sitting()
-	_send_key(KEY_ENTER, false)
-	await _physics_ticks(2)
-	check(p2_pd_on_sit and p2_pd_on_ff and p2_pd_off_sit and p2_pd_off_ff and p2_enter_stood,
-		"P2 PageDown toggles 4x without standing and Enter stands (on=%s/%s off=%s/%s stood=%s)" % [p2_pd_on_sit, p2_pd_on_ff, p2_pd_off_sit, p2_pd_off_ff, p2_enter_stood])
-
 	InputSetup.release_player(1)
-	InputSetup.release_player(2)
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
@@ -516,7 +489,7 @@ func _check_live_mesh_vs_bench(model: Node3D, skel: Skeleton3D, bench_origin: Ve
 
 
 func _test_stopgap_views_seat_sync() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals", "camera"])
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var views: StopgapViews = main.views

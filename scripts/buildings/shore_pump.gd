@@ -2,7 +2,9 @@ class_name ShorePump
 extends Building
 ## Pumps water from the lake it stands beside into its own tank. Use to collect.
 
-const INTERVAL := 2.0  # game seconds per water at full power
+static var INTERVAL: float:  # game seconds per water at full power
+	get:
+		return Tuning.num("pump_interval")
 const CAPACITY := 30
 
 var _timer := 0.0

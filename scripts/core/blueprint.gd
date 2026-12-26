@@ -1,7 +1,7 @@
 class_name Blueprint
 ## A copied layout (#195): the rules for copying the buildings in a rectangle, turning the copy and working out
 ## which of its pieces could be placed right now. A piece is {id, offset, rot}, with `offset` the piece's anchor
-## counted from the layout's top-left cell. Paying and placing is Player.paste_here. All functions are static.
+## counted from the layout's top-left cell. Paying and placing is LayoutCopy.paste_here. All functions are static.
 
 const MAX_PIECES := 100
 const MAX_SELECT_SIDE := 32  # cells; a longer Shift-drag is cut off here
@@ -185,7 +185,7 @@ static func _stock(sources: Array[Inventory], cost: Dictionary) -> Dictionary:
 	return out
 
 
-## Takes `cost` out of the `stock` counts, making hand-made items as Player._take_cost does. False, and nothing
+## Takes `cost` out of the `stock` counts, making hand-made items as BuildPayment.take_cost does. False, and nothing
 ## taken, when it is short.
 static func _spend(stock: Dictionary, cost: Dictionary) -> bool:
 	var left := stock.duplicate()

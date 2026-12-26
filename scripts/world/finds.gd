@@ -7,6 +7,10 @@ extends RefCounted
 ## A find at `cell` was collected, or was reset by loading a save.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "finds", "setup": [World.Setup.ON_WORKER, 20],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 20, "default": [],
+	"shape": [SnapshotShape.CELL]}
+
 ## Kind id -> its name, the item it gives (one), and the note shown when it is found.
 const KINDS := {
 	"glyph_stone": {"name": "Glyph stone", "item": "glass",
@@ -31,7 +35,7 @@ var _collected := {}  # Vector2i cell -> true, once collected
 
 func setup(p_world: World) -> void:
 	world = p_world
-	spots = place(world.gen)
+	spots = WorldReuse.take_cells("finds", world.gen, {}, place.bind(world.gen))
 
 
 ## Where the finds of a generated map lie: {cell: kind id}.

@@ -14,7 +14,7 @@ const LEFT := 16.0
 const LIST_H := 120.0
 const FONT := 14
 const PAD := UiSpace.L  # px between the panel's edge and its rows
-const CHIP_RADIUS := 8
+const CHIP_RADIUS := UiSpace.RADIUS_CONTROL
 const CHIP_PAD := Vector2(UiSpace.S, UiSpace.TIGHT)  # px of chip around a button's text
 const CHIP_ALPHA := {"normal": 0.10, "hover": 0.22, "pressed": 0.32}  # how white each button state's chip is
 const NOON := 12
@@ -57,6 +57,7 @@ func toggle() -> void:
 		_panel.visible = true
 		_season_row.visible = GameSettings.seasons
 		_status.text = ""
+		_count.max_value = Inventory.STACK_MAX
 	elif GameRules.is_creative(GameSession.rules):
 		main.hud.show_message(HOST_ONLY)
 
@@ -185,7 +186,7 @@ func _fill_items(filter: String) -> void:
 
 func _build_ui() -> void:
 	var root := Control.new()
-	root.theme = _make_theme()
+	root.theme = make_theme()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -257,7 +258,7 @@ func _build_ui() -> void:
 
 
 ## The menu theme at HUD size, with chips behind the buttons (the menu's own buttons draw themselves).
-static func _make_theme() -> Theme:
+static func make_theme() -> Theme:
 	var theme := MenuTheme.make()
 	theme.default_font_size = FONT
 	theme.set_font_size("font_size", "Button", FONT)

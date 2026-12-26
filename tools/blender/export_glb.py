@@ -9,6 +9,7 @@ Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
+Use --asset garden for the garden plot and its crops (assets/models/crops/).
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
 import bpy
@@ -301,9 +302,8 @@ def _export_plain(objs, path):
 
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
-	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "power_junction", "power_run",
-	"kitchen",
-	"geothermal_tap", "hot_spring",
+	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_pole", "power_unlinked", "power_junction", "power_run",
+	"geothermal_tap", "hot_spring", "observatory", "kitchen",
 	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
@@ -319,6 +319,12 @@ def _vehicle(name):
 
 for _v_name in VEHICLES:
 	ASSETS[_v_name] = lambda n=_v_name: _vehicle(n)
+
+import garden_models
+
+ASSETS["garden_plot"] = lambda: _export_plain(garden_models.build("garden_plot"), _out("buildings", "garden_plot"))
+for _crop_name in garden_models.CROP_MODELS:
+	ASSETS[_crop_name] = lambda n=_crop_name: _export_plain(garden_models.build(n), _out("crops", n))
 
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
@@ -372,6 +378,7 @@ GROUPS = {
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
 	"vehicles": list(VEHICLES),
+	"garden": ["garden_plot"] + list(garden_models.CROP_MODELS),
 	"all": list(ASSETS),
 }
 

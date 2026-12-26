@@ -63,6 +63,7 @@ func _test_gamepad_run() -> void:
 	var buildings := world.buildings.size()
 	await _press(JOY_BUTTON_A)
 	var placed := world.buildings.size() > buildings
+	await _press(JOY_BUTTON_B)  # back to the build bar
 	await _press(JOY_BUTTON_B)
 	var left_build := p.build_state == Player.BuildState.NONE
 
@@ -134,7 +135,7 @@ func _test_controls_docs() -> void:
 	var layout := controls.get_slice("### Gamepad layout", 1)
 	var missing: Array[String] = []
 	var buttons: Array = InputSetup.PAD_BUTTONS.values() + InputSetup.PAD_ONLY_BUTTONS.values() \
-			+ InputSetup.PAD_SHARED_BUTTONS.values() + [InputSetup.PAD_LEAVE]
+			+ InputSetup.PAD_SHARED_BUTTONS.values()
 	for button: int in buttons:
 		if not _has_word(layout, BUTTON_NAMES[button]):
 			missing.append(BUTTON_NAMES[button])

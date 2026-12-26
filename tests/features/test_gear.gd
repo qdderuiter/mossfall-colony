@@ -6,6 +6,7 @@ func run() -> bool:
 	_test_icons()
 	await _test_stories()
 	await _test_gear()
+	check(GameSession.character_for(1).id == Characters.PRESETS[0].id, "the gear tests leave the default character as the first preset")
 	return true
 
 
@@ -118,10 +119,10 @@ func _test_gear() -> void:
 			tracker.done[g.id] = 1.0
 	hud.goal_overlay.toasts.clear()
 	tracker.refresh()
-	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Goal done: Upgrade your pick",
+	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Upgrade your pick",
 		"the first upgrade of a slot ticks a log goal with a toast (%s)" % hud.goal_overlay.toast_text())
 	check(tracker.current_chapter() == 5 and tracker.chapter_day(4) > 0 and not tracker.is_done("gear_boots")
-		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "gear_boots"],
+		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "turbine_storm", "zones", "aurora_charge", "build_extractor", "gear_boots"],
 		"missing boots do not hold chapter 4 back and stay open in the log")
 	p.inventory.slots[0] = {"id": "boots_1", "count": 1}
 	p.equip(0)
@@ -153,14 +154,8 @@ func _test_gear() -> void:
 	var hotbar_right: float = hud.hotbar.left + QuickHotbar.frame_size(Player.HOTBAR_SIZE).x
 	check(inside and bar.slot_size >= InventoryBar.MIN_SLOT and hotbar_right <= hud.minimap_rect(view).position.x,
 		"16 slots, the gear slots and a full hotbar fit at 1600x900 (%s, hotbar to %.0f)" % [bar.get_rect(), hotbar_right])
-	var second := GameSession.character_for(2)
-	main.spawn_player(2, second.suit, second.accent)
-	var p2: Player = hud.players[1]
-	p2.wear("backpack", 2)
-	hud._fit_bars(view)
-	check(screen.encloses(hud.bars[1].get_rect()) and not bar.get_rect().intersects(hud.bars[1].get_rect()),
-		"two big backpacks do not overlap %s %s" % [bar.get_rect(), hud.bars[1].get_rect()])
 	main.queue_free()
+	GameSession.character_ids.clear()
 	await get_tree().process_frame
 
 
@@ -202,7 +197,6 @@ func _test_stories() -> void:
 		index += 1
 	check(wrong.is_empty(), "hovering an inventory slot or a gear slot shows that piece's story %s" % [wrong])
 	main.queue_free()
-	GameSession.character_ids.clear()
 	await get_tree().process_frame
 
 

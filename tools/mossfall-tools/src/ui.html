@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mossfall Tools</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+:root{color-scheme:dark;--bg:linear-gradient(#1c1645,#0e1638);--text:#e8e8ff;--strong:#fff;--dim:#aab0e0;--sun:#ffb861;--coral:#ff8a7d;--warn:#ffc4bd;--teal:#5fdcc8;
+  --line:rgba(170,165,240,.24);--fill:rgba(180,170,255,.07);--fill-hover:rgba(180,170,255,.14);--track:rgba(200,195,255,.16);--tint:rgba(150,130,255,.22);--tint-hover:rgba(150,130,255,.36);--warn-hover:rgba(255,122,107,.18)}
+:root[data-sky=day]{color-scheme:light;--bg:linear-gradient(#d8d6fb,#c6d3f7);--text:#15123a;--strong:#000;--dim:#3d4270;--sun:#6e3a00;--coral:#97180f;--warn:#7d130d;--teal:#064d42;
+  --line:rgba(52,45,130,.3);--fill:rgba(255,255,255,.42);--fill-hover:rgba(255,255,255,.65);--track:rgba(52,45,130,.18);--tint:rgba(104,82,214,.2);--tint-hover:rgba(104,82,214,.3);--warn-hover:rgba(151,24,15,.12)}
+/* By day all text is black (owner request). Red and green stay on dots and borders. */
+:root[data-sky=day] .win,:root[data-sky=day] .win *{color:#000}
+.win{font-family:"Open Sans","Segoe UI",sans-serif;font-size:14px;line-height:1.45;color:var(--text);
+  background:var(--bg)}
+.win button{font:inherit;color:inherit;cursor:pointer}
+.win :focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+h2{font-size:19px;font-weight:600;margin:0 0 4px;text-wrap:balance}
+h3{font-size:13px;font-weight:600;margin:16px 0 4px;color:var(--sun)}
+p{margin:0 0 16px;max-width:60ch}
+.dim{color:var(--dim)}.small{font-size:12.5px}
+.btn{min-height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--line);background:var(--fill)}
+.btn:hover{border-color:var(--dim);background:var(--fill-hover)}
+.btn.main{border:1.5px solid var(--sun);background:var(--tint);color:var(--strong);font-weight:600}
+.btn.main:hover{background:var(--tint-hover)}
+.btn.warn{border-color:var(--coral);color:var(--warn)}
+.btn.warn:hover{background:var(--warn-hover)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:8px 24px;margin:0 0 16px}
+.dl dt{color:var(--dim)}.dl dd{margin:0}
+.ok{color:var(--teal)}.bad{color:var(--coral)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.list li>:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.num{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{max-height:290px;overflow:auto;padding-right:12px}
+.pick{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.pick:has(:checked){border-color:var(--sun);background:var(--tint)}
+.pick input{accent-color:var(--sun);margin:3px 0 0}
+.pick small{display:block;color:var(--dim);font-size:12.5px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{display:flex;gap:12px;padding:5px 0;color:var(--dim)}
+.steps li::before{content:"";flex:none;width:14px;height:14px;margin-top:3px;border-radius:50%;border:1.5px solid var(--dim)}
+.steps .done{color:var(--text)}.steps .done::before{background:var(--teal);border-color:var(--teal)}
+.steps .now{color:var(--strong);font-weight:600}.steps .now::before{border-color:var(--sun);border-right-color:transparent;animation:s 1s linear infinite}
+.steps .fail{color:var(--coral)}.steps .fail::before{background:var(--coral);border-color:var(--coral)}
+@keyframes s{to{transform:rotate(1turn)}}
+.meter{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
+.meter div{height:100%;background:var(--sun);transition:width .2s linear}
+.ask{border:1px solid var(--sun);border-radius:10px;padding:12px 16px;margin-top:16px}
+.ask p{margin:0}
+
+.win{min-height:100%;display:grid;grid-template-columns:204px 1fr}
+nav{padding:16px 8px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+nav button{text-align:left;min-height:40px;padding:0 12px;border:0;border-radius:20px;background:none;color:var(--dim)}
+nav button:hover{color:var(--strong)}
+nav button[aria-current=page]{color:var(--strong);background:linear-gradient(90deg,var(--tint-hover),transparent)}
+main{padding:24px;min-width:0}
+.btn:disabled{opacity:.45;cursor:default}
+pre{margin:16px 0 0;padding:12px;border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;font:12px/1.5 Consolas,monospace;color:var(--dim)}
+.error{color:var(--coral);white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{max-height:calc(100vh - 200px)}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--fill)}
+.card p{margin:0}
+.tiles{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}.tiles .card{flex:1 1 120px;margin:0}
+.big{display:block;font-size:24px;font-weight:600}
+.list li.tree{padding:0}
+.list li.tree label{display:flex;flex:1;gap:10px;align-items:center;padding:6px 0;cursor:pointer;min-width:0}
+.tree input{accent-color:var(--sun);margin:0}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+#trees{max-height:max(140px,calc(100vh - 330px));margin-top:12px}
+.win button.job{display:flex;width:100%;gap:10px;text-align:left;padding:8px 6px;border:0;border-top:1px solid var(--line);background:none}
+.win button.job:hover{background:var(--fill-hover)}
+.win button.job[aria-pressed=true]{background:var(--tint)}
+/* A hung job has a red dot and edge. Its text is red at night only: by day all text stays black. */
+.win button.job.hung{box-shadow:inset 3px 0 var(--coral)}
+:root:not([data-sky=day]) .job.hung>:last-child{color:var(--coral)}
+.job.hung>:last-child::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;background:var(--coral)}
+#jobs{max-height:max(120px,calc(100vh - 420px));padding:0}
+#joblog{height:180px}
+</style></head><body>
+<div class="win" id="app"></div>
+<script>
+const TABS=[['status','Status'],['notes','Preview release notes'],['release','Create release'],['play','Play'],['clean','Clean up worktrees'],['jobs','Local jobs']];
+// In the order of Step in data.rs.
+const STEPS=['Wait for open PRs','Check the tests on main','Prepare the release PR','Merge the release PR','Check the tests of the release commit','Build and attach the downloads'];
+const TESTS={passed:['ok','Passed'],failed:['bad','Failed'],running:['','Running'],none:['','No run yet']};
+const s={tab:'status',data:null,checked:'',loading:false,mode:'wait',ask:false,run:null,game:null,install:null,
+ trees:null,scanning:false,filter:'go',unticked:new Set(),sizes:{},removing:false,removed:'',branches:null,askBranches:false,deleting:false,deleted:'',
+ jobs:null,job:'',log:'',askJob:null,stopped:'',errors:{},copied:false};
+// PR titles and commit messages come from a public repo and must never run as markup.
+const esc=v=>String(v).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const send=(cmd,extra)=>window.ipc.postMessage(JSON.stringify({cmd,...extra}));
+const b=(act,text,cls='',off=false)=>`<button class="btn ${cls}" data-act="${act}" ${off?'disabled':''}>${text}</button>`;
+const bytes=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
+const folder=path=>path.split(/[\\/]/).pop();
+const canGo=()=>s.trees.filter(w=>w.Go);
+const ticked=()=>canGo().filter(w=>!s.unticked.has(w.Path));
+const mins=m=>m<1?'under 1 min':Math.floor(m)+' min';
+const error=cmd=>s.errors[cmd]?`<p class="error" role="alert">${esc(s.errors[cmd])}</p>`:'';
+const count=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+const item=c=>`<li><span class="num">${c.number?'#'+esc(c.number):''}</span><span>${esc(c.text)}</span></li>`;
+const loading=title=>`<h2>${title}</h2>${s.errors.load?error('load')+`<div class="row">${b('load','Try again')}</div>`:'<p class="dim">Asking GitHub…</p>'}`;
+const nothing=title=>`<h2>${title}</h2><p class="dim">Nothing new since ${esc(s.data.notes.last)}, so there is nothing to release.</p>`;
+
+// Every way to start release.ps1 goes through this. A retry after the release exists has no next version.
+const confirmBox=next=>`<div class="ask"><p>This publishes ${next?'v'+esc(next):'the release'} as a release on GitHub.</p><div class="row">${b('go',next?'Publish v'+esc(next):'Publish','main')}${b('no','Cancel')}</div></div>`;
+
+const P={
+status(){if(!s.data)return loading('Status');const d=s.data,n=d.notes,[cls,text]=TESTS[d.tests],p=d.prs;
+return `<h2>Status</h2><p class="dim small">${s.loading?'Checking…':'Checked at '+s.checked}</p>${error('load')}
+<dl class="dl"><dt>Tests on main</dt><dd class="${cls}">${text}</dd><dt>Last release</dt><dd>${esc(n.last)}</dd>
+<dt>Next release</dt><dd>${n.next?`v${esc(n.next)}, ${count(n.changes,'change')} waiting`:'Nothing new yet'}</dd></dl>
+<h3>${count(p.blocking.length,'open PR')}</h3><ul class="list">${p.blocking.map(x=>item({number:x.number,text:x.title})).join('')}</ul>
+<p class="dim small" style="margin:8px 0 0">${count(p.drafts,'draft')} not shown. Drafts never hold up a release.</p>
+<div class="row">${b('load','Check again','',s.loading)}</div>`},
+notes(){if(!s.data)return loading('Release notes');const n=s.data.notes;if(!n.next)return nothing('Release notes');
+return `<h2>Release notes for v${esc(n.next)}</h2><p class="dim small">Everything on main since ${esc(n.last)}.</p>
+<div class="scroll" id="notes" tabindex="0">${n.groups.map((g,i)=>`<h3 ${i?'':'style="margin-top:0"'}>${esc(g.title)}</h3><ul class="list">${g.items.map(item).join('')}</ul>`).join('')}
+${n.leftOut.length?`<h3>Left out of the notes on GitHub</h3><ul class="list">${n.leftOut.map(item).join('')}</ul>`:''}</div>
+<div class="row">${b('copy',s.copied?'Copied':'Copy as text')}</div>`},
+release(){
+const r=s.run;
+if(r){const first=r.wait?0:1,done=r.state==='done',bad=r.state==='failed';
+const title={on:'Releasing',done:`${esc(r.tag)} is released`,failed:'The release stopped on an error',stopped:'Stopped',nothing:'Nothing to release'}[r.state];
+const note={on:'You can keep using the other screens. Closing the window asks before it stops the script.',done:'The downloads are on GitHub.',
+failed:'The output below says why. Starting again picks up where it left off.',stopped:'What GitHub already started carries on there, including a release PR set to merge itself. Starting again picks up where it left off.',nothing:'GitHub found no new changes.'}[r.state];
+return `<h2>${title}</h2><p class="${bad?'error':'dim'}">${note}</p>${error('release')}
+<ol class="steps">${STEPS.map((t,i)=>i<first?'':`<li class="${done||i<r.step?'done':i===r.step?(bad?'fail':r.state==='on'?'now':''):''}">${t}</li>`).join('')}</ol>
+${s.ask?confirmBox(s.data.notes.next):`<div class="row">${r.state==='on'?b('stop','Stop'):done?b('github','Open on GitHub','main')+b('close','Close'):b('ask','Try again','main')+b('close','Back')}</div>`}
+<pre id="log">${r.lines.map(esc).join('\n')||'Starting…'}</pre>`}
+if(!s.data)return loading('Create release');const n=s.data.notes,open=s.data.prs.blocking;if(!n.next)return nothing('Create release');
+const o=(v,t,d)=>`<label class="pick"><input type="radio" name="mode" value="${v}" ${s.mode===v?'checked':''}><span>${t}<small>${d}</small></span></label>`;
+return `<h2>Create release v${esc(n.next)}</h2><p class="dim">Last release: ${esc(n.last)}</p>
+${s.data.tests==='failed'?'<p class="error">The tests on main failed. The release will stop until they pass.</p>':''}
+${o('wait','Wait for open PRs first',open.length?`${open.length} open: ${open.map(p=>'#'+esc(p.number)).join(', ')}`:'None are open')}${o('now','Release what is on main now','Open PRs go into the next version')}
+${s.ask?confirmBox(n.next):`<div class="row">${b('ask','Create release','main')}</div>`}`},
+play(){const g=s.game;if(!g)return `<h2>Play</h2>${s.errors.game?error('game')+`<div class="row">${b('game','Try again')}</div>`:'<p class="dim">Asking GitHub…</p>'}`;
+const cur=g.installed&&g.installed===g.latest,i=s.install;
+let head=!g.latest?`<p class="bad">${esc(g.error)}</p>`:cur?'<p class="ok">You have the newest version.</p>':g.installed?`<p class="dim">A newer version is out (${bytes(g.size)}).</p>`:`<p class="dim">The game is not installed yet (${bytes(g.size)} to download).</p>`;
+let act;
+if(i){const pct=i.size?Math.min(100,Math.floor(i.done*100/i.size)):0;
+act=`<div class="meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Download" style="margin-top:12px"><div style="width:${pct}%"></div></div><p class="dim small" style="margin:8px 0 0">${i.unpacking?`Unpacking ${esc(i.tag||'')}…`:i.tag?`Downloading ${esc(i.tag)}, ${bytes(i.done)} of ${bytes(i.size)}`:'Asking GitHub…'}</p>`}
+else{const main=cur||(!g.latest&&g.installed)?b('run',`Play ${esc(g.installed)}`,'main'):g.latest?b('update',`${g.installed?'Update to':'Install'} ${esc(g.latest)} and play`,'main'):b('game','Try again');
+act=`<div class="row">${main}${g.installed&&g.latest&&!cur?b('run',`Play ${esc(g.installed)}`):''}</div>`}
+return `<h2>Play</h2>${head}<div class="tiles"><div class="card"><span class="dim">Installed</span><span class="big">${esc(g.installed||'None')}</span></div><div class="card"><span class="dim">Latest</span><span class="big">${esc(g.latest||'Unknown')}</span></div></div>
+${error('play')}${act}<div class="row">${b('folder','Open game folder')}${b('github','Release notes')}</div><p class="dim small" style="margin-top:12px">One fixed folder. Saves live elsewhere and are not touched.</p>`},
+clean(){const t=s.trees;let body;
+if(s.scanning)body='<p class="dim">Looking at every worktree. This can take a minute.</p>';
+else if(s.removing)body='<p class="dim">Removing…</p>';
+else if(s.removed)body=`<pre>${esc(s.removed)}</pre><div class="row">${b('scan','Look again')}</div>`;
+else if(!t)body=`<div class="row">${b('scan','Look again')}</div>`;
+else{const go=canGo(),kept=t.filter(w=>!w.Go),pick=ticked(),shown=s.filter==='go'?go:kept;
+const size=w=>s.sizes[w.Path]===undefined?'…':bytes(s.sizes[w.Path]);
+const freed=pick.reduce((sum,w)=>sum+(s.sizes[w.Path]||0),0),unmeasured=pick.some(w=>s.sizes[w.Path]===undefined);
+const row=w=>{const text=`<span class="grow">${esc(folder(w.Path))}</span><span class="dim small">${esc(w.Reason)}</span><span class="num">${size(w)}</span>`;
+return `<li class="tree" title="${esc(w.Path)}"><label>${w.Go?`<input type="checkbox" data-tree="${esc(w.Path)}" ${s.unticked.has(w.Path)?'':'checked'}>`:''}${text}</label></li>`};
+body=`<div class="row" style="margin-top:4px">${b('canGo',`Can go (${go.length})`,s.filter==='go'?'main':'')}${b('kept',`Kept (${kept.length})`,s.filter==='kept'?'main':'')}</div>
+${shown.length?`<ul class="list scroll" id="trees">${shown.map(row).join('')}</ul>`:`<p class="dim" style="margin-top:12px">${s.filter==='go'?'No worktree can go.':'No worktree stays.'}</p>`}
+${s.filter==='go'&&go.length?`<div class="row">${b('remove',`Remove ${pick.length} · ${unmeasured?'at least ':''}${bytes(freed)}`,'warn',!pick.length)}</div>`:''}`}
+const f=s.branches;let card='';
+if(s.deleting)card='<p class="dim">Deleting branches…</p>';
+else if(s.deleted)card=`<pre style="margin:0">${esc(s.deleted)}</pre>`;
+else if(f){const n=f.Deletable.length;card=`<p><b>${n} local ${n===1?'branch':'branches'}</b> ${n===1?'is':'are'} already in main. ${f.Others} other${f.Others===1?' stays':'s stay'}.</p>`+
+(!n?'':s.askBranches?`<p style="margin-top:12px">Delete ${n} local ${n===1?'branch':'branches'}? Each is checked again first.</p><div class="row">${b('deleteBranches','Delete them','warn')}${b('noBranches','Cancel')}</div>`:`<div class="row">${b('askBranches',`Delete the ${n}`,'warn')}</div>`)}
+else if(s.scanning||t)card=s.errors.branches?'':'<p class="dim">Looking at local branches…</p>';
+return `<h2>Clean up</h2>${error('scan')}${error('remove')}${body}${error('branches')}${card?`<div class="card">${card}</div>`:''}`},
+jobs(){const list=s.jobs;if(!list)return `<h2>Local jobs</h2>${error('jobs')||'<p class="dim">Looking…</p>'}`;
+const done=(s.stopped?`<p class="dim" role="status" style="margin-top:12px">Stopped ${esc(s.stopped)}.</p>`:'')+error('stopJob')+error('openLog');
+if(!list.length)return `<h2>Local jobs</h2>${error('jobs')}<p class="dim">No local job is running or waiting.</p>${done}`;
+const chosen=list.find(j=>j.id===s.job)||list[0];
+const state=j=>j.waiting?['dim',`waiting ${mins(j.minutes)}`]:j.hung?['',`no output for ${mins(j.quiet)}`]:['',`running ${mins(j.minutes)}`];
+const rows=list.map(j=>{const [cls,text]=state(j);return `<button class="job${j.hung?' hung':''}" data-job="${esc(j.id)}" aria-pressed="${j===chosen}"><span class="grow">${esc(j.label)} <span class="dim small">${esc(j.lane)}</span></span><span class="${cls}">${text}</span></button>`}).join('');
+const a=s.askJob,stop=a?`<span>${a.waiting?'Cancel':'Stop'} ${esc(a.label)}?</span>${b('stopJob',a.waiting?'Cancel it':'Stop it','warn')}${b('noJob',a.waiting?'Keep waiting':'Cancel')}`
+:`${b('askJob',chosen.waiting?'Cancel job':'Stop job','warn')}${b('openLog','Open log file','',chosen.waiting)}`;
+return `<h2>Local jobs</h2>${error('jobs')}<div class="scroll" id="jobs">${rows}</div><pre id="joblog" tabindex="0">${esc(s.log||'')}</pre><div class="row">${stop}</div>${done}`}
+};
+
+// An unchanged screen is left alone, so a refresh cannot flicker or move the scroll, focus or selection.
+let drawn='';
+function draw(){
+ const html=`<nav>${TABS.map(t=>`<button data-tab="${t[0]}" ${s.tab===t[0]?'aria-current="page"':''}>${t[1]}</button>`).join('')}</nav><main>${P[s.tab]()}</main>`;
+ if(html===drawn)return;
+ drawn=html;
+ const a=document.activeElement,f=['act','tab','tree','job'].find(k=>a?.dataset?.[k]!==undefined),id=f&&a.dataset[f],mode=a?.name==='mode';
+ const tops=['notes','trees','jobs'].map(k=>[k,document.getElementById(k)?.scrollTop||0]);
+ // The job log follows its end, unless it was scrolled up to read.
+ const old=document.getElementById('joblog'),up=old&&old.scrollTop+old.clientHeight<old.scrollHeight-4?old.scrollTop:null;
+ document.getElementById('app').innerHTML=html;
+ for(const [k,top] of tops){const n=document.getElementById(k);if(n)n.scrollTop=top}
+ const log=document.getElementById('log');if(log)log.scrollTop=log.scrollHeight;
+ const jl=document.getElementById('joblog');if(jl)jl.scrollTop=up??jl.scrollHeight;
+ if(mode)document.querySelector('[name=mode]:checked')?.focus({preventScroll:true});
+ else if(f)[...document.querySelectorAll(`[data-${f}]`)].find(n=>n.dataset[f]===id)?.focus({preventScroll:true});
+}
+
+const load=()=>{if(!s.loading){s.loading=true;delete s.errors.load;send('load')}};
+const notesText=n=>[`v${n.next}`,...n.groups.flatMap(g=>['',g.title,...g.items.map(i=>`- ${i.text}${i.number?` (#${i.number})`:''}`)])].join('\n');
+const ACT={
+ load,
+ copy(){const t=document.createElement('textarea');t.value=notesText(s.data.notes);document.body.append(t);t.select();document.execCommand('copy');t.remove();s.copied=true;setTimeout(()=>{s.copied=false;draw()},1500)},
+ ask(){s.ask=true;load()},no(){s.ask=false},
+ go(){const wait=s.run?s.run.wait:s.mode==='wait';s.ask=false;delete s.errors.release;s.run={state:'on',step:wait?0:1,wait,lines:[]};send('release',{wait})},
+ stop(){send('stop')},close(){s.run=null;s.ask=false;load()},github(){send('github')},
+ game(){delete s.errors.game;s.game=null;send('game')},
+ run(){delete s.errors.play;send('play',{update:false})},
+ update(){delete s.errors.play;s.install={done:0,size:0};send('play',{update:true})},
+ folder(){send('folder')},
+ scan(){if(s.scanning)return;s.errors={...s.errors,scan:'',remove:'',branches:''};Object.assign(s,{scanning:true,trees:null,removed:'',branches:null,deleted:'',askBranches:false,sizes:{},unticked:new Set()});send('scan')},
+ canGo(){s.filter='go'},kept(){s.filter='kept'},
+ remove(){s.removing=true;send('remove',{paths:ticked().map(w=>w.Path)})},
+ askBranches(){s.askBranches=true},noBranches(){s.askBranches=false},
+ deleteBranches(){s.askBranches=false;s.deleting=true;send('branches',{names:s.branches.Deletable})},
+ // What is asked about is kept, so a list that changes meanwhile cannot swap the job under the question.
+ askJob(){s.askJob=s.jobs.find(j=>j.id===s.job)||s.jobs[0];s.stopped='';delete s.errors.stopJob},noJob(){s.askJob=null},
+ stopJob(){send('stopJob',{job:s.askJob.id,pid:s.askJob.pid});s.askJob=null},
+ openLog(){delete s.errors.openLog;send('openLog',{job:s.job})}
+};
+const lookAtJobs=()=>send('jobs',{job:s.job});
+// What a screen needs the first time it is opened.
+const OPEN={play(){if(!s.install)ACT.game()},clean(){if(!s.trees&&!s.removing&&!s.removed)ACT.scan()},jobs(){s.askJob=null;s.stopped='';lookAtJobs()}};
+
+// Called by main.rs with everything tasks.rs reports.
+function receive(m){
+ if(m.ev==='load'){s.data=m;s.loading=false;s.checked=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+ if(m.ev==='release'&&s.run){s.run.state=m.state;s.run.step=m.step;if(m.tag)s.run.tag=m.tag;if(m.line!==undefined)s.run.lines=[...s.run.lines,m.line].slice(-200);if(m.state!=='on')load()}
+ if(m.ev==='game'){s.game=m;s.install=null}
+ if(m.ev==='install')s.install=m;
+ if(m.ev==='scan'){s.trees=m.trees;s.scanning=false}
+ if(m.ev==='size')s.sizes[m.path]=m.bytes;
+ if(m.ev==='branches')s.branches=m.found;
+ if(m.ev==='removed'){s.removed=m.output;s.removing=false;s.trees=null}
+ if(m.ev==='deleted'){s.deleted=m.output;s.deleting=false}
+ if(m.ev==='jobs'){s.jobs=m.jobs;s.job=m.job||'';s.log=m.log;delete s.errors.jobs}
+ if(m.ev==='stopped')s.stopped=m.label;
+ if(m.ev==='error'){s.errors[m.cmd]=m.message;
+  if(m.cmd==='load')s.loading=false;
+  if(m.cmd==='play'){s.install=null;if(!s.game)ACT.game()}
+  if(m.cmd==='scan'||m.cmd==='remove'){s.scanning=false;s.removing=false;s.trees=null}
+  if(m.cmd==='branches'){s.deleting=false}
+  if(m.cmd==='release'&&s.run)s.run.state='failed'}
+ draw();
+}
+
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-act],[data-tab],[data-job]');if(!t||t.disabled)return;
+ if(t.dataset.tab){s.tab=t.dataset.tab;OPEN[s.tab]?.()}
+ else if(t.dataset.job!==undefined){s.job=t.dataset.job;s.log='';s.askJob=null;s.stopped='';lookAtJobs()}
+ else ACT[t.dataset.act]();
+ draw();
+});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.name==='mode'){s.mode=t.value;s.ask=false}
+ else if(t.dataset.tree!==undefined)s.unticked[t.checked?'delete':'add'](t.dataset.tree);
+ draw()});
+setInterval(()=>{if(s.tab==='jobs')lookAtJobs()},3000);
+// Day is 07:00 to 19:00 on this PC's clock. A window left open changes over by itself.
+let sky;
+function lookUp(){const h=new Date().getHours(),now=h>=7&&h<19?'day':'night';
+ if(now!==sky){sky=now;document.documentElement.dataset.sky=now;send('sky',{day:now==='day'})}}
+setInterval(lookUp,60000);
+// load() does nothing while one is running.
+setInterval(load,120000);
+lookUp();load();draw();
+</script></body></html>

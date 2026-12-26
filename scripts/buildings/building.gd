@@ -3,13 +3,13 @@ extends StaticBody2D
 ## Base for everything the player can place. Subclasses override the hooks
 ## below. The model on screen is built by BuildingView in 3D; nothing here is drawn.
 
-## Drone delivery order among places that accept an item: machines, silos, crates, hubs.
+## Drone delivery order among places that accept an item: machines, silos, crates.
 const RANK_MACHINE := 0
 const RANK_SILO := 1
 const RANK_CRATE := 2
-const RANK_HUB := 3
 enum State { RUNNING, NO_INPUT, OUTPUT_FULL, NO_POWER, IDLE, STORAGE_NEARLY_FULL, STORAGE_FULL }
 const NO_LINK_TEXT := "No power link"
+const BOLT_SIGN := "bolt"  # warning_sign() of a building without power, not an item id
 const HINT_SEPARATOR := " · "
 const NAME_MAX := 24  # characters a player can write on a sign, crate, silo or beacon
 const TEND_BONUS := 1.25  # speed multiplier while a settler stands at the machine
@@ -274,7 +274,14 @@ func collect_output(player: Player, item: String, empty_message: String, label :
 	var moved := storage.transfer_to(player.inventory, item, have)
 	if moved == 0:
 		return "Inventory full, store something in a crate first"
+	note_hand_work()
 	return "Took %d %s" % [moved, label if label else Items.item_name(item)]
+
+
+## A player has just put something into this drill or machine, or taken something out, by hand.
+func note_hand_work() -> void:
+	if world != null:
+		world.goal_event.emit(Goals.HAND_WORK, 1)
 
 
 ## Called when a player presses use on this building: take, never load. Returns a short message.
@@ -381,6 +388,14 @@ func prev_interact(_player: Player) -> String:
 	return ""
 
 
+## What Q would upgrade here, for the upgrade card: {} or {"title", "cost" (as charged), "blocked" (why not, or "")}.
+func upgrade_offer(_player: Player) -> Dictionary:
+	var up := Buildings.upgrade_of(id)
+	if up.is_empty():
+		return {}
+	return {"title": "Upgrade to %s" % Buildings.def(up.to).tier, "cost": Buildings.price(up.cost), "blocked": ""}
+
+
 ## Drone delivery priority among storages (PRIORITY_*).
 func delivery_priority() -> int:
 	return PRIORITY_NORMAL
@@ -421,6 +436,11 @@ func status_text() -> String:
 ## Current operating state for status lamps and indicators.
 func status_state() -> State:
 	return State.IDLE
+
+
+## Is this building running, so its machine loop can be heard (Sfx)? Silent unless a subclass says so.
+func hums() -> bool:
+	return false
 
 
 ## Plain storage (crates, the pod) gets deliveries only after machines that use the item.

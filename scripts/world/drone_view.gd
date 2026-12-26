@@ -13,6 +13,7 @@ var world: World
 var terrain: TerrainView
 var _drones := {}  # Drone -> {node, rotors, ball, cargo_id}
 var _rings := {}  # hub Building -> Node3D (range outline)
+var _tuned := Tuning.revision  # the reach the outlines were drawn with
 
 
 func setup(p_world: World, p_terrain: TerrainView) -> void:
@@ -67,6 +68,11 @@ func _sync_drones(delta: float) -> void:
 
 ## A square outline on the ground while a player targets a drone hub, showing how far its drones reach.
 func _sync_rings() -> void:
+	if _tuned != Tuning.revision:  # the reach may have changed: draw the outlines again
+		_tuned = Tuning.revision
+		for ring: Node3D in _rings.values():
+			ring.queue_free()
+		_rings.clear()
 	var targeted := {}
 	for p: Player in get_tree().get_nodes_in_group("players"):
 		var b := world.building_at(p.target_cell)

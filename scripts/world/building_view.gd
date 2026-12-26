@@ -101,6 +101,8 @@ func _on_building_placed(b: Building) -> void:
 	if b is Mailbox:
 		_mailboxes.append(b)
 		(b as Mailbox).sync_flag(m)
+	if b is GardenPlot:
+		(b as GardenPlot).attach_plants(m)
 	_register_building_lod(b, model, m)
 
 
@@ -112,7 +114,7 @@ func _make_building_model(b: Building, model: String) -> Node3D:
 	elif model != "":
 		m = ModelLoader.instance(model)
 	elif b.id == "wind_turbine":
-		m = _make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
+		m = make_turbine()  # no model yet (#238): a stand-in whose anim_rotor turns with the output
 	else:
 		m = b.stopgap_model()
 	if m == null:
@@ -189,6 +191,14 @@ static func _carry_effect_state(after: Array, before: Array, keys: Array[String]
 			if prev.name == entry.name:
 				for key in keys:
 					entry[key] = prev[key]
+
+
+## CableView turns each pole to face its line.
+func turn_poles(yaws: Dictionary) -> void:
+	for b: Building in yaws:
+		var m: Node3D = _buildings.get(b)
+		if m != null:
+			m.rotation.y = yaws[b]
 
 
 func _on_building_painted(b: Building) -> void:
@@ -475,7 +485,7 @@ func _remove_colony_banner() -> void:
 
 ## Stand-in wind turbine: a grey tower with a three-blade rotor on an `anim_rotor` node, so `_collect_effects`
 ## finds it and `spin_speed` turns it like any model.
-func _make_turbine() -> Node3D:
+static func make_turbine() -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = TURBINE_GREY

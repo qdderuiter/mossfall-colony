@@ -10,6 +10,7 @@ const MIN_HEART_PX := 12.0  # smallest a wish heart may be on screen (the 1.25 z
 func run() -> bool:
 	print("Settler wishes")
 	await _test_wishes()
+	await _test_wish_goal()
 	return true
 
 
@@ -115,6 +116,39 @@ func _test_wishes() -> void:
 	# Hearts: a fixed on-screen size large enough to read at the 1.25 zoom.
 	check(SettlerBubbles.HEART_PX >= MIN_HEART_PX, "wish hearts are at least %d px wide (%.1f)" % [MIN_HEART_PX, SettlerBubbles.HEART_PX])
 
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## #929: the wish goal never gets stuck.
+func _test_wish_goal() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	var colony := world.colony
+	var tracker: GoalTracker = main.goals
+	world.note_item("frame")
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat
+	var s := colony.spawn_settler(hab)
+	for w: Dictionary in Wishes.WISHES:
+		s.wishes_used.append(w.id)  # every wish has lapsed once
+	colony.wishes.update()
+	var before_chapter := s.wish
+	for g in Goals.GOALS:
+		if g.chapter <= 4 and not Goals.is_optional(g):
+			tracker.done[g.id] = 1.0
+	tracker.refresh()
+	s.wish_day = -1
+	colony.wishes.update()
+	var again := s.wish
+	s.wish = ""
+	var open := not tracker.is_done("first_wish")
+	for w: Dictionary in Wishes.WISHES:
+		var id: String = w.check.id
+		world.place_building(id, _spot_near(world, id, hab.door_cell() + Vector2i(0, 1)))
+	var unmet: Array = Wishes.WISHES.filter(func(w: Dictionary) -> bool: return not Wishes.is_met(s, w))
+	tracker.refresh()
+	check(before_chapter == "" and again != "" and open and unmet.is_empty() and tracker.is_done("first_wish") and not tracker.is_medal_done("first_wish"),
+		"a lapsed wish is asked again while the goal is open, and the goal finishes with no wish left to ask (asked %s, unmet %d)" % [again, unmet.size()])
 	main.queue_free()
 	await get_tree().process_frame
 

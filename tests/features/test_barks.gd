@@ -11,7 +11,7 @@ func run() -> bool:
 
 ## #921: settlers talk about a building type for two days after the first one goes up.
 func _test_new_building_talk() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
 	var world: World = main.world
 	var bubbles: SettlerBubbles = main.settler_bubbles
 	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat
@@ -82,7 +82,7 @@ func _test_barks() -> void:
 		"line selection is deterministic per (settler, day, seed) (%s)" % [str(first.get("id", ""))])
 
 	# 2. Rate limit: 25 s per settler and 6 bubbles total.
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
 	var world: World = main.world
 	var bubbles: SettlerBubbles = main.settler_bubbles
 	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat

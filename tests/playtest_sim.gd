@@ -98,6 +98,7 @@ func run(seconds := FULL_RUN) -> void:
 	await get_tree().process_frame
 	world = main.world
 	player = main.get_node("Logic/Objects/Player1")
+	world.charter.deferred = true  # the choice would hold the player still (#936)
 	GameClock.set_speed_index(1)
 	t0 = GameClock.elapsed
 	world.deposit_mined.connect(func(_c: Vector2i, item: String) -> void: mined[item] = mined.get(item, 0) + 1)
@@ -855,8 +856,8 @@ func _use_machine(machine: Building, action := "p1_use") -> void:
 	await _walk_near(cell, stand)
 	await _face(stand, cell)
 	await _press_use(2, action)
-	if player.panel_machine != null:
-		player.close_panel()
+	if player.panel_building != null:
+		player.screen.close()
 
 
 # --- Report ---------------------------------------------------------------------

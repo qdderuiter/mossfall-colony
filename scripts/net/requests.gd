@@ -8,8 +8,9 @@ extends Node
 
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
-	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE }  # what the host has a client open for its player
+	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -56,6 +57,14 @@ var _handlers := {
 	Act.NAME_BUILDING: [_name_building, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
 	Act.TRADE: [_trade, [TYPE_INT]],
+	Act.TAKE: [_take, [TYPE_VECTOR2I]],
+	Act.LOAD_STACK: [_load_stack, [TYPE_INT, TYPE_STRING, TYPE_VECTOR2I]],
+	Act.TAKE_ALL: [_take_all, [TYPE_VECTOR2I]],
+	Act.STORE_MATCHING: [_store_matching, [TYPE_VECTOR2I]],
+	Act.CRATE_STACK: [_crate_stack, [TYPE_INT, TYPE_STRING, TYPE_VECTOR2I, TYPE_BOOL]],
+	Act.CRATE_PRIORITY: [_crate_priority, [TYPE_VECTOR2I, TYPE_INT]],
+	Act.CRATE_FILTER: [_crate_filter, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.CRATE_LABEL: [_crate_label, [TYPE_VECTOR2I, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -162,18 +171,30 @@ func opened(view: int, cell: Vector2i) -> void:
 		return
 	if view == View.SCAN:
 		player.show_scan()
-	elif player.build_state != Player.BuildState.NONE or player.panel_machine != null:
+	elif player.build_state != Player.BuildState.NONE or player.panel_building != null:
 		return  # the player has opened something else since
 	elif view == View.BOARD:
-		player.open_board()
+		LogScreen.open_board(player)
 	elif view == View.MAILBOX:
-		player.open_mailbox()
+		MailboxScreen.open(player)
 	elif view == View.TRADE:
-		player.open_trade()
+		TradeScreen.open(player)
 	elif view == View.RECIPES:
 		var machine := player.world.building_at(cell) as Machine
 		if machine != null:
 			player.open_panel(machine)
+	elif view == View.DRILL:
+		var drill := player.world.building_at(cell) as Drill
+		if drill != null:
+			DrillScreen.open(player, drill)
+	elif view == View.HUB:
+		var hub := player.world.building_at(cell) as DroneHub
+		if hub != null:
+			HubScreen.open(player, hub)
+	elif view == View.STORAGE:
+		var building := player.world.building_at(cell)
+		if StorageScreen.opens(building):
+			StorageScreen.open(player, building as StorageScreen.CRATE)
 	elif view == View.NAME:
 		var building := player.world.building_at(cell)
 		if building != null and building.can_name():
@@ -272,11 +293,11 @@ func _is_in_build_range(player: Player, cell: Vector2i) -> bool:
 	return true
 
 
-## Is `item` what the host has in slot `slot` of the bag? The bag may have changed since the client clicked.
-func _holds(player: Player, slot: int, item: String) -> bool:
-	if slot < 0 or slot >= player.inventory.slots.size():
+## Is `item` what the host has in slot `slot` of `inventory`? It may have changed since the client clicked.
+func _holds(inventory: Inventory, slot: int, item: String) -> bool:
+	if slot < 0 or slot >= inventory.slots.size():
 		return false
-	var stack: Variant = player.inventory.slots[slot]
+	var stack: Variant = inventory.slots[slot]
 	return stack != null and stack.id == item
 
 
@@ -331,7 +352,7 @@ func _rename_settler(player: Player, id: int, new_name: String) -> void:
 
 ## A click on a bag slot while facing a storage; how many that moves follows from the host's own bag.
 func _move_stack(player: Player, slot: int, item: String, cell: Vector2i, ctrl: bool, shift: bool, right_click: bool) -> void:
-	if not _holds(player, slot, item):
+	if not _holds(player.inventory, slot, item):
 		return
 	var b := _building_in_reach(player, cell)
 	if b != null and b.is_storage() and b.storage != null:
@@ -344,8 +365,8 @@ func _sort_bag(player: Player) -> void:
 
 
 func _equip(player: Player, slot: int, item: String) -> void:
-	if _holds(player, slot, item):
-		player.equip(slot)
+	if _holds(player.inventory, slot, item):
+		player.use_slot(slot)
 
 
 func _use_hotbar(player: Player, slot: int) -> void:
@@ -359,11 +380,11 @@ func _use_hotbar(player: Player, slot: int) -> void:
 
 
 func _claim_task(player: Player, index: int) -> void:
-	player.claim_task(index)
+	LogScreen.claim_task(player, index)
 
 
 func _claim_gift(player: Player, id: String) -> void:
-	player.claim_letter_gift(id)
+	MailboxScreen.claim_letter_gift(player, id)
 
 
 func _set_identity(player: Player, colony_name: String, emblem: int, palette: int) -> void:
@@ -461,25 +482,91 @@ func _pause(player: Player, paused: bool) -> void:
 func _pick_recipe(player: Player, cell: Vector2i, recipe: String) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.pick_recipe(machine, recipe)
+		MachineScreen.pick_recipe(player, machine, recipe)
 
 
 func _queue_recipe(player: Player, cell: Vector2i, recipe: String, many: bool) -> void:
 	var machine := _machine_for(player, cell, recipe)
 	if machine != null:
-		player.queue_recipe(machine, recipe, many)
+		MachineScreen.queue_recipe(player, machine, recipe, many)
 
 
 func _clear_queue(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
-	if machine != null and not machine.queue.is_empty():
-		player.clear_queue(machine)
+	if machine != null and machine.can_clear():
+		MachineScreen.clear_queue(player, machine)
 
 
 func _toggle_crystal(player: Player, cell: Vector2i) -> void:
 	var machine := _building_in_reach(player, cell) as Machine
 	if machine != null:
-		player.toggle_crystal(machine)
+		MachineScreen.toggle_crystal(player, machine)
+
+
+## The machine on `cell` when `player` may use it now, else null. A paused game is frozen for them, as in `_press`.
+func _usable_machine(player: Player, cell: Vector2i) -> Machine:
+	return null if GameClock.is_paused() else _building_in_reach(player, cell) as Machine
+
+
+## From a machine or a drill. A paused game is frozen for them, as in `_press`.
+func _take(player: Player, cell: Vector2i) -> void:
+	if GameClock.is_paused():
+		return
+	var b := _building_in_reach(player, cell)
+	if b is Machine:
+		MachineScreen.take(player, b as Machine)
+	elif b is Drill:
+		DrillScreen.take(player, b as Drill)
+
+
+func _load_stack(player: Player, slot: int, item: String, cell: Vector2i) -> void:
+	var machine := _usable_machine(player, cell)
+	if machine != null and _holds(player.inventory, slot, item):
+		MachineScreen.load_stack(player, machine, slot)
+
+
+## The crate or silo on `cell` when `player` may use it now, else null. A paused game is frozen for them, as in `_press`.
+func _usable_storage(player: Player, cell: Vector2i) -> StorageScreen.CRATE:
+	if GameClock.is_paused():
+		return null
+	var b := _building_in_reach(player, cell)
+	return b as StorageScreen.CRATE if StorageScreen.opens(b) else null
+
+
+func _take_all(player: Player, cell: Vector2i) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null:
+		StorageScreen.take_all(player, crate)
+
+
+func _store_matching(player: Player, cell: Vector2i) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null:
+		StorageScreen.store_matching(player, crate)
+
+
+func _crate_stack(player: Player, slot: int, item: String, cell: Vector2i, is_take: bool) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null and _holds(crate.storage if is_take else player.inventory, slot, item):
+		StorageScreen.move_stack(player, crate, slot, is_take)
+
+
+func _crate_priority(player: Player, cell: Vector2i, priority: int) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null and priority >= Building.PRIORITY_LOW and priority <= Building.PRIORITY_HIGH:
+		StorageScreen.set_priority(player, crate, priority)
+
+
+func _crate_filter(player: Player, cell: Vector2i, item: String) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null and crate.filter_choices().has(item):
+		StorageScreen.toggle_filter(player, crate, item)
+
+
+func _crate_label(player: Player, cell: Vector2i, label: String) -> void:
+	var crate := _usable_storage(player, cell)
+	if crate != null and crate.label_choices().has(label):
+		StorageScreen.set_label(player, crate, label)
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.
@@ -500,5 +587,5 @@ func _name_building(player: Player, cell: Vector2i, text: String) -> void:
 
 
 func _drag_stack(player: Player, from: int, item: String, to: int) -> void:
-	if _holds(player, from, item) and to >= 0 and to < player.inventory.slots.size():
+	if _holds(player.inventory, from, item) and to >= 0 and to < player.inventory.slots.size():
 		player.drag_stack(from, to)

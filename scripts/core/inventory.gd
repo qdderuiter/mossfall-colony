@@ -4,7 +4,9 @@ extends RefCounted
 
 signal changed
 
-const STACK_MAX := 50
+static var STACK_MAX: int:
+	get:
+		return Tuning.count("stack_size")
 
 enum Category { RAW, MADE, FISH, GEAR }  # sort() lists them in this order
 
@@ -171,7 +173,7 @@ func move_stack(from: int, amount: int, destination: Inventory, to: int = -1) ->
 			_emit_moved(destination)
 			return wanted
 		var held: int = 0 if target == null else target.count
-		moved = mini(wanted, STACK_MAX - held)
+		moved = clampi(STACK_MAX - held, 0, wanted)  # a stack may be over a lowered STACK_MAX
 		if moved > 0:
 			destination.slots[to] = {"id": source.id, "count": held + moved}
 	if moved > 0:

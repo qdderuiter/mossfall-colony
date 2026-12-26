@@ -5,6 +5,12 @@ extends PanelContainer
 
 signal pins_changed
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {
+	"name": "RecipeBook", "when": "start", "order": 500, "anchor": Control.PRESET_CENTER, "at": -PANEL_SIZE * 0.5,
+	"sends": {"pins_changed": "PinnedPanel.refresh"}, "first_player": "bind",
+	"toggle": "toggle_recipe_book", "closes_on": "p1_cancel",
+}
 const PANEL_SIZE := Vector2(760, 520)
 const BG_COLOR := Color(0.06, 0.09, 0.14, 0.94)
 const BORDER_COLOR := Color(0.28, 0.44, 0.62, 0.75)
@@ -17,6 +23,7 @@ const LOCKED_TEXT := "???"
 const MACHINE_ORDER: Array[String] = ["smelter", "refinery", "fabricator", "grow_dome", "hand"]  # "hand" is Recipes.HAND
 
 var is_open := false
+var world: World  # whose seen items `toggle` opens the book with
 var seen_items: Dictionary = {}
 var selected_id := ""
 var search_query := ""
@@ -30,7 +37,6 @@ var _count_label: Label
 
 
 func _init() -> void:
-	name = "RecipeBook"
 	visible = false
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
@@ -42,7 +48,7 @@ func _build_ui() -> void:
 	panel_style.bg_color = BG_COLOR
 	panel_style.border_color = BORDER_COLOR
 	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(12)
+	panel_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	panel_style.content_margin_left = UiSpace.M
 	panel_style.content_margin_right = UiSpace.M
 	panel_style.content_margin_top = UiSpace.M
@@ -105,7 +111,7 @@ func _build_ui() -> void:
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var d_style := StyleBoxFlat.new()
 	d_style.bg_color = CARD_BG
-	d_style.set_corner_radius_all(8)
+	d_style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
 	d_style.content_margin_left = UiSpace.M
 	d_style.content_margin_right = UiSpace.M
 	d_style.content_margin_top = UiSpace.M
@@ -121,6 +127,10 @@ func _build_ui() -> void:
 	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_box.add_theme_constant_override("separation", UiSpace.M)
 	d_scroll.add_child(_detail_box)
+
+
+func bind(p_world: World, _player: Player) -> void:
+	world = p_world
 
 
 func open(p_seen: Dictionary) -> void:
@@ -143,11 +153,11 @@ func _exit_tree() -> void:
 		GameSession.typing = false
 
 
-func toggle(p_seen: Dictionary) -> void:
+func toggle() -> void:
 	if is_open:
 		close()
 	else:
-		open(p_seen)
+		open(world.seen_items if world != null else {})
 
 
 func select_recipe(id: String) -> void:
@@ -253,7 +263,7 @@ func _make_row(id: String, unlocked: bool) -> Control:
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.custom_minimum_size = Vector2(0, 36)
 	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(6)
+	style.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	style.content_margin_left = UiSpace.L
 	style.content_margin_right = UiSpace.S
 

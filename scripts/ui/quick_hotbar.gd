@@ -4,6 +4,8 @@ extends Control
 ## Click a slot or press 1..5 to place that building again. Cards the player can't pay for
 ## are dimmed. Drawn in code like the rest of the HUD.
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "Hotbar", "when": "start", "order": 100, "gets": {"icons": "ModelIcons"}}
 const SLOT := 52  # same size as an inventory slot
 const GAP := UiSpace.TIGHT
 const PAD := float(UiSpace.TIGHT)  # glass frame round the slots
@@ -14,6 +16,7 @@ var player: Player
 var icons: ModelIcons
 var left := 0.0  # screen x of the frame's left edge, set by the HUD
 var bottom := 0.0  # screen y of the frame's bottom edge, set by the HUD
+var is_covered := false  # a build bar is open where the hotbar stands, set by the HUD
 var _drawn := []  # `_look()` at the last redraw
 
 
@@ -24,7 +27,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	visible = player != null and not player.recent_buildings.is_empty()
+	visible = player != null and not is_covered and not player.recent_buildings.is_empty()
 	if not visible:
 		return
 	size = frame_size(player.recent_buildings.size())
@@ -75,7 +78,7 @@ func _draw() -> void:
 	if player == null:
 		return
 	var accent := player.accent_color
-	draw_style_box(_box(12, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
+	draw_style_box(_box(UiSpace.RADIUS_HUD, Color(0.04, 0.07, 0.10, 0.55), accent * Color(1, 1, 1, 0.35)), Rect2(Vector2.ZERO, size))
 	var sources := player.count_sources()
 	for i in player.recent_buildings.size():
 		var id := player.recent_buildings[i]
@@ -83,7 +86,7 @@ func _draw() -> void:
 		var affordable := Buildings.can_afford(id, player.inventory, sources)
 		var fade := Color(1, 1, 1, 1.0 if affordable else SHORT_ALPHA)
 		var active := player.build_state == Player.BuildState.PLACING and player.placing_id == id
-		draw_style_box(_box(8, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
+		draw_style_box(_box(UiSpace.RADIUS_CONTROL, Color(0.11, 0.15, 0.19, 0.92), accent if active else accent * Color(1, 1, 1, 0.55)), r)
 		draw_texture_rect(icons.icon_for(id) if affordable else icons.gray_icon_for(id), ModelIcons.icon_rect(r), false, fade)
 		var key := InputSetup.key_name("hotbar_%d" % (i + 1)).replace("Ctrl+", "^")  # "Ctrl+1" -> "^1", the usual short form
 		var at := r.position + Vector2(4.0, 13.0)

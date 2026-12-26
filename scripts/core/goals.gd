@@ -1,29 +1,41 @@
 class_name Goals
 ## The colony log's goals: eight chapters of small steps that teach the game. Pure data; GoalTracker
-## ticks them off. A chapter opens when every goal of the one before it is done.
+## ticks them off. A chapter opens when every required goal of the one before it is done.
 ## Row: id, chapter (1-based), title, hint (names keys as "{action}", see InputSetup.with_keys), check, optional count and reward.
 ## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
-## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
+## A save that holds a goal's "medal" has done the goal, see `GoalTracker.from_save`.
+## A goal with "optional" never holds its chapter back. Goals that wait for random weather or a calendar day are optional, only
+## `storm_survived` is not. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
+## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
+## An event check with a "reset" name starts its counter over whenever that event happens.
+## A "place" is where the goal happens, for the world marker (see `GoalMarker`): {deposit: item} the nearest deposit that
+## yields it, {building: id} the nearest such building, {maker: item} the nearest machine that makes it. No place, no marker.
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
 
+const STORED_PLATE := "drone_stored_plate"  # a drone put a fresh iron plate into storage
+const HAND_WORK := "hand_work"  # a player loaded or emptied a drill or machine
+
 const GOALS: Array[Dictionary] = [
 	{"id": "mine_regolith", "chapter": 1, "title": "Mine 15 rock", "count": 15,
 		"hint": "Mine the nearby rocks: face one and hold {use}.",
-		"check": {"kind": "collect", "item": "regolith"}},
+		"check": {"kind": "collect", "item": "regolith"}, "place": {"deposit": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
-		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
-		"check": {"kind": "collect", "item": "iron_ore"}},
+		"hint": "Iron is the dark rusty rock: hold {use} in front of it. 5 ore go into the smelter, 1 into your first iron plate.",
+		"check": {"kind": "collect", "item": "iron_ore"}, "place": {"deposit": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
-		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore). Then chop a tree and drag a Power cable from the crash pod to it.",
+		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
+	{"id": "wire_smelter", "chapter": 1, "title": "Cable the smelter to the crash pod",
+		"hint": "Chop a tree: 1 wood pays for 4 cables. Then drag a Power cable from the crash pod to the smelter.",
+		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
-		"check": {"kind": "make", "item": "iron_plate"}, "reward": {"iron_plate": 4}},
+		"check": {"kind": "make", "item": "iron_plate"}, "place": {"maker": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
 		"hint": "Press {build}, Gather, Drill (10 rock, 4 iron plate). Place it on an iron deposit.",
@@ -31,9 +43,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
 		"hint": "Press {build}, Base, Drone hub. Its drones haul between buildings in range.",
 		"check": {"kind": "build", "id": "drone_hub"}},
-	{"id": "auto_plates", "chapter": 2, "title": "Have drones carry 20 items", "count": 20,
-		"hint": "Put the drill, a smelter and a crate near the hub. Only fresh output from drills and machines counts, not stock moved around.",
-		"check": {"kind": "event", "name": "drone_delivery"}, "reward": {"iron_plate": 6}},
+	{"id": "hands_off", "chapter": 2, "title": "Let drones store 10 iron plates while nobody touches a machine", "count": 10,
+		"hint": "Put a drill, a smelter and a crate near the hub. Loading or emptying a drill or machine by hand sets the count back to 0.",
+		"check": {"kind": "event", "name": STORED_PLATE, "reset": HAND_WORK}, "place": {"building": "drone_hub"}, "reward": {"iron_plate": 6}},
 	{"id": "build_crate", "chapter": 2, "title": "Build a crate or silo to store things",
 		"hint": "Press {build}, Base, Storage crate or Silo.",
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
@@ -46,7 +58,7 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Press {build}, Power, Solar panel (4 rock, 6 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},
 	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
-		"hint": "Press {build}, Power, Crystal battery. It needs 4 crystal: orange gem rocks out in the golden highlands.",
+		"hint": "Press {build}, Power, Crystal battery (4 crystal, 4 iron plate). Crystal is the orange gem rock in the golden highlands.",
 		"check": {"kind": "build", "id": "battery"}},
 	{"id": "night_power", "chapter": 3, "title": "Keep power above half through a night",
 		"hint": "Solar stops at night. Batteries carry the grid from 20:00 to 05:00.",
@@ -55,32 +67,33 @@ const GOALS: Array[Dictionary] = [
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
 		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
-	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm",
+
+	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm", "optional": true,
 		"hint": "Wind turbines make power day and night, and more in a dust storm. Press {build}, Power, Wind turbine, and keep it standing through one.",
 		"check": {"kind": "event", "name": "turbine_storm"}},
-	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}",
+	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}", "optional": true,
 		"hint": "Press {toggle_zones} to see veins, springs, fertile and sunny ground.",
 		"check": {"kind": "event", "name": "zones_opened"}},
 
+	{"id": "first_glass", "chapter": 4, "title": "Make glass",
+		"hint": "Smelter recipe Glass: 2 rock and 1 salt.",
+		"check": {"kind": "make", "item": "glass"}, "place": {"maker": "glass"}},
 	{"id": "build_refinery", "chapter": 4, "title": "Build a refinery",
 		"hint": "Needs glass first. Press {build}, Make, Refinery.",
 		"check": {"kind": "build", "id": "refinery"}},
-	{"id": "first_glass", "chapter": 4, "title": "Make glass",
-		"hint": "Smelter recipe Glass: 2 rock and 1 salt.",
-		"check": {"kind": "make", "item": "glass"}},
 	{"id": "build_fabricator", "chapter": 4, "title": "Build a fabricator",
 		"hint": "Needs copper wire from a smelter. Press {build}, Make, Fabricator.",
 		"check": {"kind": "build", "id": "fabricator"}},
 	{"id": "first_circuit", "chapter": 4, "title": "Make a circuit",
 		"hint": "Fabricator recipe Circuit: 3 copper wire, 1 gold bar and 1 glass.",
-		"check": {"kind": "make", "item": "circuit"}, "reward": {"circuit": 2}},
-	{"id": "aurora_charge", "chapter": 4, "title": "Let an aurora night top up a battery",
+		"check": {"kind": "make", "item": "circuit"}, "place": {"maker": "circuit"}, "reward": {"circuit": 2}},
+
+	{"id": "aurora_charge", "chapter": 4, "title": "Let an aurora night top up a battery", "optional": true,
 		"hint": "Some nights the sky glows green and trickle-charges your batteries. Just keep one built.",
 		"check": {"kind": "event", "name": "aurora_seen"}, "reward": {"circuit": 1}},
-	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone",
+	{"id": "build_extractor", "chapter": 4, "title": "Build a vein extractor in a vein zone", "optional": true,
 		"hint": "Needs aluminium. Press {toggle_zones} to find a vein zone, then {build}, Gather, Vein extractor.",
 		"check": {"kind": "build", "id": "vein_extractor"}},
-
 	{"id": "gear_tool", "chapter": 4, "title": "Upgrade your pick", "optional": true,
 		"hint": "Fabricator recipe Pick Mk2. Then click it in your inventory bar.",
 		"check": {"kind": "event", "name": "gear_tool"}},
@@ -103,6 +116,9 @@ const GOALS: Array[Dictionary] = [
 	{"id": "three_settlers", "chapter": 5, "title": "Grow the colony to 3 settlers", "count": 3,
 		"hint": "Each habitat has 2 beds. Build more homes and keep them fed.",
 		"check": {"kind": "settlers"}},
+	{"id": "first_wish", "chapter": 5, "title": "Do something a settler asked for", "medal": "first_wish",
+		"hint": "A heart shows over a settler who has a wish.",
+		"check": {"kind": "event", "name": "wish_granted"}},
 	{"id": "happy_colony", "chapter": 5, "title": "Colony mood above 7", "optional": true,
 		"hint": "Press {build}, Base, Planter. Lamp posts, benches and fountains near homes help too.",
 		"check": {"kind": "mood", "above": 7}},
@@ -115,37 +131,36 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build", "id": "signal_spire"}},
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
-		"check": {"kind": "event", "name": "signal_sent"}},
+		"check": {"kind": "event", "name": "signal_sent"}, "place": {"building": "signal_spire"}},
 
 	{"id": "six_settlers", "chapter": 7, "title": "Grow the colony to 6 settlers", "count": 6,
 		"hint": "Two settlers can arrive a day now. Build a habitat for every 2 and keep their pantries stocked with biomass.",
 		"check": {"kind": "settlers"}},
-	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60,
+
+	{"id": "plate_day", "chapter": 7, "title": "Make 60 iron plates in one day", "count": 60, "optional": true,
 		"hint": "A day is 11.5 minutes. More drills and a second smelter, with a drone hub to feed them.",
 		"check": {"kind": "daily", "item": "iron_plate"}, "reward": {"iron_plate": 6}},
-	{"id": "stock_plates", "chapter": 7, "title": "Keep 100 iron plates in storage", "count": 100,
-		"hint": "Drones fill crates and silos; plates in your hands and in machines do not count.",
-		"check": {"kind": "stock", "item": "iron_plate"}},
-	{"id": "storm_stocked", "chapter": 7, "title": "Ride out 2 dust storms with charged batteries", "count": 2,
+	{"id": "storm_stocked", "chapter": 7, "title": "Ride out 2 dust storms with charged batteries", "count": 2, "optional": true,
 		"hint": "Storms come every few days. Fill the batteries before one hits and stay above half power with a third left at the end.",
 		"check": {"kind": "event", "name": "storm_stocked"}, "reward": {"crystal": 2}},
 
-	{"id": "meteor_found", "chapter": 8, "title": "Mine a meteor deposit",
-		"hint": "On some nights a meteor shower drops a crystal, gold or uranium deposit near the crash pod. Look around in the morning.",
-		"check": {"kind": "event", "name": "meteor_mined"}, "reward": {"gold_ore": 2}},
-	{"id": "bloom_dome", "chapter": 8, "title": "Tend a grow dome through a jungle bloom",
-		"hint": "A bloom lasts 2 days and speeds grow domes up by half. Keep one built and watered.",
-		"check": {"kind": "event", "name": "bloom_seen"}},
-	{"id": "circuit_day", "chapter": 8, "title": "Make 8 circuits in one day", "count": 8,
-		"hint": "Fabricator recipe Circuit. Keep it fed with copper wire, gold bars and glass.",
-		"check": {"kind": "daily", "item": "circuit"}, "reward": {"circuit": 2}},
-	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10,
-		"hint": "Five habitat domes. The colony is yours to shape from here.",
-		"check": {"kind": "settlers"}},
 	{"id": "raise_lodge", "chapter": 8, "title": "Raise a Lodge",
 		"hint": "Face a habitat and press {prev} to make it a Cottage (glass, iron plates), then {prev} again (frames, circuits). It grows one cell to the right.",
 		"check": {"kind": "build", "id": "lodge"}},
-	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival",
+
+	{"id": "meteor_found", "chapter": 8, "title": "Mine a meteor deposit", "optional": true,
+		"hint": "On some nights a meteor shower drops a crystal, gold or uranium deposit near the crash pod. Look around in the morning.",
+		"check": {"kind": "event", "name": "meteor_mined"}, "reward": {"gold_ore": 2}},
+	{"id": "bloom_dome", "chapter": 8, "title": "Tend a grow dome through a jungle bloom", "optional": true,
+		"hint": "A bloom lasts 2 days and speeds grow domes up by half. Keep one built and watered.",
+		"check": {"kind": "event", "name": "bloom_seen"}},
+	{"id": "circuit_day", "chapter": 8, "title": "Make 8 circuits in one day", "count": 8, "optional": true,
+		"hint": "Fabricator recipe Circuit. Keep it fed with copper wire, gold bars and glass.",
+		"check": {"kind": "daily", "item": "circuit"}, "reward": {"circuit": 2}},
+	{"id": "ten_settlers", "chapter": 8, "title": "Grow the colony to 10 settlers", "count": 10, "optional": true,
+		"hint": "Five habitat domes. The colony is yours to shape from here.",
+		"check": {"kind": "settlers"}},
+	{"id": "hold_festival", "chapter": 8, "title": "Hold a festival", "optional": true,
 		"hint": "With 3 settlers, build a bonfire (Base). They gather there at 18:00 every 10th day.",
 		"check": {"kind": "event", "name": "festival_held"}},
 ]
@@ -185,8 +200,24 @@ static func in_chapter(chapter: int) -> Array[Dictionary]:
 	return out
 
 
+## The buildings this goal asks you to build (checks `build` and `build_any`), else none.
+static func buildings_of(g: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	match str(g.check.kind):
+		"build":
+			out.append(str(g.check.id))
+		"build_any":
+			out.assign(g.check.ids)
+	return out
+
+
 static func is_optional(g: Dictionary) -> bool:
 	return g.get("optional", false)
+
+
+## Where goal `g` happens, {} when it has no place in the world.
+static func place_of(g: Dictionary) -> Dictionary:
+	return g.get("place", {})
 
 
 ## How many of this goal are needed.

@@ -1,7 +1,8 @@
 class_name SnapshotShape
 ## What a join snapshot must hold before a client loads it. The load (main.gd, World.restore and the `from_save`
-## functions) reads these fields without a default, so one that is missing would stop it halfway. Add a field here
-## when a reader starts to need it. Values are not judged, only their kind.
+## functions) reads these fields without a default, so one that is missing would stop it halfway. Add a field when a
+## reader starts to need it: here, or in the row of a world part (World.part_roots). Values are not judged, only
+## their kind.
 
 const NUMBER := &"number"
 const TEXT := &"text"
@@ -14,9 +15,10 @@ const SETTLER := {"name": TEXT, "suit": TEXT, "accent": TEXT}
 
 ## A Dictionary lists keys ("key?" may be absent), [shape] is a list of any length, a longer Array is one row
 ## with at least those columns, {} and [] accept any Dictionary and any Array.
-const SAVE := {
+const BASE := {
 	"world": {
 		"seed": NUMBER,
+		"gen_version?": NUMBER,
 		"rules?": {},
 		"buildings?": [{"id": TEXT, "cell": CELL, "rot": NUMBER, "storage?": [SLOT],
 			"drawn?": [{"cell": CELL, "item": TEXT, "count": NUMBER}], "partner?": [NUMBER]}],
@@ -32,26 +34,24 @@ const SAVE := {
 		"caught_fish?": [TEXT],
 		"weather?": {"seen?": {}, "dialog_seen?": [], "meteors?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "craters?": [TIMED_CELL], "comet_reward?": NUMBER,
 			"sky_drops?": [[NUMBER, NUMBER, TEXT, NUMBER, NUMBER]], "sky_fallen?": {}},
-		"forage?": [TIMED_CELL],
-		"finds?": [CELL],
-		"poi?": {"seen?": [CELL], "opened?": [CELL]},
-		"forestry?": {"trees?": [[NUMBER, NUMBER, TEXT, NUMBER]], "saplings?": [TIMED_CELL], "stumps?": [TIMED_CELL]},
-		"fauna?": [{"home?": CELL}],
-		"roads?": [CELL],
-		"vents?": {"seen?": [CELL]},
-		"trucks?": [{"home": CELL, "away": CELL, "x": NUMBER, "y": NUMBER, "facing": CELL, "target": NUMBER, "parked": FLAG,
-			"wait": NUMBER, "cargo": [SLOT]}],
-		"daily?": {"tasks?": [{"day": NUMBER, "id": TEXT, "count": NUMBER, "progress": NUMBER, "claimed": FLAG}]},
-		"letters?": {}, "trade?": {},
 		"goals?": {},
 		"stats?": {},
 	},
 	"players?": [{"facing?": CELL, "gear?": {}, "rover?": {}, "inventory?": [SLOT], "recent_buildings?": [TEXT],
 		"buddy?": {"hold?": CELL, "bag?": [SLOT]}}],
-	"left_players?": {},
 	"seat?": NUMBER,
 	"seats?": [NUMBER],
 }
+
+## BASE plus the world parts, which are all optional: their row has a default for a save without them.
+static var SAVE: Dictionary:
+	get:
+		var parts := {}
+		for script in World.saved_part_scripts():
+			var row: Dictionary = script.WORLD_PART
+			parts[str(row.key) + "?"] = row.shape
+		var base_world: Dictionary = BASE.world
+		return BASE.merged({"world": base_world.merged(parts)}, true)
 
 
 ## True when `value` has everything `shape` asks for.

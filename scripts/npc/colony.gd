@@ -10,6 +10,8 @@ signal visitor_arrived(s: Settler)  # someone walked in and waits for the player
 signal visitor_asked(s: Settler)  # the waiting visitor asks again
 signal deposit_marked(s: Settler, cell: Vector2i)  # a prospector added a deposit to the list
 
+const WORLD_PART := {"key": "colony", "setup": [World.Setup.BEFORE_MAP, 30],
+	"tick": [World.Tick.ON_HOST, 30, World.Clock.REAL]}
 const ARRIVAL_HOUR := 7.0  # a settler may arrive from this time each day
 const ARRIVAL_FOOD := 1  # biomass the habitat pantry needs before someone moves in
 const FIRST_ARRIVAL_DAY := 2  # no visitor on the first day
@@ -41,6 +43,7 @@ var _next_arrival_day := FIRST_ARRIVAL_DAY
 var _ask_at := 0.0  # GameClock.elapsed after which the waiting visitor asks again
 var _meal_day := 0
 var _grids := {}  # window Rect2i -> AStarGrid2D
+var _tuned := Tuning.revision  # the road weights in `_grids`
 
 
 func setup(p_world: World) -> void:
@@ -54,7 +57,10 @@ func setup(p_world: World) -> void:
 	world.roads.changed.connect(_on_road_changed)
 
 
-func update() -> void:
+func update(_delta := 0.0) -> void:
+	if _tuned != Tuning.revision:
+		_tuned = Tuning.revision
+		_on_road_changed(Vector2i.ZERO)
 	var hours := GameClock.time_of_day() * 24.0
 	var day := GameClock.day_number()
 	if hours >= ARRIVAL_HOUR and day > _arrival_day:

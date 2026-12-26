@@ -8,7 +8,9 @@ func run() -> bool:
 	await _check_delivery_and_save()
 	await _check_gift_once()
 	await _check_mail_flag()
+	await _check_mail_marker()
 	await _check_log_and_dialog()
+	await _check_one_screen()
 	return true
 
 
@@ -57,7 +59,7 @@ func _set_day(day: int, hour := 8.0) -> void:
 
 
 func _check_delivery_and_save() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_set_day(1)
 	world.letters.update()
@@ -93,7 +95,7 @@ func _check_delivery_and_save() -> void:
 
 
 func _check_gift_once() -> void:
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	_set_day(1)
 	world.letters.update()
@@ -138,6 +140,81 @@ func _check_mail_flag() -> void:
 	await get_tree().process_frame
 
 
+## What floats above the mailbox (#969).
+func _check_mail_marker() -> void:
+	var main := await _fresh_run()
+	var world: World = main.world
+	_set_day(21)
+	world.letters.update()
+	var box := world.find_building(Letters.MAILBOX_ID) as Mailbox
+	var marker := box.get_node("RewardMarker") as RewardMarker
+
+	# 3 + 5 iron ore and plates come from separate letters; a read letter keeps its gift, a claimed one drops out.
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_04_smelter_glow", "orbit_16_cloud_deck"])
+	world.letters.mark_read("orbit_04_smelter_glow")
+	await _frames(2)
+	var summed := _marker_row(marker)
+	world.letters.claim_gift("orbit_01_touchdown")
+	await _frames(2)
+	var left := _marker_row(marker)
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_02_coffee", "orbit_03_hydroponics",
+		"orbit_04_smelter_glow", "orbit_05_window_sketch", "orbit_07_copper_spool"])
+	world.letters.claimed.clear()
+	await _frames(2)
+	var many := _marker_row(marker)
+	check(marker.card.visible and summed == [["iron_ore", "4"], ["iron_plate", "7"]] and left == [["iron_plate", "7"]]
+		and many == [["iron_ore", "4"], ["regolith", "6"], ["moss_berry_seed", "3"], ["+3"]],
+		"mail marker: unclaimed gifts of read and unread letters float as item icons, summed per item, in one row of 4 slots with +N (%s)"
+		% [[summed, left, many]])
+
+	world.letters.delivered.assign(["orbit_01_touchdown", "orbit_06_aurora", "orbit_11_old_song"])
+	world.letters.read.clear()
+	world.letters.claimed = {"orbit_01_touchdown": true}
+	await _frames(2)
+	var envelope := _marker_row(marker)
+	check(marker.card.visible and envelope == [["envelope", ""]],
+		"mail marker: unread letters with no unclaimed gift float one envelope icon (%s)" % [envelope])
+
+	var model := box.stopgap_model()
+	main.add_child(model)
+	var flag := model.find_child(Mailbox.FLAG_NODE_NAME, true, false) as Node3D
+	var states := []  # [card visible, flag visible] per step
+	var look := func() -> void:
+		await _frames(2)
+		box.sync_flag(model)
+		states.append([marker.card.visible, flag.visible])
+	for id: String in world.letters.delivered:
+		world.letters.mark_read(id)
+	await look.call()
+	world.letters.claimed.clear()  # read, with a gift to claim
+	await look.call()
+	world.letters.claim_gift("orbit_01_touchdown")
+	await look.call()
+	check(states == [[false, false], [true, false], [false, false]],
+		"mail marker: nothing floats with nothing to read or claim, and the red flag still follows unread mail only (%s)" % [states])
+	model.queue_free()
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The marker's row as [item id, count] per slot ("" for an icon alone); the overflow slot is just its text.
+func _marker_row(marker: RewardMarker) -> Array:
+	var out := []
+	for slot in marker.row.get_children():
+		if slot is Label:
+			out.append([(slot as Label).text])
+			continue
+		var picture := (slot.get_child(0) as TextureRect).texture
+		var item: Array = StatusLamps.icon_items().filter(func(id: String) -> bool: return StatusLamps.item_icon(id) == picture)
+		out.append([item[0], (slot.get_child(1) as Label).text if slot.get_child_count() > 1 else ""])
+	return out
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
 func _check_log_and_dialog() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
@@ -153,15 +230,90 @@ func _check_log_and_dialog() -> void:
 	check(log_panel.visible and log_panel.journal_tab == "letters" and log_panel.letter_buttons.size() == 2,
 		"letters: delivered postcards appear in the colony log Letters tab")
 
-	p.open_mailbox(0)
+	MailboxScreen.open(p, 0)
 	for _i in 3:
 		await get_tree().process_frame
 	check(p.mailbox_open and dialog.visible and world.letters.is_read("orbit_01_touchdown"),
 		"letters: opening a letter shows the paper UI and marks it read")
 
-	p.close_mailbox()
+	p.screen.close()
 	for _i in 2:
 		await get_tree().process_frame
 	check(not p.mailbox_open and not dialog.visible, "letters: closing hides the paper UI")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _check_one_screen() -> void:
+	var main := await _fresh_run()
+	GameClock.set_speed_index(1)  # players only walk while game time runs
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	_set_day(1)
+	world.letters.update()
+	var id: String = world.letters.delivered[0]
+	var box := world.find_building(Letters.MAILBOX_ID)
+	var sides: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+	var side := sides[sides.find_custom(func(s: Vector2i) -> bool: return world.colony.is_open(box.cell + s))]
+	p.global_position = world.center_of(box.cell + side)
+	p.facing = Vector2(-side)
+
+	TradeScreen.open(p)
+	var traded := p.trade_open and not p.mailbox_open
+	box.interact(p)
+	check(traded and p.mailbox_open and not p.trade_open and not p.log_open and not p.board_open and p.panel_building == null,
+		"letters: opening the mailbox over the trade offers leaves only the mailbox open")
+	p.screen.close()
+
+	var states: Array[bool] = [p.mailbox_open]
+	await _press(p, "use")
+	states.append(p.mailbox_open)
+	var kept := world.letters.has_unclaimed_gift(id)
+	var stood := await _walked(p, Vector2(side)) == 0.0
+	await _press(p, "use")
+	var claimed := world.letters.is_gift_claimed(id)
+	await _press(p, "cancel")
+	states.append(p.mailbox_open)
+	var walks_again := await _walked(p, Vector2(side)) > 0.0
+	check(states == ([false, true, false] as Array[bool]) and kept and stood and claimed and walks_again,
+		"letters: one cancel press closes the mailbox, a held direction moves nobody while it is open, and the opening press claims no gift but the next one does (%s)"
+		% [[states, kept, stood, claimed, walks_again]])
+
+	MailboxScreen.open(p, 0)
+	var reading := p.mailbox_open
+	LogScreen.open_board(p)
+	check(reading and p.board_open and not p.mailbox_open and not p.trade_open,
+		"letters: a bulletin board that opens over the mailbox leaves only the board open")
+	p.screen.close()
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		if from < 0 or body.containsn("mailbox"):
+			named.append(function)
+	check(named.is_empty(), "letters: no branch of the player's frame loop names the mailbox %s" % [named])
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## One frame with `key` pressed for `p`, as the keyboard gives it.
+func _press(p: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with `direction` held moves `p`.
+func _walked(p: Player, direction: Vector2) -> float:
+	var from := p.global_position
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(p.global_position)

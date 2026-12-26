@@ -114,13 +114,13 @@ class Kit:
 		bpy.ops.object.transform_apply(scale=True)
 		return self._finish(mat, name, 0.0, parent)
 
-	def beam(self, name, p0, p1, thick, mat, parent=None):
+	def beam(self, name, p0, p1, thick, mat, parent=None, seg=10):
 		"""A round strut from point p0 to p1."""
 		import mathutils
 		a, b = mathutils.Vector(p0), mathutils.Vector(p1)
 		d = b - a
 		rot = mathutils.Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler()
-		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=10, bevel=0.0, parent=parent)
+		return self.cyl(name, thick, d.length, tuple((a + b) / 2), mat, rot=tuple(rot), seg=seg, bevel=0.0, parent=parent)
 
 	def torus(self, name, major, minor, loc, mat, rot=(0, 0, 0), parent=None):
 		bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, location=loc, rotation=rot,
@@ -889,27 +889,62 @@ def _grow_dome(k):
 	k.cyl("tank_pipe", 0.05, 0.7, (0.85, 0.2, 0.5), dark, rot=(0, math.pi / 2, 0), seg=10)
 
 
-def _power_pole(k):
-	hull = k.finish("ivory", IVORY)
-	trim = k.finish("slate", CHARCOAL)
-	orange = k.finish("paint_orange", ORANGE)
-	soil = k.mat("soil", (0.53, 0.39, 0.26), rough=1.0)
-	status = k.mat("emit_status", (0.30, 1.0, 0.16), emit=1.4)
-	lamp_height = 2.64
+def _tower_half(z, stops):
+	"""Half width of the pylon at height z, linear between (z, half) stops."""
+	for (z0, h0), (z1, h1) in zip(stops, stops[1:]):
+		if z <= z1:
+			return h0 + (h1 - h0) * (z - z0) / (z1 - z0)
+	return stops[-1][1]
 
-	k.cyl("soil_pad", 0.58, 0.06, (0, 0, 0.03), soil, seg=9, r2=0.49, bevel=0)
-	k.box("foot", (0.69, 0.69, 0.14), (0, 0, 0.12), trim, bevel=0.025)
-	k.cyl("socket", 0.25, 0.5, (0, 0, 0.42), hull, seg=12, r2=0.21)
-	k.cyl("stripe", 0.215, 0.11, (0, 0, 0.71), orange, seg=12)
-	k.cyl("mast", 0.194, 1.68, (0, 0, 1.58), hull, seg=12, r2=0.166)
-	for height in (0.89, 0.97, 1.05):
-		k.box("vent", (0.12, 0.03, 0.04), (0, -0.18, height), trim, bevel=0)
-	for height in (2.40, 2.88):
-		k.cyl("collar", 0.315, 0.12, (0, 0, height), trim, seg=16)
-	k.cyl("lens", 0.245, 0.38, (0, 0, lamp_height), status, seg=16, bevel=0)
-	for x in (-0.25, 0.25):
-		k.cyl("guard", 0.036, 0.38, (x, 0, lamp_height), trim, seg=8, bevel=0)
-	k.cyl("cap", 0.288, 0.18, (0, 0, 3.01), orange, seg=16, r2=0.25, bevel=0.03)
+
+def _power_pole(k):
+	"""A steel lattice pylon: four legs, three cross-arms with hanging insulators and a pointed top."""
+	slate = k.finish("slate", CHARCOAL)
+	orange = k.finish("paint_orange", ORANGE)
+	steel = k.finish("steel", BRUSHED)
+	glass = k.mat("insulator", (0.45, 0.78, 0.82), rough=0.3)
+	corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+	stops = [(0.08, 0.50), (1.45, 0.20), (3.55, 0.12)]
+	levels = [0.1, 0.62, 1.08, 1.45, 1.84, 2.2, 2.54, 2.88, 3.22, 3.55]
+
+	def beam(name, p0, p1, thick):
+		k.beam(name, p0, p1, thick, steel, seg=6)  # thin struts: six sides read as round
+
+	def corner(c, z):
+		h = _tower_half(z, stops)
+		return (c[0] * h, c[1] * h, z)
+
+	for x in (-0.50, 0.50):
+		for y in (-0.50, 0.50):
+			k.box("foot", (0.2, 0.2, 0.14), (x, y, 0.07), slate, bevel=0.025)
+	for c in corners:
+		for (z0, _), (z1, _) in zip(stops, stops[1:]):
+			beam("leg", corner(c, z0), corner(c, z1), 0.036)
+	for z0, z1 in zip(levels, levels[1:]):
+		for a, b in zip(corners, corners[1:] + corners[:1]):
+			beam("ring", corner(a, z1), corner(b, z1), 0.022)
+			beam("cross", corner(a, z0), corner(b, z1), 0.022)
+			beam("cross", corner(b, z0), corner(a, z1), 0.022)
+	# cross-arms, along X: flat bottom chords and sloping top chords to the tips. CableView hangs its wires under the
+	# insulators of the middle one (ARM_REACH_M, WIRE_HEIGHT_M).
+	rise, thick = 0.22, 0.028
+	for z, reach in ((2.20, 0.98), (2.88, 0.80), (3.40, 0.56)):
+		half = _tower_half(z, stops)
+		for s in (-1, 1):
+			tip = (s * reach, 0, z)
+			for y in (-half, half):
+				beam("chord_low", (s * half, y, z), tip, thick)
+				beam("chord_top", (s * half, y, z + rise), tip, thick)
+				mid = (s * (half + reach) / 2, y / 2, z)
+				beam("post", mid, (mid[0], mid[1], z + rise / 2), thick * 0.7)
+			k.beam("drop", tip, (s * reach, 0, z - 0.30), 0.018, slate, seg=6)
+			for disc in range(3):
+				k.cyl("disc", 0.062, 0.045, (s * reach, 0, z - 0.07 - disc * 0.085), glass, seg=10, bevel=0.0)
+			k.box("tip", (0.09, 0.09, 0.07), (s * reach, 0, z + 0.01), orange, bevel=0.01)
+		for y in (-half, half):
+			beam("through", (-half, y, z), (half, y, z), thick)
+	for c in corners:
+		beam("peak", corner(c, 3.55), (0, 0, 3.92), 0.028)
 
 	# One static mesh lets all pieces sharing a finish use a single surface.
 	bpy.ops.object.select_all(action="SELECT")
@@ -919,7 +954,6 @@ def _power_pole(k):
 	pole.name = "power_pole"
 	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 	k.objs = [pole]
-	k.empty("lamp_status", (0, 0, lamp_height))
 
 
 def _power_cable(k):
@@ -1196,6 +1230,11 @@ def _prop(k, name):
 	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
+def _observatory(k):
+	import observatory_model  # it imports the finishes from this module
+	observatory_model.build(k)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
@@ -1207,7 +1246,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"wind_turbine": _wind_turbine, "beacon": _beacon,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked,
 	"power_junction": _power_junction, "power_run": _power_run,
-	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring}
+	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring, "observatory": _observatory}
 
 
 def build(name):
