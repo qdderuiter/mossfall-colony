@@ -26,6 +26,8 @@ func _test_spire_from_the_start() -> void:
 	var cells_off := (middle - pod.cell).abs()
 	check(not spire.repaired and spire.parts_done() == 0 and maxi(cells_off.x, cells_off.y) == SignalSpire.NEAREST_RING,
 		"a new run starts with a broken spire near the crash pod (%d, %d cells off)" % [cells_off.x, cells_off.y])
+	main.world.power.legacy_shared_grid = false  # test runs share one grid unless they say so
+	main.world.power.rebuild(main.world.buildings.values())
 	var asked := spire.link_text()
 	spire.repaired = true
 	check(asked == "" and spire.link_text() == Building.NO_LINK_TEXT, "it asks for a power link only once its base is repaired")
