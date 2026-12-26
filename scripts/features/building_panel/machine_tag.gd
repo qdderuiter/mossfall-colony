@@ -68,10 +68,9 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 	_show_key(ControlHints.fill("{use}"))
 
 
-## A drone hub: its crate sign while the drones have nowhere to deliver, and what the use key does.
-func show_hub(hub: DroneHub, icons: ModelIcons, is_open: bool) -> void:
+## A drone hub or a home: `warning`, its warning sign ("" for none), and what the use key does.
+func show_sign(warning: String, icons: ModelIcons, is_open: bool) -> void:
 	show_open(is_open)
-	var warning := hub.warning_sign()
 	problem.visible = warning != ""
 	_bolt.visible = false
 	_sign_icon.visible = true

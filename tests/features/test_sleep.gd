@@ -33,8 +33,8 @@ func _test_sleep() -> void:
 		habitat.residents.append(null)
 	var full_house := sleep.try_sleep(p, habitat) == "" and not sleep.is_active()
 	habitat.residents.clear()
-	var offered := habitat.use_hint(p).contains("Sleep")
-	habitat.interact(p)
+	var offered := sleep.sleep_why(habitat) == ""
+	HabitatScreen.new(p, habitat).sleep()
 	var fast := sleep.is_active() and is_equal_approx(GameClock.speed(), NightSleep.SPEED)
 	for i in 30:
 		await get_tree().process_frame

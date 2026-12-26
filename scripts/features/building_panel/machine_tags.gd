@@ -1,6 +1,6 @@
 class_name MachineTags
 extends Control
-## One MachineTag per local player, over the machine, drill, drone hub, crate, silo or garden plot they face with free hands or have open. The HUD owns
+## One MachineTag per local player, over the machine, drill, drone hub, crate, silo, garden plot or home they face with free hands or have open. The HUD owns
 ## it and lays its name tags around `rects()`.
 
 const GAP_M := 0.5  # metres between the tag and the lamp over the machine
@@ -15,7 +15,7 @@ func _init() -> void:
 
 ## Does `b` have a tag and a panel of its own, which say what a name tag and a prompt would?
 static func has_panel(b: Building) -> bool:
-	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or StorageScreen.opens(b)
+	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or b is Habitat or StorageScreen.opens(b)
 
 
 ## The building with a panel that `p` faces with free hands or has open, null when there is none.
@@ -41,9 +41,8 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 			continue
 		tag.building = m
 		var top := StatusLamps.badge_row(m.id, m.rot).height as float + StatusLamps.LAMP_SIZE_M * 0.5 + GAP_M
-		var hub := m as DroneHub
-		if (m is Machine and (m as Machine).warning_sign() != "") or (m is Drill and (m as Drill).warning_sign() != "") \
-				or (hub != null and hub.warning_sign() != ""):
+		var warning: String = m.call("warning_sign") if m.has_method("warning_sign") else ""
+		if warning != "":
 			top = StatusLamps.sign_base(m.id, m.rot)  # no lamp under it, so the sign stands where the others do
 		var anchor := Space.to_3d(m.global_position, m.world.terrain_view.height_at_px(m.global_position) + top)
 		tag.visible = not cam.is_position_behind(anchor)
@@ -51,8 +50,8 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 			continue
 		if m is Machine or m is Drill:
 			tag.show_producer(m, players[i], icons, players[i].panel_building == m)
-		elif hub != null:
-			tag.show_hub(hub, icons, players[i].panel_building == m)
+		elif m is DroneHub or m is Habitat:
+			tag.show_sign(warning, icons, players[i].panel_building == m)
 		elif m is GardenPlot:
 			tag.show_garden(m as GardenPlot, players[i], players[i].panel_building == m)
 		else:

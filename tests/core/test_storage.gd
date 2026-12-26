@@ -171,16 +171,19 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_F)
 	check(bag_left and bot.bag.count("coal") == COAL and p.inventory.count("coal") == 0,
 		tag + "the buddy bag follows the same split")
-	# the README's exceptions: use still loads the Habitat and the Signal spire
+	# a Habitat loads with the load key and use only opens its panel; use still loads the Signal spire, as the README says
 	var home := world.place_building("habitat", _spot_near(world, "habitat", pod.cell + Vector2i(0, -8))) as Habitat
 	p.inventory = Inventory.new(8)
 	p.inventory.add(Habitat.FOOD, STOCK)
 	await _face_building(p, world, home)
 	await _tap_key(KEY_F)
-	var load_key_idle := home.pantry == 0 and p.inventory.count(Habitat.FOOD) == STOCK
+	var load_key_stocks := home.pantry == STOCK and p.inventory.count(Habitat.FOOD) == 0
+	p.inventory.add(Habitat.FOOD, STOCK)
+	home.pantry = 0
 	await _tap_key(KEY_SPACE)
-	check(load_key_idle and home.pantry == STOCK and p.inventory.count(Habitat.FOOD) == 0,
-		tag + "Space still stocks a Habitat's pantry, as the README says")
+	check(load_key_stocks and p.screen is HabitatScreen and home.pantry == 0 and p.inventory.count(Habitat.FOOD) == STOCK,
+		tag + "F stocks a Habitat's pantry, and Space opens its panel without loading")
+	p.screen = null
 	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(8, -8))) as SignalSpire
 	p.inventory.add("frame", STOCK)
 	await _face_building(p, world, spire)

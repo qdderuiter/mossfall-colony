@@ -35,7 +35,8 @@ extends Node
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
-## the player at its left wall so the upgrade hint shows.
+## the player at its left wall so the upgrade hint shows. pantry=<n> fills its pantry, hungry=1 leaves its settlers hungry,
+## home_bag=1 puts 6 biomass, 6 glass and 4 iron plate in the bag and home_panel=1 presses use on the home.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
 ## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
@@ -1667,6 +1668,21 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+	if args.has("pantry"):
+		hab.pantry = int(args.pantry)
+	if args.get("hungry", "0") == "1":
+		for s: Settler in hab.residents:
+			s.hungry = true
+	if args.get("home_bag", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		var carried := {"biomass": 6, "glass": 6, "iron_plate": 4}
+		for item: String in carried:
+			world.note_item(item)
+			player.inventory.add(item, carried[item])
+	if args.get("home_panel", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		player.target_cell = hab.cell
+		player.use_building(hab, ["use"], false)
 
 
 ## Player 1 goes to bed in the demo habitat; `elapsed` picks the hour, and enough `frames` reach the dawn card.

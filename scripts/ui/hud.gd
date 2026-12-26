@@ -95,7 +95,6 @@ var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, ce
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
-var upgrade_cards := UpgradeCards.new()
 var machine_tags := MachineTags.new()
 var building_panels: Array[BuildingPanel] = []  # one per player, in player order
 var _panel: Control  # redrawn on every frame: what follows the world and the pointer
@@ -212,7 +211,6 @@ func _ready() -> void:
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
 	add_child(machine_tags)
-	add_child(upgrade_cards)  # over the name tags, under the menus and dialogs
 	_badge_canvas = _add_canvas(_draw_help_badge)
 	_build_pause_banner()
 	_build_creative_label()
@@ -876,7 +874,6 @@ func _process(delta: float) -> void:
 	_update_speed_chip(delta)
 	_update_pause_banner()
 	_update_status_toasts(delta)
-	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
 	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
 	if status_lamps != null:
 		status_lamps.leave_to_tags(machine_tags.buildings())
@@ -1522,7 +1519,7 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
-## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
+## The prompt under the structure at `c`: what its use hint and remove key offer, ""
 ## for a building with a panel, whose tag and panel say it.
 func prompt_chip(world: World, c: Vector2i) -> String:
 	var faced := world.building_at(c)
@@ -1532,9 +1529,6 @@ func prompt_chip(world: World, c: Vector2i) -> String:
 	var remove := remove_hint(world, c)
 	if remove != "":
 		chip = remove if chip == "" else chip + "  " + remove
-	for p in players:
-		if p.target_cell == c:
-			chip = upgrade_cards.trim_chip(chip, c, p)
 	return chip
 
 
@@ -1672,7 +1666,6 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var obstacles: Array[Rect2] = heads.duplicate()
-	obstacles.append_array(upgrade_cards.rects())
 	obstacles.append_array(machine_tags.rects())
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
