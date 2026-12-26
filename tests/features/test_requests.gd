@@ -63,6 +63,8 @@ func _test_requests() -> void:
 	await _test_hub_panel(main)
 	await _test_garden_panel(main)
 	await _test_habitat_panel(main)
+	await _test_beacon_panel(main)
+	await _test_burner_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -417,6 +419,130 @@ func _test_habitat_panel(main: Node) -> void:
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use, Add biomass and Upgrade on a habitat reach the host, and its panel shows the host's state (missing: %s)" % [missing])
 	world.remove_building(home.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## The seconds of the first "m:ss" among a panel's texts, -1 when there is none.
+static func _clock_on(texts: Array) -> int:
+	for text: String in texts:
+		var parts := text.split(":")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			return parts[0].to_int() * 60 + parts[1].to_int()
+	return -1
+
+
+## Use and a fuel button of a burner, pressed by the client, whose panel then shows the host's fuel and counts it down.
+func _test_burner_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var burner := world.place_building("burner_gen", _spot_near(world, "burner_gen", near)) as BurnerGen
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add("coal", 4)
+	await _place_guest(main, burner.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(burner.cell))
+	if not await _panel_shows("Burner generator", "No fuel, so no power"):
+		missing.append("use opens")
+	await _second()
+	await _ask("do panel_button fuel_buttons:0")
+	if not await _soon(func() -> bool: return burner.fuel_count() == 3 and guest.inventory.count("coal") == 0):
+		missing.append("add fuel reaches the host")
+	if not await _panel_shows("Burner generator", "Generates 10 power") or not await _panel_shows("Burner generator", "3 / 20"):
+		missing.append("fuel shown")
+	var first := _clock_on((await _ask("screen")).get("panel_texts", []))
+	await _ask("do panel_button Close")
+	await _panel_is("")
+	await _ask("do tap toggle_world_map")
+	for i in 5:
+		await _second()
+	await _ask("do tap toggle_world_map")
+	await _second()
+	await _ask("do press use" + _on(burner.cell))
+	await _panel_is("Burner generator")
+	var after_map := _clock_on((await _ask("screen")).get("panel_texts", []))
+	if not (after_map > 0 and first - after_map >= 5):
+		missing.append("time counts down behind the map (%d s, then %d s)" % [first, after_map])
+	# A unit lights and another goes in between two updates: only the timer of the burning one differs.
+	burner.fuel = {"coal": 0}
+	burner._left = 4.0
+	await _second()
+	await _second()
+	burner._left = 30.0
+	for i in 4:
+		await _second()
+	if not await _panel_shows("Burner generator", "Generates 10 power"):
+		missing.append("a restarted unit reaches the client")
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use and fuel button on a burner reach the host, and its panel shows the host's fuel and counts down (missing: %s)" % [missing])
+	world.remove_building(burner.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use and Travel on a beacon, pressed by the client, whose panel shows the host's power links, its cells and recharge.
+func _test_beacon_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var block := _open_block(world, POLE_BLOCK, 8)
+	var from := world.place_building("beacon", block + Vector2i(1, 1)) as Beacon
+	var to := world.place_building("beacon", from.cell + Vector2i(15, 0)) as Beacon
+	var dark := world.place_building("beacon", from.cell + Vector2i(0, 9)) as Beacon
+	var pole := world.place_building("power_pole", to.cell + Vector2i.RIGHT)
+	var solar := world.place_building("solar", to.cell + Vector2i(2, 0))
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add(BeaconTravel.FUEL, 3)
+	await _place_guest(main, from.cell + Vector2i.DOWN, Vector2.UP)
+	await _second()
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(from.cell))
+	if not await _panel_shows(from.beacon_name, "You have 3"):
+		missing.append("use opens, with the cells")
+	if not await _panel_shows(from.beacon_name, "15 tiles away"):
+		missing.append("host's power link shown")
+	if not await _panel_shows(from.beacon_name, "9 tiles away · No power there"):
+		missing.append("unpowered shown")
+	await _second()
+	await _ask("do panel_button travel_buttons:0")
+	if not await _soon(func() -> bool: return guest.inventory.count(BeaconTravel.FUEL) == 2 and Vector2(world.cell_of(guest.global_position) - to.cell).length() <= 1.5):
+		missing.append("Travel reaches the host")
+	if not await _panel_is(""):
+		missing.append("closes")
+	await _second()
+	await _ask("do press use" + _on(to.cell))
+	await _panel_is(to.beacon_name)
+	var first := str((await _ask("screen")).get("panel_state", ""))
+	for i in 3:
+		await _second()
+	var later := str((await _ask("screen")).get("panel_state", ""))
+	if not (first.begins_with("Recharging, ") and later.begins_with("Recharging, ") \
+			and first.get_slice(" ", 1).to_int() > later.get_slice(" ", 1).to_int()):
+		missing.append("recharge shown and counting down (%s, then %s)" % [first, later])
+	await _ask("do panel_button Close")
+	await _panel_is("")
+	await _ask("do tap toggle_world_map")
+	for i in 5:
+		await _second()
+	await _ask("do tap toggle_world_map")
+	await _second()
+	await _ask("do press use" + _on(to.cell))
+	await _panel_is(to.beacon_name)
+	var after_map := str((await _ask("screen")).get("panel_state", ""))
+	if not (after_map.begins_with("Recharging, ") \
+			and later.get_slice(" ", 1).to_int() - after_map.get_slice(" ", 1).to_int() >= 5):
+		missing.append("recharge counts down behind the map (%s, then %s)" % [later, after_map])
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use and Travel on a beacon reach the host, and its panel shows the host's power, cells and recharge (missing: %s)" % [missing])
+	guest.travel.cooldown_left = 0.0
+	for b: Building in [from, to, dark, pole, solar]:
+		world.remove_building(b.cell)
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)

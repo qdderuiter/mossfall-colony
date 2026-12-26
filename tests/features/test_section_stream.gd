@@ -2,7 +2,7 @@ extends "res://tests/features/test_mover_stream.gd"
 ## Streamed records (#594): this process hosts and tests/net_client.gd shows it. The client's `Sections` and the toasts
 ## it saw are compared with the host's.
 
-const RECORDS: Array[String] = ["players", "goals", "daily", "letters", "colony", "activities", "seen", "fish", "prospected"]
+const RECORDS: Array[String] = ["players", "goals", "daily", "letters", "colony", "activities", "seen", "fish", "prospected", "called"]
 const REWARD_GOAL := "build_smelter"  # chapter 1, pays its reward when the smelter stands
 const REWARD_MEDAL := "first_light"  # earned by the first solar panel
 const PICKED := "wood"
@@ -105,6 +105,7 @@ func _change_records(main: Node) -> void:
 	world.note_item(NEWLY_SEEN)
 	world.caught_fish[Items.FISH.keys()[0]] = true
 	world.prospected[world.gen.spawn_cell] = "iron"
+	Weather.call_event("dust_storm", GameClock.absolute_hours())
 
 
 func _test_toasts(main: Node, toasts: Array) -> void:

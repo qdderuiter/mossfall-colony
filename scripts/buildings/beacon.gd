@@ -1,6 +1,6 @@
 class_name Beacon
 extends Building
-## Waypoint beacon: a named travel point. Use travels to the chosen destination, Q picks the next one.
+## Waypoint beacon: a named travel point. Use opens its panel (BeaconScreen), which lists the other beacons.
 ## The travel rules live in BeaconTravel. Art is a stopgap built in code until the set A model is in.
 
 const NAME_PREFIX := "Beacon"
@@ -8,7 +8,6 @@ const MAST := Color(0.55, 0.60, 0.66)
 const LIGHT := Color(0.45, 0.90, 0.95)
 
 var beacon_name := ""
-var _choice := 0  # index into destinations(), not saved
 
 
 func _on_setup() -> void:
@@ -54,42 +53,12 @@ func destinations() -> Array[Beacon]:
 	return out
 
 
-## The destination Use travels to, or null when this is the only beacon.
-func chosen() -> Beacon:
-	var list := destinations()
-	return null if list.is_empty() else list[_choice % list.size()]
-
-
 func display_name() -> String:
 	return beacon_name
 
 
-func info_text() -> String:
-	var to := chosen()
-	if to == null:
-		return "%s: build a second beacon to travel" % beacon_name
-	return "%s: to %s" % [beacon_name, BeaconTravel.describe(self, to)]
-
-
 func status_text() -> String:
 	return "" if world.power.is_linked(self) else NO_LINK_TEXT
-
-
-func use_hint(player: Player) -> String:
-	var to := chosen()
-	return "" if to == null else InputSetup.with_keys("{use}: travel to %s  {prev}: next") % BeaconTravel.describe(self, to)
-
-
-func interact(player: Player) -> String:
-	var to := chosen()
-	if to == null:
-		return info_text()
-	return player.travel.start(player, self, to)
-
-
-func prev_interact(_player: Player) -> String:
-	_choice += 1
-	return info_text()
 
 
 func stopgap_model() -> Node3D:

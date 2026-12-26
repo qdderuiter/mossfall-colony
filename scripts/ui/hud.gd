@@ -643,7 +643,7 @@ func _update_weather() -> void:
 
 ## The forecast chip's days and hover text, worked out again only when something they depend on changed.
 func _update_forecast() -> void:
-	var inputs := [GameClock.day_number(), Weather.world_seed, GameSettings.seasons, Weather.storm_slows()]
+	var inputs := [GameClock.day_number(), Weather.world_seed, GameSettings.seasons, Weather.storm_slows(), Weather.called]
 	if inputs == _forecast_for:
 		return
 	_forecast_for = inputs

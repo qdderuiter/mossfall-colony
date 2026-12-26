@@ -281,6 +281,9 @@ func _physics_process(delta: float) -> void:
 	# A co-op client: only its own colonist takes keys, and only while it is connected.
 	if world != null and world.mirror_mode and (world.requests == null or not world.requests.is_own(self)):
 		return
+	# The host makes the trips; a client only counts down the recharge it was told of, map or menu open included.
+	if world != null and world.requests != null:
+		travel.tick(self, delta)
 	var injected := _injected_frame != null
 	_input_frame = _next_frame(delta)
 	# The pause menu, a text field or the world map of this machine: ignore keys. A player elsewhere keeps theirs.
@@ -1087,6 +1090,12 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 				return
 			if b is Habitat:
 				HabitatScreen.open(self, b as Habitat)
+				return
+			if b is Beacon:
+				BeaconScreen.open(self, b as Beacon)
+				return
+			if b is BurnerGen:
+				BurnerScreen.open(self, b as BurnerGen)
 				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)

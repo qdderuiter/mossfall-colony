@@ -69,7 +69,8 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 		_sign_icon.texture = icons.icon_for(warning)
 	var seconds := drill.seconds_left() if drill != null else m.seconds_left()
 	clock.visible = seconds > 0
-	time.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	time.text = clock_text(seconds)
+	goods.visible = true
 	_show_goods(b, drill.item_id() if drill != null else StatusLamps.output_item(m.recipe), icons)
 	_row.visible = not is_open and (clock.visible or not _drawn_goods.is_empty())
 	_action_row.visible = not is_open
@@ -85,6 +86,16 @@ func show_sign(warning: String, icons: ModelIcons, is_open: bool) -> void:
 	_sign_icon.visible = not _bolt.visible
 	if problem.visible and _sign_icon.visible:
 		_sign_icon.texture = icons.icon_for(warning)
+
+
+## A burner: how long its fuel lasts, or coal with the warning sign, over the open action.
+func show_burner(burner: BurnerGen, icons: ModelIcons, is_open: bool) -> void:
+	show_sign(burner.warning_sign(), icons, is_open)
+	var seconds := burner.seconds_left()
+	clock.visible = seconds > 0
+	time.text = clock_text(seconds)
+	goods.visible = false
+	_row.visible = clock.visible and not is_open
 
 
 ## A garden plot: harvest a ripe one, else open it; nothing while its panel is open.
@@ -138,6 +149,11 @@ func _show_key(key: String) -> void:
 	_cap.size_flags_vertical = SIZE_SHRINK_CENTER
 	_action_row.add_child(_cap)
 	_action_row.move_child(_cap, 0)
+
+
+## Minutes and seconds, such as 3:33.
+static func clock_text(seconds: int) -> String:
+	return "%d:%02d" % [seconds / 60, seconds % 60]
 
 
 static func outlined_text() -> Label:

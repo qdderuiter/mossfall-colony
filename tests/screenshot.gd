@@ -51,6 +51,10 @@ extends Node
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
+## beacons=1 (with demo=1) stands the player at the beacon "Home base" with 3 power cells and three others: "North mine"
+## 34 tiles away, "Lake camp" 60 and "Old crater" about 45 without power. beacon_panel=1 then presses use on it.
+## fuelled=1 (with demo=1) puts a burning burner with 3:30 of fuel beside the player and coal and wood in the bag;
+## burner_panel=1 then presses use on it. burner_empty=1 leaves it without fuel.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
@@ -66,7 +70,7 @@ extends Node
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
 ## recipe screen; machine=<fabricator|refinery> opens that machine's instead, with every recipe unlocked.
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
-## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill and an empty burner round the nearest iron,
+## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
 ## all on one grid, with the player facing one that misses ore.
 ## bottlenecks=1 presses the bottleneck view key; on a revision without the view it does nothing.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
@@ -325,6 +329,10 @@ func _ready() -> void:
 		_demo_restock(main, args.restock)
 	if args.has("hub"):
 		_demo_hub(main, args.hub, args.get("hub_panel", "0") == "1")
+	if args.get("beacons", "0") == "1":
+		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
+	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
+		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -825,6 +833,22 @@ func _face_empty_burner(main: Node) -> void:
 	p.target_cell = cell
 
 
+func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_spot(world, "burner_gen", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var burner := world.place_building("burner_gen", cell) as BurnerGen
+	if fuelled:
+		burner.deliver("coal", 7)
+	p.inventory.add("coal", 8)
+	p.inventory.add("wood", 20)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(burner, ["use"], false)
+
+
 ## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
 func _face_loadable_smelter(main: Node) -> void:
 	var world: World = main.world
@@ -974,7 +998,6 @@ func _stopped_base(main: Node) -> void:
 	drill.storage.add(drill.item_id(), Drill.CAPACITY)
 	for offset: Vector2i in [Vector2i(-6, 0), Vector2i(-6, 2), Vector2i(-6, 4), Vector2i(6, 0)]:
 		world.place_building("solar", _free_spot(world, "solar", iron + offset))
-	world.place_building("burner_gen", _free_spot(world, "burner_gen", iron + Vector2i(3, 4)))  # no fuel: marked in the view only
 	var smelters: Array[Machine] = []
 	for entry: Array in [[Vector2i(-3, 2), "iron_plate"], [Vector2i(0, 2), "copper_wire"], [Vector2i(3, 2), "iron_plate"], [Vector2i(3, -1), "iron_plate"]]:
 		var m := world.place_building("smelter", _free_spot(world, "smelter", iron + entry[0])) as Machine
@@ -1110,6 +1133,29 @@ func _demo_hub(main: Node, kind: String, open_panel: bool) -> void:
 	p.facing = Vector2.RIGHT
 	if open_panel:
 		p.use_building(hub, ["use"], false)
+
+
+func _demo_beacons(main: Node, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for item: String in ["power_cell", "focus_lens"]:
+		world.note_item(item)
+	var home := _free_spot(world, "beacon", world.cell_of(p.global_position) + Vector2i(-7, 1))
+	var others := {"North mine": Vector2i(34, 0), "Lake camp": Vector2i(0, -60), "Old crater": Vector2i(-45, 0)}
+	var beacon := world.place_building("beacon", home) as Beacon
+	beacon.set_given_name("Home base")
+	for given: String in others:
+		var cell := _free_spot(world, "beacon", home + others[given])
+		(world.place_building("beacon", cell) as Beacon).set_given_name(given)
+		if given != "Old crater":
+			world.place_building("power_pole", cell + Vector2i.RIGHT)
+			world.place_building("solar", cell + Vector2i(2, 0))
+	p.inventory.add("power_cell", 3)
+	p.global_position = world.center_of(home + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	p.target_cell = home
+	if open_panel:
+		p.use_building(beacon, ["use"], false)
 
 
 ## A hub between a silo full of ore and RESTOCK_RECIPES smelters with empty buffers, all on one grid.
@@ -2195,6 +2241,8 @@ func _go_to_region(main: Node, region_name: String) -> void:
 ## Marks the first `n` goals done without rewards or toasts, as if they were played.
 ## Jumps the clock into event `id` (first day it happens on this seed), `hours_in` after its start.
 func _set_weather(id: String, hours_in: float) -> void:
+	if Weather.is_uncalled(id):
+		Weather.call_event(id, GameClock.absolute_hours())
 	var day := Weather.first_day_of(Weather.world_seed, id)
 	var hours := Weather.start_hour(id, day) + hours_in
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH

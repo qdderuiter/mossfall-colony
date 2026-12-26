@@ -5,7 +5,7 @@ extends Node3D
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
 ## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
-## A stopped machine or drill, a drone hub with nowhere to deliver and a home with hungry residents has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
+## A stopped machine or drill, a drone hub with nowhere to deliver, a home with hungry residents and a burner without fuel has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
 ## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
 ## The bottleneck view (#917) puts the signs over every stopped machine and drill, and every building with a
 ## `bottleneck_sign`, however far. A full output gets a crate in the corner instead of the triangle.
@@ -555,6 +555,12 @@ func refresh() -> void:
 			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
 				continue
 			var warning := (b as Habitat).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
+		elif b is BurnerGen:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as BurnerGen).warning_sign()
 			if warning != "":
 				count = _add_sign(count, b, warning)
 		elif b.is_storage():

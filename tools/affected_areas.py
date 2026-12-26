@@ -31,7 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
+    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
@@ -44,12 +44,12 @@ AREAS_BY_PATH = {
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
         "power save scenery script_errors spire validation weather"),
-    "scripts/buildings/beacon.gd": "building_paint hud labels power prediction save script_errors worldgen",
+    "scripts/buildings/beacon.gd": "beacon_panel building_paint hud labels power prediction save script_errors worldgen",
     "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
     "scripts/buildings/bulletin_board.gd": "daily_tasks requests",
     "scripts/buildings/burner_gen.gd": (
-        "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
-        "storage validation"),
+        "blueprint building building_stream burner_panel hud mover_stream palms place_stroke power requests save scenery "
+        "script_errors storage validation"),
     "scripts/buildings/cable.gd": "blueprint building_paint building_stream cables power save script_errors",
     "scripts/buildings/depot.gd": "alerts depots models mover_stream power save script_errors",
     "scripts/buildings/drone.gd": (
@@ -125,7 +125,7 @@ AREAS_BY_PATH = {
     "scripts/npc/buddy_bot.gd": "buddy mover_stream net_session section_stream storage",
     "scripts/npc/jobs.gd": (
         "building_stream colony four_players garden mover_stream net_session paused_world requests settlers sleep"),
-    "scripts/player/beacon_travel.gd": "buddy hud labels prediction",
+    "scripts/player/beacon_travel.gd": "beacon_panel buddy hud labels prediction",
     "scripts/player/click_walk.gd": "building mining_feel",
     "scripts/player/colonist_sprite.gd": "menus",
     "scripts/player/fishing.gd": "fishing hud paused_world",
@@ -345,6 +345,7 @@ SHARED_SCRIPTS = (
     "scripts/world/meadow_detail.gd",
     "scripts/world/meadow_scatter.gd",
     "scripts/world/milestone_decor.gd",
+    "scripts/world/palm_framing.gd",
     "scripts/world/power_grid.gd",
     "scripts/world/shore_scatter.gd",
     "scripts/world/space.gd",
@@ -432,9 +433,13 @@ SWEEP_SCRIPTS = (
     "scripts/features/build_payment/build_payment.gd",
     "scripts/features/build_undo/build_undo.gd",
     "scripts/features/goal_marker/goal_marker.gd",
+    "scripts/features/building_panel/beacon_page.gd",
+    "scripts/features/building_panel/beacon_screen.gd",
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
+    "scripts/features/building_panel/burner_page.gd",
+    "scripts/features/building_panel/burner_screen.gd",
     "scripts/features/building_panel/crop_card.gd",
     "scripts/features/building_panel/drill_page.gd",
     "scripts/features/building_panel/drill_screen.gd",
@@ -447,6 +452,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
     "scripts/features/building_panel/machine_page.gd",
+    "scripts/features/building_panel/machine_tag.gd",
     "scripts/features/building_panel/panel_button.gd",
     "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
@@ -557,6 +563,7 @@ SWEEP_SCRIPTS = (
     "scripts/world/machine_sparkle.gd",
     "scripts/world/meadow_detail.gd",
     "scripts/world/meadow_scatter.gd",
+    "scripts/world/palm_framing.gd",
     "scripts/world/pickup.gd",
     "scripts/world/place_pulse.gd",
     "scripts/world/poi.gd",
