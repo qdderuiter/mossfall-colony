@@ -35,6 +35,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Scanner pulse: fabricate a scanner (1 circuit + 1 glass), press to send a 30-cell pulse (45 cells once upgraded with a focus lens; 6 s cooldown) that reveals deposits for 20 s and points toward the nearest unseen mineral | Tab, or gamepad right trigger |
 | Name a sign post, crate, silo or beacon you face (up to 24 characters; Enter saves, Esc leaves it) | Space on a sign post, Shift+Space on the others; gamepad A on a sign post, left trigger on any of them, then D-pad or left stick over the on-screen keys, A types, B leaves |
 | Waypoint beacon: open its panel, with a Travel button for every other beacon | Space or E / gamepad A |
+| Burner generator: open its panel, with the time its fuel lasts and a button to add coal, wood or biofuel | Space or E / gamepad A |
 | Panel of a machine: load, take, recipe and queue, overdrive, drone refill, crystal | Use a smelter, refinery, fabricator or grow dome with nothing to take, or again within 3 s of a take. WASD or the left stick moves over the buttons and your bag, use presses; or click. A bag stack that the machine uses is loaded |
 | Tap a machine that shows a gold sparkle: double speed for 30 seconds. Ignoring it costs nothing | Space |
 | Overdrive on the machine you face: 1.5x speed for 2.5x power. It turns itself off when the grid runs short | Shift+Q |

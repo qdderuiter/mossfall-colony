@@ -9,8 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -67,6 +67,7 @@ var _handlers := {
 	Act.CRATE_FILTER: [_crate_filter, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.CRATE_LABEL: [_crate_label, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.TRAVEL: [_travel, [TYPE_VECTOR2I, TYPE_VECTOR2I]],
+	Act.LOAD_FUEL: [_load_fuel, [TYPE_VECTOR2I, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -215,6 +216,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var beacon := player.world.building_at(cell) as Beacon
 		if beacon != null:
 			BeaconScreen.open(player, beacon)
+	elif view == View.BURNER:
+		var burner := player.world.building_at(cell) as BurnerGen
+		if burner != null:
+			BurnerScreen.open(player, burner)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -604,6 +609,14 @@ func _crate_label(player: Player, cell: Vector2i, label: String) -> void:
 	var crate := _usable_storage(player, cell)
 	if crate != null and crate.label_choices().has(label):
 		StorageScreen.set_label(player, crate, label)
+
+
+func _load_fuel(player: Player, cell: Vector2i, item: String) -> void:
+	if GameClock.is_paused() or not BurnerGen.FUELS.has(item):
+		return
+	var burner := _building_in_reach(player, cell) as BurnerGen
+	if burner != null:
+		BurnerScreen.load_fuel(player, burner, item)
 
 
 ## From the beacon on `cell` to the one on `to_cell`. BeaconTravel checks power, cells, room and the recharge.

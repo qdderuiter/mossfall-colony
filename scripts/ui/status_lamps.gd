@@ -5,7 +5,7 @@ extends Node3D
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
 ## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
-## A stopped machine or drill, a drone hub with nowhere to deliver and a home with hungry residents has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
+## A stopped machine or drill, a drone hub with nowhere to deliver, a home with hungry residents and a burner without fuel has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
 ## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
 
 const MAX_RADIUS_CELLS := 18.0
@@ -519,6 +519,12 @@ func refresh() -> void:
 			var warning := (b as Habitat).warning_sign()
 			if warning != "":
 				count = _add_sign(count, b, warning)
+		elif b is BurnerGen:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as BurnerGen).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
 		elif b.is_storage():
 			if b.global_position.distance_squared_to(focus) > STORAGE_MAX_RADIUS_SQ:
 				continue
@@ -562,6 +568,8 @@ func refresh() -> void:
 func _add_sign(index: int, b: Building, warning: String) -> int:
 	var id := b.get_instance_id()
 	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill and a hub stop for want of room
+	if b is BurnerGen:
+		stopped = Building.State.NO_INPUT
 	_last_states[id] = Building.State.NO_POWER if warning == Building.BOLT_SIGN else stopped
 	_last_progress[id] = 0.0
 	if b in _tagged:
