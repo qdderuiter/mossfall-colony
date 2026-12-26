@@ -311,6 +311,7 @@ func _physics_process(delta: float) -> void:
 		screen.close()
 		return
 	if world != null and world.requests != null:
+		travel.tick(self, delta)  # the host makes the trips; here only the recharge it told of counts down
 		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
 		_walk_ahead(_process_in_place(delta), delta)
@@ -1087,6 +1088,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 				return
 			if b is Habitat:
 				HabitatScreen.open(self, b as Habitat)
+				return
+			if b is Beacon:
+				BeaconScreen.open(self, b as Beacon)
 				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)

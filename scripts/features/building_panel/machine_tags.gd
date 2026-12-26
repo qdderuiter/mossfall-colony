@@ -1,6 +1,6 @@
 class_name MachineTags
 extends Control
-## One MachineTag per local player, over the machine, drill, drone hub, crate, silo, crash pod, garden plot or home they
+## One MachineTag per local player, over the machine, drill, drone hub, crate, silo, crash pod, garden plot, home or beacon they
 ## face with free hands or have open, and the crash pod's contents while a player is near it. The HUD owns it and lays
 ## its name tags around `rects()`.
 
@@ -18,7 +18,7 @@ func _init() -> void:
 
 ## Does `b` have a tag and a panel of its own, which say what a name tag and a prompt would?
 static func has_panel(b: Building) -> bool:
-	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or b is Habitat or StorageScreen.opens(b)
+	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or b is Habitat or b is Beacon or StorageScreen.opens(b)
 
 
 ## The building with a panel that `p` faces with free hands or has open, null when there is none.

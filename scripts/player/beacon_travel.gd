@@ -9,6 +9,9 @@ const DURATION := 1.5  # seconds for the whole trip, fade included
 const COOLDOWN := 20.0  # game seconds after a jump before the next trip
 const CELLS_PER_POWER_CELL := 40.0
 const FUEL := "power_cell"
+const NO_POWER := "No power there"
+const TOO_FEW := "Not enough cells"
+const NO_ROOM := "No room to arrive there"
 ## Where the player lands around the destination, first free one wins.
 const LANDING: Array[Vector2i] = [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP,
 	Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
@@ -29,10 +32,6 @@ static func cost(from: Beacon, to: Beacon) -> int:
 	return maxi(1, ceili(distance(from, to) / CELLS_PER_POWER_CELL))
 
 
-static func describe(from: Beacon, to: Beacon) -> String:
-	return "%s, %d cells, %d %s" % [to.beacon_name, distance(from, to), cost(from, to), Items.item_name(FUEL)]
-
-
 func is_active() -> bool:
 	return _to != null
 
@@ -44,9 +43,7 @@ func fade_alpha() -> float:
 
 ## Starts a trip and returns the message to show.
 func start(player: Player, from: Beacon, to: Beacon) -> String:
-	if cooldown_left > 0.0:
-		return "Beacon recharging, %d s" % ceili(cooldown_left)
-	var refusal := _refusal(player, from, to)
+	var refusal := why(player, from, to)
 	if refusal != "":
 		return refusal
 	_from = from
@@ -54,6 +51,16 @@ func start(player: Player, from: Beacon, to: Beacon) -> String:
 	_elapsed = 0.0
 	_jumped = false
 	return "Travelling to %s" % to.beacon_name
+
+
+## Why `player` cannot travel from `from` to `to` now, "" when they can.
+func why(player: Player, from: Beacon, to: Beacon) -> String:
+	return recharging_text() if cooldown_left > 0.0 else _refusal(player, from, to)
+
+
+## "" once the last trip has worn off.
+func recharging_text() -> String:
+	return "Recharging, %d s" % ceili(cooldown_left) if cooldown_left > 0.0 else ""
 
 
 func stop() -> void:
@@ -93,12 +100,11 @@ func _jump(player: Player) -> void:
 
 func _refusal(player: Player, from: Beacon, to: Beacon) -> String:
 	if not to.world.power.is_linked(to):
-		return "%s has no power link" % to.beacon_name
-	var need := cost(from, to)
-	if player.inventory.count(FUEL) < need:
-		return "Need %d %s" % [need, Items.item_name(FUEL)]
+		return NO_POWER
+	if player.inventory.count(FUEL) < cost(from, to):
+		return TOO_FEW
 	if _landing(player.world, to) == Player.NO_CELL:
-		return "No room to arrive at %s" % to.beacon_name
+		return NO_ROOM
 	return ""
 
 
