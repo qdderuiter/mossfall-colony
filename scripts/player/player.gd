@@ -87,7 +87,12 @@ var _taken_from: Building  # what this player last took output from...
 var _taken_ago := INF  # ...and how many real seconds ago
 var _card_turn := -1  # which resident of a habitat the next E shows
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
-var screen: Screen = null  # the one open screen that has the keys, null when none
+var screen: Screen = null:  # the one open screen that has the keys, null when none
+	set(value):
+		var old := screen
+		screen = value
+		if old != null and old != value:
+			old.dropped()
 var building_panel: BuildingPanel  # set by the HUD; it shows the open BuildingScreen and holds its focus
 var panel_building: Building:  # the building whose panel is open, null when none is or the building is gone
 	get:
@@ -148,6 +153,10 @@ class Screen extends RefCounted:
 	func close() -> void:
 		player.screen = null
 
+	## The player no longer has it, however it went.
+	func dropped() -> void:
+		pass
+
 
 func _ready() -> void:
 	if colonist_name == "":
@@ -160,6 +169,7 @@ func _ready() -> void:
 	shape.shape = body_shape
 	add_child(shape)
 	rover.apply_body(self)
+	buddy_bag_requested.connect(func(bot: BuddyBot) -> void: BuddyScreen.open(self, bot))
 	_steps = Footsteps.new()
 	add_child(_steps)
 	_scan_ping = ScannerPing.new()
@@ -810,7 +820,7 @@ func remember_building(id: String) -> void:
 ## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
 ## starts placing, as in the build dock, and says what is missing. A client starts when the host answers.
 func use_hotbar(slot: int) -> void:
-	if GameSession.menu_open or log_open or panel_building != null or slot >= recent_buildings.size():
+	if GameSession.menu_open or log_open or screen is BuildingScreen or slot >= recent_buildings.size():
 		return
 	if ask_host(Requests.Act.HOTBAR, [slot]):
 		return
@@ -1050,7 +1060,7 @@ func _process_normal(delta: float) -> void:
 			var greeting := world.fauna.interact(world.fauna.animal_at(target_cell), self)
 			if greeting != "":
 				message.emit(greeting)
-	elif _faces_buddy():
+	elif faces_buddy():
 		mine_progress = 0.0
 		_process_buddy_input()
 	else:
@@ -1157,21 +1167,21 @@ func name_building(b: Building, text: String) -> void:
 		b.set_given_name(text)
 
 
-## True when the buddy is in front and nothing to mine, pick or cast into is in the target cell.
-func _faces_buddy() -> bool:
-	return buddy != null and world != null and world.deposit_at(target_cell).is_empty() \
+## True when the buddy is in front and nothing to use, mine, pick or cast into is in the target cell.
+func faces_buddy() -> bool:
+	return buddy != null and world != null and world.building_at(target_cell) == null and world.deposit_at(target_cell).is_empty() \
+		and world.colony.settler_at(target_cell) == null and world.fauna.animal_at(target_cell) == null \
 		and not world.is_water(target_cell) and not world.forage.can_pick(target_cell) and buddy.is_faced_by(self)
 
 
 func _process_buddy_input() -> void:
-	# next before use: E is bound to both for player 1
-	if _input_frame.pressed.has("next"):
+	# use before next: E is bound to both for player 1, and it opens the panel
+	if _input_frame.pressed.has("use"):
+		buddy_bag_requested.emit(buddy)
+	elif _input_frame.pressed.has("next"):
 		message.emit(buddy.toggle_mode())
 	elif _input_frame.pressed.has("prev"):
 		message.emit(buddy.empty_into_crate())
-	elif _input_frame.pressed.has("use"):
-		message.emit(buddy.use_bag(self))
-		buddy_bag_requested.emit(buddy)
 	elif _input_frame.pressed.has("load"):
 		message.emit(buddy.load_bag(self))
 

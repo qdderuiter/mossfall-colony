@@ -487,6 +487,6 @@ func _card_open() -> bool:
 ## Is this screen's own build menu or panel of a building open?
 func _menu_open() -> bool:
 	for p: Player in get_tree().get_nodes_in_group("players"):
-		if p.owns_screen and (p.build_state == Player.BuildState.MENU or p.panel_building != null):
+		if p.owns_screen and (p.build_state == Player.BuildState.MENU or p.screen is BuildingScreen):
 			return true
 	return false

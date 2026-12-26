@@ -9,8 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER, ROVER }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE, BUDDY }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER, ROVER, BUDDY }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -69,6 +69,7 @@ var _handlers := {
 	Act.TRAVEL: [_travel, [TYPE_VECTOR2I, TYPE_VECTOR2I]],
 	Act.LOAD_FUEL: [_load_fuel, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.DRIVE: [_drive, [TYPE_VECTOR2I]],
+	Act.BUDDY: [_buddy, [TYPE_INT, TYPE_INT, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -185,7 +186,9 @@ func opened(view: int, cell: Vector2i) -> void:
 		return
 	if view == View.SCAN:
 		player.show_scan()
-	elif player.build_state != Player.BuildState.NONE or player.panel_building != null:
+	elif player.build_state != Player.BuildState.NONE or player.screen is BuildingScreen:
+		if view == View.BUDDY and not player.screen is BuddyScreen:
+			ask(Act.BUDDY, [BuddyScreen.Do.RELEASE, BuddyScreen.NO_SLOT, ""], player)  # the host holds it still
 		return  # the player has opened something else since
 	elif view == View.BOARD:
 		LogScreen.open_board(player)
@@ -221,6 +224,9 @@ func opened(view: int, cell: Vector2i) -> void:
 		var burner := player.world.building_at(cell) as BurnerGen
 		if burner != null:
 			BurnerScreen.open(player, burner)
+	elif view == View.BUDDY:
+		if player.buddy != null:
+			BuddyScreen.open(player, player.buddy)
 	elif view == View.ROVER:
 		var rover := player.world.building_at(cell) as Rover
 		if rover != null:
@@ -605,6 +611,24 @@ func _drive(player: Player, cell: Vector2i) -> void:
 	var rover := _building_in_reach(player, cell) as Rover
 	if rover != null:
 		RoverScreen.drive(player, rover)
+
+
+## A button of the player's own buddy bot panel; `item` is what the client has in `slot` for a single stack.
+func _buddy(player: Player, what: int, slot: int, item: String) -> void:
+	var bot := player.buddy
+	if bot == null or what < 0 or what >= BuddyScreen.Do.size():
+		return
+	if what == BuddyScreen.Do.RELEASE:
+		bot.is_held = false
+		return
+	if bot.global_position.distance_to(player.global_position) > BuddyBot.USE_REACH + LEAD_CELLS * World.TILE:
+		player.message.emit(TOO_FAR)
+		return
+	if what == BuddyScreen.Do.TAKE_STACK and not _holds(bot.bag, slot, item):
+		return
+	if what == BuddyScreen.Do.GIVE_STACK and not _holds(player.inventory, slot, item):
+		return
+	BuddyScreen.press(player, what as BuddyScreen.Do, slot)
 
 
 func _crate_priority(player: Player, cell: Vector2i, priority: int) -> void:

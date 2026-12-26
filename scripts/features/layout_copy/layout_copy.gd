@@ -59,7 +59,7 @@ func _copy_selection() -> void:
 
 ## Ghosts of the copied layout follow the cursor until it is placed or cancelled.
 func start_paste() -> void:
-	if GameSession.menu_open or player.log_open or player.panel_building != null or player.rover.is_driving():
+	if GameSession.menu_open or player.log_open or player.screen is BuildingScreen or player.rover.is_driving():
 		return
 	var layout := Blueprint.sanitize(GameSettings.copied_layout)
 	if layout.is_empty():

@@ -172,6 +172,7 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_F)
 	check(bag_left and bot.bag.count("coal") == COAL and p.inventory.count("coal") == 0,
 		tag + "the buddy bag follows the same split")
+	p.screen = null  # use opened the bot's panel (#1129)
 	# a Habitat loads with the load key and use only opens its panel; use still loads the Signal spire, as the README says
 	var home := world.place_building("habitat", _spot_near(world, "habitat", pod.cell + Vector2i(0, -8))) as Habitat
 	p.inventory = Inventory.new(8)
