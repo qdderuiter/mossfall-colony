@@ -67,7 +67,8 @@ func _process(delta: float) -> void:
 	var dt := GameClock.scaled(delta)
 	step(dt, GameClock.elapsed)
 	if _canvas != null:
-		_canvas.visible = not GameSession.menu_open  # bubbles check chatter themselves; wish hearts always show
+		# This layer is over the HUD, so it makes way for the pause card. Bubbles check chatter themselves.
+		_canvas.visible = not GameSession.menu_open and not GameClock.is_paused()
 		if _canvas.visible:
 			_canvas.queue_redraw()
 

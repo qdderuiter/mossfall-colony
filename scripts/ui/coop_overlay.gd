@@ -92,7 +92,7 @@ func _camera() -> CameraRig:
 	return coop.main.camera as CameraRig
 
 
-## Names over the players' heads (with two or more) and the edge arrow.
+## Names over the players' heads (with two or more, and not on the pause card's screen) and the edge arrow.
 func _draw_world_marks() -> void:
 	var cam := _camera()
 	var ps := coop.players()
@@ -102,6 +102,8 @@ func _draw_world_marks() -> void:
 	var font := MenuTheme.font(2, 0.4)
 	var taken: Array[Rect2] = []  # names already drawn: a player standing close by gets theirs one line higher
 	for p in ps:
+		if GameClock.is_paused():  # this layer is over the HUD: no name over the pause card
+			break
 		var px := p.global_position
 		var head := Space.to_3d(px, world.terrain_view.height_at_px(px) + NAME_HEAD_M)
 		if cam.is_position_behind(head):
