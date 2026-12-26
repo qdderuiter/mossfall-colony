@@ -1,6 +1,7 @@
 class_name BurnerGen
 extends Building
-## Burns coal, wood or biofuel for power. The load key loads fuel. It burns whenever it has fuel.
+## Burns coal, wood or biofuel for power. Use opens its panel; the load key is a shortcut that loads every fuel you
+## carry. It burns whenever it has fuel.
 
 ## Game seconds one unit of each fuel burns.
 static var FUELS: Dictionary:
@@ -41,6 +42,19 @@ func power_output() -> float:
 	return POWER if is_burning() else 0.0
 
 
+## Game seconds until it runs out: the unit burning now and all the hopper holds.
+func seconds_left() -> int:
+	var total := _left
+	for item: String in fuel:
+		total += fuel[item] * float(FUELS[item])
+	return ceili(total)
+
+
+## The item its warning sign shows: coal without fuel, else "".
+func warning_sign() -> String:
+	return "" if is_burning() else "coal"
+
+
 func _tick(dt: float) -> void:
 	var remaining := dt
 	while remaining > 0.0:
@@ -49,6 +63,11 @@ func _tick(dt: float) -> void:
 		var burn := minf(_left, remaining)
 		_left -= burn
 		remaining -= burn
+
+
+## A co-op client: the unit burning now runs down between the host's updates.
+func _run_clocks(dt: float) -> void:
+	_left = maxf(_left - dt, 0.0)
 
 
 ## Takes one unit from the hopper (FUELS order) and starts burning it. False when the hopper is empty.
@@ -75,11 +94,6 @@ func deliver(item: String, amount: int) -> int:
 	return amount - put
 
 
-## A burner makes nothing to take.
-func interact(player: Player) -> String:
-	return InputSetup.with_keys("Nothing to take. {load} loads coal, wood or biofuel")
-
-
 func use_hint(player: Player) -> String:
 	if fuel_count() >= MAX_FUEL:
 		return ""
@@ -91,11 +105,18 @@ func use_hint(player: Player) -> String:
 func load_interact(player: Player) -> String:
 	var parts: PackedStringArray = []
 	for item: String in FUELS:
-		var n := mini(player.inventory.count(item), MAX_FUEL - fuel_count())
+		var n := load_fuel(player, item)
 		if n > 0:
-			deliver(item, player.inventory.remove(item, n))
 			parts.append("%d %s" % [n, Items.item_name(item)])
 	return "Loaded " + ", ".join(parts) if not parts.is_empty() else "Bring coal, wood or biofuel"
+
+
+## Moves as much of fuel `item` from the bag into the hopper as fits. Returns how much that was.
+func load_fuel(player: Player, item: String) -> int:
+	var n := mini(player.inventory.count(item), MAX_FUEL - fuel_count())
+	if n > 0:
+		deliver(item, player.inventory.remove(item, n))
+	return n
 
 
 func info_text() -> String:

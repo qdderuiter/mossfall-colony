@@ -1094,6 +1094,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 			if b is Beacon:
 				BeaconScreen.open(self, b as Beacon)
 				return
+			if b is BurnerGen:
+				BurnerScreen.open(self, b as BurnerGen)
+				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)
 				return

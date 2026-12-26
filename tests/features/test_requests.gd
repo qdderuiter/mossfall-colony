@@ -64,6 +64,7 @@ func _test_requests() -> void:
 	await _test_garden_panel(main)
 	await _test_habitat_panel(main)
 	await _test_beacon_panel(main)
+	await _test_burner_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -418,6 +419,57 @@ func _test_habitat_panel(main: Node) -> void:
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use, Add biomass and Upgrade on a habitat reach the host, and its panel shows the host's state (missing: %s)" % [missing])
 	world.remove_building(home.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## The seconds of the first "m:ss" among a panel's texts, -1 when there is none.
+static func _clock_on(texts: Array) -> int:
+	for text: String in texts:
+		var parts := text.split(":")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			return parts[0].to_int() * 60 + parts[1].to_int()
+	return -1
+
+
+## Use and a fuel button of a burner, pressed by the client, whose panel then shows the host's fuel and counts it down.
+func _test_burner_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var burner := world.place_building("burner_gen", _spot_near(world, "burner_gen", near)) as BurnerGen
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add("coal", 4)
+	await _place_guest(main, burner.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(burner.cell))
+	if not await _panel_shows("Burner generator", "No fuel, so no power"):
+		missing.append("use opens")
+	await _second()
+	await _ask("do panel_button fuel_buttons:0")
+	if not await _soon(func() -> bool: return burner.fuel_count() == 3 and guest.inventory.count("coal") == 0):
+		missing.append("add fuel reaches the host")
+	if not await _panel_shows("Burner generator", "Generates 10 power") or not await _panel_shows("Burner generator", "3 / 20"):
+		missing.append("fuel shown")
+	var first := _clock_on((await _ask("screen")).get("panel_texts", []))
+	await _ask("do panel_button Close")
+	await _panel_is("")
+	await _ask("do tap toggle_world_map")
+	for i in 5:
+		await _second()
+	await _ask("do tap toggle_world_map")
+	await _second()
+	await _ask("do press use" + _on(burner.cell))
+	await _panel_is("Burner generator")
+	var after_map := _clock_on((await _ask("screen")).get("panel_texts", []))
+	if not (after_map > 0 and first - after_map >= 5):
+		missing.append("time counts down behind the map (%d s, then %d s)" % [first, after_map])
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use and fuel button on a burner reach the host, and its panel shows the host's fuel and counts down (missing: %s)" % [missing])
+	world.remove_building(burner.cell)
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)

@@ -31,7 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
+    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
@@ -48,8 +48,8 @@ AREAS_BY_PATH = {
     "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
     "scripts/buildings/bulletin_board.gd": "daily_tasks requests",
     "scripts/buildings/burner_gen.gd": (
-        "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
-        "storage validation"),
+        "blueprint building building_stream burner_panel hud mover_stream palms place_stroke power requests save scenery "
+        "script_errors storage validation"),
     "scripts/buildings/cable.gd": "blueprint building_paint building_stream cables power save script_errors",
     "scripts/buildings/depot.gd": "alerts depots models mover_stream power save script_errors",
     "scripts/buildings/drone.gd": (
@@ -366,6 +366,7 @@ SWEEP_SCRIPTS = (
     "scripts/audio/sfx.gd",
     "scripts/buildings/beacon.gd",
     "scripts/buildings/building.gd",
+    "scripts/buildings/burner_gen.gd",
     "scripts/buildings/cable.gd",
     "scripts/buildings/crate.gd",
     "scripts/buildings/decor.gd",
@@ -433,6 +434,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
+    "scripts/features/building_panel/burner_page.gd",
+    "scripts/features/building_panel/burner_screen.gd",
     "scripts/features/building_panel/crop_card.gd",
     "scripts/features/building_panel/drill_page.gd",
     "scripts/features/building_panel/drill_screen.gd",
@@ -445,6 +448,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
     "scripts/features/building_panel/machine_page.gd",
+    "scripts/features/building_panel/machine_tag.gd",
     "scripts/features/building_panel/panel_button.gd",
     "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
