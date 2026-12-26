@@ -29,8 +29,10 @@ func _test_spire_from_the_start() -> void:
 	main.world.power.legacy_shared_grid = false  # test runs share one grid unless they say so
 	main.world.power.rebuild(main.world.buildings.values())
 	var asked := spire.link_text()
+	var broken_sign := spire.bottleneck_sign()
 	spire.repaired = true
 	check(asked == "" and spire.link_text() == Building.NO_LINK_TEXT, "it asks for a power link only once its base is repaired")
+	check(broken_sign == "" and spire.bottleneck_sign() == "frame", "bottleneck view flags missing parts only once its base is repaired")
 	await _leave(main)
 
 
