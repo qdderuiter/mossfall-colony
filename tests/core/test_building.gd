@@ -1122,6 +1122,30 @@ func _test_machine_turns(main: Node) -> void:
 	var slow_before := sm.progress
 	sm._process(Machine.WAIT_MAX)
 	check(sm.progress >= slow_before + Machine.WAIT_MAX, "a slow frame does not wait for the machine's turn")
+
+	# Pause and speed changes between turns must neither drop unpaused work nor bill paused frames.
+	GameClock.set_speed_index(1)
+	sm._frame = 1
+	sm._waited = 0.0
+	sm._waited_dt = 0.0
+	sm.progress = 0.0
+	sm._process(FRAME)
+	sm._process(FRAME)
+	GameClock.set_speed_index(0)
+	sm._process(FRAME)
+	check(is_equal_approx(sm.progress, 2.0 * FRAME),
+		"pausing on the turn frame keeps the two unpaused frames before it (%.4f s)" % sm.progress)
+	sm._frame = 1
+	sm._waited = 0.0
+	sm._waited_dt = 0.0
+	sm.progress = 0.0
+	sm._process(FRAME)
+	sm._process(FRAME)
+	GameClock.set_speed_index(3)
+	sm._process(FRAME)
+	check(is_equal_approx(sm.progress, 3.0 * FRAME),
+		"unpausing at 3x on the turn frame bills only the unpaused frame, not paused time (%.4f s)" % sm.progress)
+	GameClock.set_speed_index(1)
 	for m in machines:
 		world.remove_building(m.cell)
 

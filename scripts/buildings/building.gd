@@ -397,6 +397,11 @@ func prev_interact(player: Player) -> String:
 	return "Upgraded to %s" % display_name()
 
 
+## What one upgrade press buys here now, "" for nothing. A press names it, so that it buys only what its player saw.
+func next_upgrade() -> String:
+	return Buildings.upgrade_of(id).get("to", "")
+
+
 ## What Q would upgrade here, for the upgrade card: {} or {"title", "cost" (as charged), "blocked" (why not, or "")}.
 func upgrade_offer(_player: Player) -> Dictionary:
 	var up := Buildings.upgrade_of(id)
@@ -493,11 +498,14 @@ func spin_speed(_node_name: String) -> float:
 
 
 func _process(delta: float) -> void:
+	_step(GameClock.scaled(delta))
+
+
+func _step(dt: float) -> void:
 	if world != null and world.mirror_mode:
 		if GameClock.following_host:
-			_run_clocks(GameClock.scaled(delta))
+			_run_clocks(dt)
 		return
-	var dt := GameClock.scaled(delta)
 	_tick(dt)
 	hand_off(dt)
 

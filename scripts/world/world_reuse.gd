@@ -37,7 +37,7 @@ static func take(kind: String, key: Array, make: Callable, copy := Callable()) -
 static func take_cells(kind: String, gen: WorldGen, taken: Dictionary, make: Callable) -> Variant:
 	if not on:
 		return make.call()
-	var key := [gen.seed_value, gen.grid, gen.spawn_cell, hash(gen.regions), hash(gen.deposits), hash(taken)]
+	var key := [gen.seed_value, gen.grid, gen.spawn_cell, hash(gen.regions), hash(gen.deposits), hash(gen.framing_palms), hash(taken)]
 	return take(kind, key, make, func(cells: Variant) -> Variant: return cells.duplicate())
 
 

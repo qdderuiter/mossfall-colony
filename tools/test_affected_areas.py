@@ -107,6 +107,9 @@ class AffectedAreasTests(unittest.TestCase):
     def test_other_files_do_not_run_the_art_tier(self):
         self.assertFalse(runs_art(["tests/art/test_sky.gd", "tests/features/test_hud.gd", "scripts/ui/hud.gd"]))
 
+    def test_power_cable_test_runs_the_art_tier(self):
+        self.assertTrue(runs_art(["tests/test_power_cable.py"]))
+
     def test_capture_tool_runs_the_areas_that_reach_it(self):
         sources = {file: file.read_text(encoding="utf-8") for file in ROOT.glob("tests/**/*.gd")
                    if file.name != "test_runner.gd"}  # it runs with every selection

@@ -119,7 +119,7 @@ def ci_jobs_left(jobs, keys, passes, root=ROOT):
     for selection, group in shards.items():
         areas = wanted[selection] - {SMOKE}
         todo = areas & run
-        if todo == areas:
+        if areas and todo == areas:
             left += group
         elif todo:
             count = -(-len(group) * seconds(todo, root) // seconds(areas, root))  # rounded up

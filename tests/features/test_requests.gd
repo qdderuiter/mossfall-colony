@@ -22,10 +22,13 @@ const KEPT: Array[String] = ["players", "goals", "daily", "letters", "colony", "
 class RacingRequests extends Requests:
 	var rival := Callable()
 	var rival_first := false
+	var upgrades: Array = []  # the args of each upgrade asked for
 
 	func _perform(player: Player, act: int, args: Array) -> void:
 		var racing := rival
 		rival = Callable()
+		if act == Act.UPGRADE:
+			upgrades.append(args)
 		if racing.is_valid() and rival_first:
 			racing.call()
 		super(player, act, args)
@@ -61,6 +64,7 @@ func _test_requests() -> void:
 	await _test_storage_panel(main, crate)
 	await _test_drill_panel(main)
 	await _test_hub_panel(main)
+	await _test_upgrade_seen_tier(main, requests)
 	await _test_garden_panel(main)
 	await _test_habitat_panel(main)
 	await _test_beacon_panel(main)
@@ -379,6 +383,169 @@ func _test_hub_panel(main: Node) -> void:
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## One upgrade press buys only the tier its player saw (#1167). `rival` changes the building in the tick the client's
+## press arrives, before the client can have seen it.
+func _test_upgrade_seen_tier(main: Node, requests: RacingRequests) -> void:
+	var world: World = main.world
+	var host: Player = main.coop.player(1)
+	var guest: Player = main.coop.player(GUEST)
+	var bags := [host.inventory.slots.duplicate(true), guest.inventory.slots.duplicate(true)]
+	var mk2: Dictionary = Buildings.price(Buildings.upgrade_of("drill").cost)
+	var mk3: Dictionary = Buildings.price(Buildings.upgrade_of("drill_mk2").cost)
+	var items := {}
+	for cost: Dictionary in [mk2, mk3]:
+		for item: String in cost:
+			items[item] = int(items.get(item, 0)) + int(cost[item])
+	var stock := func() -> void:
+		for player: Player in [host, guest]:
+			player.inventory.clear()
+			for item: String in items:
+				player.inventory.add(item, items[item])
+	var total := func() -> Dictionary:
+		var out := {}
+		for item: String in items:
+			out[item] = guest.inventory.count(item) + Recipes.in_stock(item, host.count_sources())
+		return out
+	var spent := func(before: Dictionary) -> Dictionary:
+		var out := {}
+		var now: Dictionary = total.call()
+		for item: String in before:
+			if before[item] != now[item]:
+				out[item] = before[item] - now[item]
+		return out
+	var spots := world.gen.deposits.keys().filter(func(c: Vector2i) -> bool:
+		return world.gen.deposits[c].type == "iron" and world.placement_error("drill", c) == "" and world.colony.is_open(c + Vector2i.LEFT))
+	var cell: Vector2i = spots[0]
+	var fresh := func() -> Drill:
+		var d := world.place_building("drill", cell) as Drill
+		stock.call()
+		await _place_guest(main, cell + Vector2i.LEFT, Vector2.RIGHT)
+		return d
+	var open := func() -> void:
+		await _ask("do press use" + _on(cell))
+		await _panel_is("Drill")
+	var answered := func() -> void:
+		await _soon(func() -> bool: return not requests.rival.is_valid())
+		await _second()
+
+	# Same tier: the host has bought Mk2 when the client's press for it arrives, from the panel and from the Q key.
+	var seen: Array = []
+	for how: String in ["button", "key"]:
+		var drill: Drill = await fresh.call()
+		if how == "button":
+			await open.call()
+		var before: Dictionary = total.call()
+		requests.upgrades.clear()
+		requests.rival_first = true
+		requests.rival = func() -> void: world.upgrade_building(drill)
+		if how == "button":
+			await _ask("do panel_button Upgrade")
+		else:
+			await _tap("p1_prev")
+		await answered.call()
+		seen.append([how, requests.upgrades == [[cell, "drill_mk2"]], drill.id, spent.call(before)])
+		await _ask("do panel_button Close" if how == "button" else "do tap p1_cancel")
+		world.remove_building(cell)
+	check(seen == [["button", true, "drill_mk2", {}], ["key", true, "drill_mk2", {}]],
+		"same tier: a client's Upgrade press names the tier it saw, and the host does nothing when the drill already has it (%s)" % [seen])
+
+	# Two players: both panels offer Mk2, and both press in one tick, in either order.
+	var races: Array = []
+	for host_first: bool in [true, false]:
+		var drill: Drill = await fresh.call()
+		await open.call()
+		DrillScreen.open(host, drill)
+		await _second()
+		var button := host.building_panel.page.upgrade.button
+		var before: Dictionary = total.call()
+		requests.rival_first = host_first
+		requests.rival = func() -> void: button.pressed.emit()
+		await _ask("do panel_button Upgrade")
+		await answered.call()
+		races.append([drill.id, spent.call(before) == mk2])
+		host.screen = null
+		await _ask("do panel_button Close")
+		world.remove_building(cell)
+	check(races == [["drill_mk2", true], ["drill_mk2", true]],
+		"two players: pressing Upgrade on the same drill at once raises it one tier and pays once (%s)" % [races])
+
+	# Focus: on the host and the client, one more use press after an upgrade buys nothing.
+	var focus: Array = []
+	var drill: Drill = await fresh.call()
+	DrillScreen.open(host, drill)
+	await _second()
+	var panel := host.building_panel
+	panel.focus_on(panel.page.upgrade.button)
+	panel.press_focused()
+	await _second()
+	focus.append([drill.id, panel.focused != panel.page.upgrade.button])
+	host.screen = null
+	world.remove_building(cell)
+	drill = await fresh.call()
+	await open.call()
+	await _ask("do panel_button Upgrade")
+	await _soon(func() -> bool: return drill.id == "drill_mk2")
+	await _second()
+	var on_upgrade: bool = (await _ask("screen")).get("upgrade_focused", true)
+	await _tap("p1_use")
+	await _second()
+	focus.append([drill.id, not on_upgrade])
+	await _tap("p1_cancel")
+	world.remove_building(cell)
+	check(focus == [["drill_mk2", true], ["drill_mk2", true]],
+		"focus: after an upgrade the focus is not on Upgrade, for the host and a client (%s)" % [focus])
+
+	await _test_other_upgrades_seen(main, requests)
+	host.inventory.slots.assign(bags[0])
+	guest.inventory.slots.assign(bags[1])
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## The same for the other upgrade buttons: a drone hub, and a home through its two tiers and its better bed.
+func _test_other_upgrades_seen(main: Node, requests: RacingRequests) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var seen: Array = []
+	for steps: Array in [["drone_hub", "drone_hub_mk2"], ["habitat", "cottage", "lodge", "bed_upgrade"]]:
+		# a home needs the room of its last tier around it
+		var b := world.place_building(steps[0], _spot_near(world, "lodge" if steps[0] == "habitat" else steps[0], near))
+		guest.inventory.clear()
+		await _place_guest(main, b.cell + Vector2i.LEFT, Vector2.RIGHT)
+		await _ask("do press use" + _on(b.cell))
+		await _panel_is(b.display_name())
+		for tier: String in steps.slice(1):
+			guest.inventory.clear()
+			var cost: Dictionary = Habitat.FURNITURE.bed_upgrade.cost if tier == "bed_upgrade" else Buildings.upgrade_of(b.id).cost
+			cost = Buildings.price(cost)
+			for item: String in cost:
+				guest.inventory.add(item, cost[item])
+			await _second()
+			var bag := guest.inventory.slots.duplicate(true)
+			requests.upgrades.clear()
+			requests.rival_first = true
+			requests.rival = func() -> void:
+				if tier == "bed_upgrade":
+					(b as Habitat).furniture.append(tier)
+				else:
+					world.upgrade_building(b)
+			var before_id := b.id
+			await _ask("do panel_button " + ("Add" if tier == "bed_upgrade" else "Upgrade"))
+			await _soon(func() -> bool: return not requests.rival.is_valid())
+			await _second()
+			requests.rival = Callable()
+			var focused: bool = (await _ask("screen")).get("upgrade_focused", true)
+			# only the rival's step happened
+			var one_step: bool = b.id == (before_id if tier == "bed_upgrade" else tier) \
+				and (tier != "bed_upgrade" or (b as Habitat).furniture == [tier])
+			seen.append([requests.upgrades == [[b.cell, tier]], one_step, guest.inventory.slots == bag, not focused])
+		await _ask("do panel_button Close")
+		world.remove_building(b.cell)
+	var good: Array = [true, true, true, true]
+	check(seen == [good, good, good, good] and not _client_log().contains("SCRIPT ERROR"),
+		"other upgrades: a drone hub and a home follow the same rule, the better bed included (%s)" % [seen])
 
 
 ## Use, "Add biomass" and Upgrade of a habitat, pressed by the client, whose panel then shows what the host has.

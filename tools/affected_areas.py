@@ -727,7 +727,8 @@ def runs_sweeps(files, root=ROOT):
 def runs_art(files, root=ROOT):
     """Whether a full run for these changed files includes the art tier because of a test file that every area needs.
     Changed assets need that tier too; the workflow checks those itself."""
-    return not tests_in_the_runner(root).isdisjoint(path.removesuffix(".uid") for path in _paths(files))
+    art_tests = tests_in_the_runner(root) | {"tests/test_power_cable.py"}
+    return not art_tests.isdisjoint(path.removesuffix(".uid") for path in _paths(files))
 
 
 def changed_files(root=ROOT):

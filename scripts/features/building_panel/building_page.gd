@@ -9,6 +9,7 @@ const ROW_ICON := 40.0
 
 var screen: BuildingScreen
 var icons: ModelIcons
+var upgrade: UpgradeBlock  # the pages of buildings with an upgrade make one
 var player: Player:
 	get:
 		return screen.player
