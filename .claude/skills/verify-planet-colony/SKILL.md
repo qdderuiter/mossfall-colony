@@ -10,7 +10,7 @@ The game is a desktop Godot app. A user touches the main menu, then a top-down 3
 - `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
 - `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
 
-Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap; lanes shared with other agents, with more slots on a PC with more RAM). Never start Godot directly.
+Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap; lanes shared with other agents, at most 6 jobs at once on the owner's PC, with more slots on a PC with more RAM). Never start Godot directly.
 
 ## Launch
 
@@ -26,7 +26,7 @@ powershell -NoProfile -File .claude/skills/verify-planet-colony/verify.ps1 -Cmd 
 - `-ShotArgs` is one quoted, space-separated string of `key=value` pairs. A comma list or a PowerShell array silently becomes one bad argument and the capture shows the default scene.
 - Ready = the script printed `RESULT: PASS`. A `shot` opens a real window for a few seconds (headless Godot writes no pixels).
 - Exit code 0 pass, 1 fail, 75 no compute slot in time (nothing ran: retry, do not call it a failure).
-- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art|sweeps` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more without the other shards, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
+- `-Cmd suite` runs every area, split into one shard per slot of the `suite` lane, side by side. `-Tier core|features|art|sweeps` or `-Areas a,b` narrows it and `-Shards N` sets the split. The first shard waits for 3.5 GB of free RAM and each further one until its start leaves 5 GB free (3.5 GB on a 16 GB PC), so a PC short of RAM runs them one after another, which takes about an hour in all. Areas with a failed check run once more when at most 2 other jobs run, because checks against the clock (frame budgets, co-op clocks) can fail while the shards crowd the CPU; the suite fails when a check fails there too, and a pass names the areas that needed the second run. CI's art job also runs `python tests/test_power_cable.py`, which this does not.
 - The suite skips every area that already passed on the same files, in any worktree, and names the ones it skipped. When nothing is left it starts no Godot. `-NoSkip` runs them too, for example when you suspect a flaky pass. The passes are in `%LOCALAPPDATA%\planet-colony-survivor\area-passes.sqlite`: per area, the key of [`tools/area_keys.py`](../../../tools/area_keys.py) that it last passed on. Only `-Cmd suite` reads and writes them. Don't edit the checkout while a suite runs: an area whose files changed by the end is not stored, but an edit that you undo before the end is not noticed.
 - Teardown: none needed. The wrapper stops a job after 30 minutes, a suite shard after 120.
 
