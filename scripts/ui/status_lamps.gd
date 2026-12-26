@@ -35,6 +35,9 @@ const ALL_THREADS := -1  # WorkerThreadPool's word for "as many threads as it ha
 const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so the menu on screen keeps its frames
 ## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
+## The same for the crops and their seeds, rendered from assets/models/crops/, one tile each in CROP_SHEET order.
+const CROP_ICON_SHEET_PATH := "res://assets/resources/crop_icons.png"
+const CROP_SHEET: Array[String] = ["moss_berry", "sun_bean", "glow_root", "moss_berry_seed", "sun_bean_seed", "glow_root_seed"]
 const SPARKLE := "sparkle"  # the atlas tile a machine waiting for a tap shows instead of its output (#878)
 const ENVELOPE := "envelope"  # the atlas tile the mailbox floats for unread mail (#969)
 const NO_ROOM := "no_room"  # the crate on a drone hub's warning sign: its drones have nowhere to deliver (#1123)
@@ -889,7 +892,7 @@ static func item_icon(item: String) -> Texture2D:
 
 
 ## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else the picture
-## of the deposit or tree that drops it, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
+## of the crop, the seed, or the deposit or tree that drops it, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
 ## It is drawn before the first frame, so the tiles are painted in parallel (#689).
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
@@ -922,9 +925,10 @@ static func _start_tiles(threads: int) -> Dictionary:
 	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
 	var trees := _readable(World.TREE_SHEET)
 	var minerals := _readable(load(DEPOSIT_ICON_SHEET_PATH))  # not preloaded: its renderer uses this class
+	var crops := _readable(load(CROP_ICON_SHEET_PATH))
 	var tiles: Array[Image] = []
 	tiles.resize(items.size())
-	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals)
+	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals, crops)
 	return {"tiles": tiles, "group": WorkerThreadPool.add_group_task(paint, items.size(), threads)}
 
 
@@ -937,7 +941,10 @@ static func _readable(texture: Texture2D) -> Image:
 
 
 ## `item`'s atlas tile. Runs on a worker thread, so it only reads the sheets.
-static func _icon_tile_image(item: String, trees: Image, minerals: Image) -> Image:
+static func _icon_tile_image(item: String, trees: Image, minerals: Image, crops: Image) -> Image:
+	var crop := CROP_SHEET.find(item)
+	if crop >= 0:
+		return crops.get_region(Rect2i(crop * ATLAS_TILE_PX, 0, ATLAS_TILE_PX, ATLAS_TILE_PX))
 	var layers := _glyph_layers(item)
 	if layers.is_empty():
 		var art := _deposit_art(item, trees, minerals)

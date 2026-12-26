@@ -69,6 +69,8 @@ extends Node
 ## all on one grid, with the player facing one that misses ore.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
+## plot=<empty|growing|ripe> stands the player at a garden plot in that state with seeds in the bag; plot_panel=1 presses
+## use on it (a ripe bed is opened, not harvested). A revision without the panel only shows the plot.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
 ## stored=<n> has drones store n iron plates for 'hands_off' just before the shot (goals=7 makes it current). away=<x>,<y> moves
 ## the player there first; chapter=0 keeps the chapter title off.
@@ -300,7 +302,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("stopped_base") or args.has("hub"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -341,6 +343,8 @@ func _ready() -> void:
 		_stopped_base(main)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
+	if args.has("plot"):
+		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
 		_face_machine(main, str(args.machine_tag))
 	if args.get("recipe_book", "0") == "1":
@@ -872,6 +876,32 @@ func _open_machine_panel(main: Node, state: String, id: String) -> void:
 	p.open_panel(m)
 	if state == "recipes":
 		p.screen.view = MachineScreen.RECIPES
+
+
+## Player 1 left of a garden plot by the crash pod, facing it.
+func _face_plot(main: Node, state: String, open: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for y in range(3, 12):
+		for x in range(3, 12):
+			var c: Vector2i = world.find_building("crash_pod").cell + Vector2i(x, y)
+			if world.placement_error("garden_plot", c) != "" or not world.gen.is_walkable(c + Vector2i.LEFT) \
+					or world.building_at(c + Vector2i.LEFT) != null:
+				continue
+			var plot := world.place_building("garden_plot", c) as GardenPlot
+			if state != "empty":
+				plot.crop = "sun_bean"
+				plot.growth = plot.days_needed() * (1.0 if state == "ripe" else 0.5)
+			p.inventory.add("moss_berry_seed", 2)
+			p.inventory.add("sun_bean_seed", 1)
+			p.global_position = world.center_of(c + Vector2i.LEFT)
+			p.facing = Vector2.RIGHT
+			p.target_cell = c
+			if open:
+				const SCREEN := "res://scripts/features/building_panel/garden_screen.gd"
+				if ResourceLoader.exists(SCREEN):
+					(load(SCREEN) as GDScript).call("open", p, plot)
+			return
 
 
 ## Player 1 beside the demo smelter, facing it, while it runs, misses ore, is full or has finished its queue.

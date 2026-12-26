@@ -173,8 +173,8 @@ func batch_inputs() -> Dictionary:
 	return out
 
 
-## The level of `item` a Mk2 hub keeps this machine at: `batches` batches on top of the buffer, which is the
-## half-full mark below which `wants` asks. Iron ore for plates at 1 batch: 1 + 10 / 2 = 6, of at most 10.
+## The level of `item` a Mk2 hub keeps this machine at: one batch on top of the buffer, which is the half-full mark
+## below which `wants` asks. Iron ore for plates: 1 + 10 / 2 = 6, of at most 10.
 ## With a queue it is all that the queue still takes.
 func restock_target(item: String) -> int:
 	var cap := input_cap(item)

@@ -31,7 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel hub_panel hud labels machine_queue requests storage storage_panel upgrade_card",
+    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel garden garden_panel hub_panel hud labels machine_queue requests storage storage_panel upgrade_card",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
@@ -62,7 +62,7 @@ AREAS_BY_PATH = {
         "first_minutes goals hub_panel machine_queue mirror models mover_stream palms paused_world photo_mode place_stroke "
         "power requests save scenery script_errors settlers sim spire validation"),
     "scripts/buildings/fabricator.gd": "building building_stream gear mover_stream place_stroke rover scanner",
-    "scripts/buildings/garden_plot.gd": "creative garden models perks power save script_errors",
+    "scripts/buildings/garden_plot.gd": "building_panel creative garden garden_panel hud models perks power save script_errors",
     "scripts/buildings/geothermal_tap.gd": "geothermal models power save script_errors",
     "scripts/buildings/grow_dome.gd": "building mover_stream rain_fog settlers spire",
     "scripts/buildings/mailbox.gd": "letters pause requests",
@@ -97,7 +97,7 @@ AREAS_BY_PATH = {
     "scripts/core/colony_identity.gd": (
         "colony_identity coop gamepad labels menus pause paused_world perks requests sleep tips tutorial"),
     "scripts/core/control_hints.gd": "key_rebinding menus tutorial",
-    "scripts/core/crops.gd": "forage garden models perks seasons",
+    "scripts/core/crops.gd": "forage garden garden_panel models perks seasons",
     "scripts/core/daily_tasks.gd": "daily_tasks mirror net_session requests save section_stream",
     "scripts/core/festivals.gd": (
         "building_stream colony four_players garden mood mover_stream net_session paused_world requests settlers "
@@ -431,9 +431,12 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
+    "scripts/features/building_panel/crop_card.gd",
     "scripts/features/building_panel/drill_page.gd",
     "scripts/features/building_panel/drill_screen.gd",
     "scripts/features/building_panel/flow_arrow.gd",
+    "scripts/features/building_panel/garden_page.gd",
+    "scripts/features/building_panel/garden_screen.gd",
     "scripts/features/building_panel/hub_page.gd",
     "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
