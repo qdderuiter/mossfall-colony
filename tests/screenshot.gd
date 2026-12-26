@@ -66,7 +66,7 @@ extends Node
 ## machine_panel=<1|empty|recipes> (with demo=1) opens the panel of the demo smelter with two recipes queued, with none, or on its
 ## recipe screen; machine=<fabricator|refinery> opens that machine's instead, with every recipe unlocked.
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
-## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
+## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill and an empty burner round the nearest iron,
 ## all on one grid, with the player facing one that misses ore.
 ## bottlenecks=1 presses the bottleneck view key; on a revision without the view it does nothing.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
@@ -974,6 +974,7 @@ func _stopped_base(main: Node) -> void:
 	drill.storage.add(drill.item_id(), Drill.CAPACITY)
 	for offset: Vector2i in [Vector2i(-6, 0), Vector2i(-6, 2), Vector2i(-6, 4), Vector2i(6, 0)]:
 		world.place_building("solar", _free_spot(world, "solar", iron + offset))
+	world.place_building("burner_gen", _free_spot(world, "burner_gen", iron + Vector2i(3, 4)))  # no fuel: marked in the view only
 	var smelters: Array[Machine] = []
 	for entry: Array in [[Vector2i(-3, 2), "iron_plate"], [Vector2i(0, 2), "copper_wire"], [Vector2i(3, 2), "iron_plate"], [Vector2i(3, -1), "iron_plate"]]:
 		var m := world.place_building("smelter", _free_spot(world, "smelter", iron + entry[0])) as Machine

@@ -37,6 +37,11 @@ func is_burning() -> bool:
 	return _left > 0.0 or fuel_count() > 0
 
 
+## What the bottleneck view shows over it (#917): the first fuel while it has none, else "".
+func bottleneck_sign() -> String:
+	return "" if is_burning() else str(FUELS.keys()[0])
+
+
 func power_output() -> float:
 	return POWER if is_burning() else 0.0
 

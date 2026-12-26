@@ -7,8 +7,8 @@ extends Node3D
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
 ## A stopped machine or drill, a drone hub with nowhere to deliver and a home with hungry residents has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
 ## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
-## The bottleneck view (#917) puts the signs over every stopped machine and drill, however far, and a full output gets a
-## crate in the corner instead of the triangle.
+## The bottleneck view (#917) puts the signs over every stopped machine and drill, and every building with a
+## `bottleneck_sign`, however far. A full output gets a crate in the corner instead of the triangle.
 
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
@@ -456,7 +456,7 @@ func full_mark_for(b: Building) -> bool:
 
 ## Is `b`, whose sign shows `warning`, stopped by its own full output?
 static func output_blocked(b: Building, warning: String) -> bool:
-	if b is Drill:
+	if b is Drill or b is VeinExtractor or b is ShorePump:
 		return warning != "" and warning != Building.BOLT_SIGN
 	return b is Machine and b.status_state() == Building.State.OUTPUT_FULL
 
@@ -541,6 +541,10 @@ func refresh() -> void:
 			var warning := (b as Drill).warning_sign()
 			if warning != "":
 				count = _add_sign(count, b, warning)
+		elif bottlenecks and b.has_method("bottleneck_sign"):
+			var warning: String = b.call("bottleneck_sign")
+			if warning != "":
+				count = _add_sign(count, b, warning)
 		elif b is DroneHub:
 			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
 				continue
@@ -595,7 +599,11 @@ func refresh() -> void:
 ## next free lamp number.
 func _add_sign(index: int, b: Building, warning: String) -> int:
 	var id := b.get_instance_id()
-	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill and a hub stop for want of room
+	var stopped := Building.State.OUTPUT_FULL  # a drill, extractor, pump and hub stop for want of room
+	if b is Machine:
+		stopped = b.status_state()
+	elif b is BurnerGen or b is SignalSpire:
+		stopped = Building.State.NO_INPUT
 	_last_states[id] = Building.State.NO_POWER if warning == Building.BOLT_SIGN else stopped
 	_last_progress[id] = 0.0
 	if b in _tagged:

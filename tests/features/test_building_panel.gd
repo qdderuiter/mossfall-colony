@@ -42,6 +42,7 @@ func run() -> bool:
 	await _test_stopped()
 	await _test_signs()
 	await _test_bottleneck_view()
+	await _test_bottleneck_buildings()
 	await _test_panel_order()
 	await _test_panel_fits()
 	await _test_recipe_screen()
@@ -405,6 +406,77 @@ func _test_bottleneck_view() -> void:
 		"bottleneck view: off it draws nothing more and adds no node (%s, %s)" % [off_before, off_after])
 	GameSettings.machine_lamps = saved
 	for b: Building in [missing, full]:
+		_world.remove_building(b.cell)
+	await _reset()
+
+
+## The buildings besides machines and drills that can stand still (#917).
+func _test_bottleneck_buildings() -> void:
+	await _reset()
+	var lamps: StatusLamps = _main.status_lamps
+	_world.note_item("aluminium")  # unlocks the extractor
+	var vein := Vector2i(-1, -1)
+	for z: Dictionary in _world.gen.zones:
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				if vein.x < 0 and _world.placement_error("vein_extractor", z.centre + Vector2i(dx, dy)) == "":
+					vein = z.centre + Vector2i(dx, dy)
+	var water := Vector2i(-1, -1)
+	for x in _world.gen.grid:
+		for y in _world.gen.grid:
+			if water.x < 0 and _world.placement_error("shore_pump", Vector2i(x, y)) == "":
+				water = Vector2i(x, y)
+	var extractor := _world.place_building("vein_extractor", vein) as VeinExtractor
+	var pump := _world.place_building("shore_pump", water) as ShorePump
+	var burner := _place("burner_gen") as BurnerGen
+	var spire := _place("signal_spire") as SignalSpire
+	var hub := _place("drone_hub") as DroneHub
+	var view := func(b: Building) -> Array:
+		lamps.refresh()
+		return [lamps.sign_tile_for(b), lamps.full_mark_for(b)]
+	var none := [-2, false]
+	var bolt := [-1, false]
+	await _press_bottlenecks()
+
+	var seen := [view.call(extractor)]
+	extractor.storage.add(extractor.item_id(), VeinExtractor.CAPACITY)
+	seen.append(view.call(extractor))
+	_world.power.ratio = 0.0
+	seen.append(view.call(extractor))
+	_world.power.ratio = 1.0
+	check(seen == [none, [StatusLamps.icon_tile(extractor.item_id()), true], bolt],
+		"bottleneck view: a vein extractor shows the crate when full and the bolt without power (%s)" % [seen])
+
+	seen = [view.call(pump)]
+	pump.storage.add("water", ShorePump.CAPACITY)
+	seen.append(view.call(pump))
+	_world.power.ratio = 0.0
+	seen.append(view.call(pump))
+	_world.power.ratio = 1.0
+	check(seen == [none, [StatusLamps.icon_tile("water"), true], bolt],
+		"bottleneck view: a shore pump shows the crate when full and the bolt without power (%s)" % [seen])
+
+	seen = [view.call(burner)]
+	burner.deliver("wood", 1)
+	seen.append(view.call(burner))
+	check(seen == [[StatusLamps.icon_tile("coal"), false], none],
+		"bottleneck view: a burner without fuel shows fuel, one with fuel shows nothing (%s)" % [seen])
+
+	seen = [view.call(spire)]
+	spire.delivered = SignalSpire.NEEDS.duplicate()
+	_world.power.ratio = 0.0
+	seen.append(view.call(spire))
+	_world.power.ratio = 1.0
+	check(seen == [[StatusLamps.icon_tile(str(SignalSpire.NEEDS.keys()[0])), false], bolt],
+		"bottleneck view: the signal spire shows the part it misses, or the bolt without power (%s)" % [seen])
+
+	_world.power.ratio = 0.0
+	seen = [view.call(hub)]
+	await _press_bottlenecks()
+	seen.append(view.call(hub))
+	_world.power.ratio = 1.0
+	check(seen == [bolt, none], "bottleneck view: a drone hub without power shows the bolt, only in the view (%s)" % [seen])
+	for b: Building in [extractor, pump, burner, spire, hub]:
 		_world.remove_building(b.cell)
 	await _reset()
 

@@ -81,9 +81,9 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 func show_sign(warning: String, icons: ModelIcons, is_open: bool) -> void:
 	show_open(is_open)
 	problem.visible = warning != ""
-	_bolt.visible = false
-	_sign_icon.visible = true
-	if problem.visible:
+	_bolt.visible = warning == Building.BOLT_SIGN
+	_sign_icon.visible = not _bolt.visible
+	if problem.visible and _sign_icon.visible:
 		_sign_icon.texture = icons.icon_for(warning)
 
 

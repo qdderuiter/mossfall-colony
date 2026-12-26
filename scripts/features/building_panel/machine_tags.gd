@@ -47,6 +47,8 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons, bottleneck
 		tag.mark_full(false)
 		var top := _tag_height(m)
 		var warning: String = m.call("warning_sign") if m.has_method("warning_sign") else ""
+		if bottlenecks and m is DroneHub:
+			warning = (m as DroneHub).bottleneck_sign()
 		if warning != "":
 			top = StatusLamps.sign_base(m.id, m.rot)  # no lamp under it, so the sign stands where the others do
 		var anchor := _anchor(m, top)
