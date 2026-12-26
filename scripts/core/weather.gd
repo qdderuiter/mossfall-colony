@@ -70,6 +70,8 @@ const SEARCH_DAYS := 40  # how far ahead a skip looks; at normal storm frequency
 const FREQUENCY_STEPS := 10  # storm frequency is counted in tenths, the step of its slider: 1.5x is 15
 const UNCALLED := -1.0  # in `called`: this event stays away until the story calls it
 
+const CALL_AGAIN_HOURS := 3.0 * HOURS_PER_DAY  # a storm that did not count is followed by another within this time
+
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
 
@@ -123,6 +125,25 @@ static func call_event(id: String, now: float) -> void:
 	var start: float = EVENTS[id].start
 	var days := ceilf((now + float(EVENTS[id].warn) - start) / HOURS_PER_DAY)
 	called = called.merged({id: days * HOURS_PER_DAY + start}, true)
+
+
+## Calls event `id` after one that did not count: the seed's next one when it is near enough, so that a forecast the
+## player has seen stays true, else the first one that leaves the full warning.
+static func call_again(id: String, now: float) -> void:
+	var next := next_start(world_seed, id, now)
+	if next < 0.0 or next - now > CALL_AGAIN_HOURS:
+		call_event(id, now)
+	else:
+		called = called.merged({id: next}, true)
+
+
+## The absolute hour event `id` next starts, from `from` on; -1 if none is near.
+static func next_start(seed_value: int, id: String, from: float) -> float:
+	var today := _day_of(from)
+	for day in range(today, today + SEARCH_DAYS):
+		if is_on_day(seed_value, id, day) and start_hour(id, day) >= from:
+			return start_hour(id, day)
+	return -1.0
 
 
 ## Hours until the event `id` that the story called starts; 0 when it is not called or has started.

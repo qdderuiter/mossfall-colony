@@ -16,6 +16,7 @@ func run() -> bool:
 	_test_schedule_cache()
 	await _test_sky_events()
 	await _test_first_storm()
+	await _test_storm_retry()
 	return true
 
 
@@ -175,6 +176,110 @@ func _test_first_storm() -> void:
 	GameClock.elapsed = 0.0
 	_clear_test_saves()
 	await _free_run(main)
+
+
+## A storm that did not count says why and is followed by another (#1262): one check per acceptance bullet, then what
+## made a storm fail unseen.
+func _test_storm_retry() -> void:
+	print("Dust storm again")
+	var calls_before := Weather.new_run_calls
+	Weather.new_run_calls = {STORM: Weather.UNCALLED}
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+	var main := await _fresh_run()
+	var world: World = main.world
+	var tracker: GoalTracker = main.goals
+	var line: GoalOverlay = main.hud.goal_overlay
+	_set_hours((NIGHT_DAY - 1) * Weather.HOURS_PER_DAY + NIGHT_OVER_HOUR)
+	_log_with(tracker, STORM_GOALS)
+
+	_blow_storm(main, 1.0, 0.0)
+	var no_battery: String = main.hud.message_toast()
+	_blow_storm(main, 0.2, 40.0)
+	var low_power: String = main.hud.message_toast()
+	check(no_battery == "The dust storm did not count: no battery on the power grid. Storm in 35 h"
+		and low_power == "The dust storm did not count: power fell below half. Storm in 35 h",
+		"a failed storm says that it did not count and why ('%s' | '%s')" % [no_battery, low_power])
+
+	var hours_before := line._counter(tracker.next_goal())
+	var save: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	Weather.called = {}
+	_set_hours(NIGHT_OVER_HOUR)
+	world.restore(save.duplicate(true))
+	var hours_after := line._counter(tracker.next_goal())
+	var called: Dictionary = Weather.called.duplicate()
+	Weather.called = {STORM: GameClock.absolute_hours() + 2.5 * Weather.HOURS_PER_DAY}
+	var days_before := line._counter(tracker.next_goal())
+	save = JSON.parse_string(JSON.stringify(world.snapshot()))
+	Weather.called = {}
+	world.restore(save.duplicate(true))
+	var days_after := line._counter(tracker.next_goal())
+	Weather.called = called
+	check(tracker.next_goal().id == "storm_survived" and hours_before == "Storm in 35 h" and hours_after == hours_before
+		and days_before == "Storm in 3 days" and days_after == days_before,
+		"the open goal counts down to the next storm, the same after saving and loading (%s, %s)" % [hours_after, days_after])
+
+	var longest := 0.0
+	var always := true
+	for frequency: float in [0.5, 1.0, 2.0]:
+		GameSession.rules["storm_frequency"] = frequency
+		for first_call: Dictionary in [{STORM: Weather.UNCALLED}, {}]:  # {}: a save from before storms were called
+			Weather.called = first_call
+			_set_hours(NIGHT_OVER_HOUR)
+			tracker.refresh()
+			for i in 8:
+				_blow_storm(main, 0.2, 40.0)
+				var now := GameClock.absolute_hours()
+				var wait := Weather.next_start(Weather.world_seed, STORM, now) - now
+				always = always and wait > 0.0
+				longest = maxf(longest, wait)
+	check(always and longest <= 3.0 * Weather.HOURS_PER_DAY,
+		"after each of 48 failures at three storm frequencies another storm comes, at most %.0f h later" % longest)
+	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
+
+	Weather.called = {STORM: Weather.UNCALLED}
+	_set_hours((NIGHT_DAY - 1) * Weather.HOURS_PER_DAY + NIGHT_OVER_HOUR)
+	_log_with(tracker, STORM_GOALS)
+	_blow_storm(main, 0.2, 40.0)
+	var after_first: String = tracker.next_goal().id
+	_blow_storm(main, 1.0, 40.0)
+	check(after_first == "storm_survived" and tracker.is_done("storm_survived") and tracker.next_goal().id == "first_glass",
+		"the first storm fails, the second counts and the next goal is '%s'" % tracker.next_goal().id)
+
+	_log_with(tracker, STORM_GOALS)
+	tracker._on_weather_started("jungle_bloom")
+	world.power.ratio = 0.2
+	tracker._process(0.1)
+	_blow_storm(main, 1.0, 40.0)
+	check(tracker.is_done("storm_survived"), "low power before the storm, in a bloom that is still on, does not fail it")
+
+	_log_with(tracker, STORM_GOALS)
+	_set_hours(Weather.next_start(Weather.world_seed, STORM, GameClock.absolute_hours()) + 1.0)
+	world._process(0.0)
+	save = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(save.duplicate(true))
+	_end_storm(main, 1.0, 40.0)
+	check(tracker.is_done("storm_survived"), "a storm that was loaded halfway counts")
+
+	Weather.new_run_calls = calls_before
+	Weather.called = calls_before.duplicate()
+	GameClock.elapsed = 0.0
+	_clear_test_saves()
+	await _free_run(main)
+
+
+## Lets the next dust storm start and end with this grid ratio and battery capacity.
+func _blow_storm(main: Node, ratio: float, battery: float) -> void:
+	_set_hours(Weather.next_start(Weather.world_seed, STORM, GameClock.absolute_hours()) + 1.0)
+	main.world._process(0.0)
+	_end_storm(main, ratio, battery)
+
+
+func _end_storm(main: Node, ratio: float, battery: float) -> void:
+	main.world.power.ratio = ratio
+	main.world.power.capacity = battery
+	main.goals._process(0.1)
+	_set_hours(Weather.event_start(Weather.world_seed, STORM, GameClock.absolute_hours()) + float(Weather.EVENTS[STORM].hours) + 0.01)
+	main.world._process(0.0)
 
 
 func _storm_days() -> Array:

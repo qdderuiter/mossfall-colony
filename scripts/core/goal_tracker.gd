@@ -11,12 +11,19 @@ extends Node
 signal goal_done(goal: Dictionary, reward: Dictionary)
 ## A medal was earned; not emitted while loading an old save.
 signal medal_earned(medal: Dictionary)
+## A dust storm ended without counting for the storm goal the player is on. `text` says why, and when the next one comes.
+signal storm_failed(text: String)
 signal changed
 
 const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
+const STORM := "dust_storm"
 const STORM_READY: Array[String] = ["build_solar", "build_battery", "night_power"]  # done: the first dust storm is called
+const STORM_FAILED := "The dust storm did not count: %s. %s"  # why, then the countdown
+const NO_BATTERY := "no battery on the power grid"
+const LOW_POWER := "power fell below half"
+const HOURS_SHOWN := 48.0  # a countdown longer than this is in days
 const POLL_SECONDS := 1.0  # real seconds between checks of goals and medals that watch stock, mood or the spire (nothing signals when they change)
 
 var world: World
@@ -28,9 +35,7 @@ var medal_progress := {}  # medal id -> counter of collect/make/event/daily meda
 var _night_min := 1.0
 var _night_full := false  # the night being watched began at dusk (not a load in the middle of it)
 var _was_night := false
-var _weather_full := {}  # weather event id -> its start was watched (not a load in the middle of it)
-var _weather_min := 1.0  # lowest grid ratio since the running event began
-var _weather_battery := false  # a battery existed while it ran
+var _watched := {}  # id of a running weather event -> {low: lowest grid ratio, battery: one stood in the grid} since it began
 var _poll := 0.0
 var paused := false  # the world is being restored: ignore everything
 var _silent := false  # finishing goals while loading: no toast, no reward
@@ -62,9 +67,10 @@ func _process(delta: float) -> void:
 	if _poll >= POLL_SECONDS:
 		_poll = 0.0
 		refresh()
-	if not _weather_full.is_empty():
-		_weather_min = minf(_weather_min, world.power.ratio)
-		_weather_battery = _weather_battery or world.power.capacity > 0.0
+	for id: String in _watched:
+		var seen: Dictionary = _watched[id]
+		seen.low = minf(float(seen.low), world.power.ratio)
+		seen.battery = bool(seen.battery) or world.power.capacity > 0.0
 	var night := _is_night()
 	if night:
 		if not _was_night:
@@ -85,20 +91,39 @@ static func _is_night() -> bool:
 
 ## A storm or aurora began: from here on the grid is watched (a goal needs the whole event).
 func _on_weather_started(id: String) -> void:
-	if _weather_full.is_empty():
-		_weather_min = 1.0
-		_weather_battery = false
-	_weather_full[id] = true
+	_watched[id] = {"low": 1.0, "battery": false}
 
 
 ## A storm counts when the grid held above half with a battery in it; an aurora when a battery was there to charge.
 func _on_weather_ended(id: String) -> void:
-	if _weather_full.has(id):
-		if id == "dust_storm" and _weather_battery and _weather_min >= NIGHT_MIN_POWER:
+	if not _watched.has(id):
+		return
+	var seen: Dictionary = _watched[id]
+	_watched.erase(id)
+	if id == "aurora" and seen.battery:
+		note("aurora_seen")
+	elif id == STORM:
+		if seen.battery and float(seen.low) >= NIGHT_MIN_POWER:
 			note("storm_survived")
-		elif id == "aurora" and _weather_battery:
-			note("aurora_seen")
-	_weather_full.erase(id)
+		elif not paused and _can_retry_storm():
+			_call_next_storm()
+			storm_failed.emit(STORM_FAILED % [LOW_POWER if seen.battery else NO_BATTERY, countdown_of(Goals.row("storm_survived"))])
+
+
+## Is the storm goal being worked on in a run where the story can call a storm?
+func _can_retry_storm() -> bool:
+	return Weather.has_calls() and is_waiting("storm_survived")
+
+
+## While the storm goal is open and its first storm has been, another is always on its way.
+func _call_next_storm() -> void:
+	var now := GameClock.absolute_hours()
+	if Weather.is_uncalled(STORM):
+		if STORM_READY.all(is_done):
+			Weather.call_event(STORM, now)
+	elif Weather.hours_to_called(STORM, now) == 0.0 and Weather.storm_now() == 0.0 \
+			and (Weather.called.has(STORM) or world.weather_seen.has(STORM)) and _can_retry_storm():
+		Weather.call_again(STORM, now)
 
 
 # --- Questions ----------------------------------------------------------------
@@ -140,10 +165,16 @@ func goals_shown(chapter: int) -> Array[Dictionary]:
 		return done.has(g.id) or not g.has("called") or not Goals.is_optional(g) or Weather.is_announced(g.called, GameClock.absolute_hours()))
 
 
-## "Storm in 9 h" while the event that goal `g` waits for is called and still ahead, else "".
+## "Storm in 9 h" or "Storm in 3 days" until the event that goal `g` waits for, "" while it is on or not called yet.
 func countdown_of(g: Dictionary) -> String:
-	var ahead := Weather.hours_to_called(g.get("called", ""), GameClock.absolute_hours())
-	return "Storm in %d h" % ceili(ahead) if ahead > 0.0 else ""
+	var id: String = g.get("called", "")
+	if id == "" or not Weather.has_calls() or Weather.is_uncalled(id) or Weather.intensity_now(id) > 0.0:
+		return ""
+	var now := GameClock.absolute_hours()
+	var ahead := Weather.next_start(Weather.world_seed, id, now) - now
+	if ahead <= 0.0:
+		return ""
+	return "Storm in %d h" % ceili(ahead) if ahead <= HOURS_SHOWN else "Storm in %d days" % roundi(ahead / Weather.HOURS_PER_DAY)
 
 
 ## The goal the HUD line shows, or {} when everything is done.
@@ -396,8 +427,7 @@ func refresh() -> void:
 		if not medals_done.has(id) and _measure_medal(m) >= Medals.count_of(m):
 			_earn_medal(m)
 			any = true
-	if Weather.is_uncalled("dust_storm") and STORM_READY.all(is_done):
-		Weather.call_event("dust_storm", GameClock.absolute_hours())
+	_call_next_storm()
 	if any:
 		changed.emit()
 
@@ -500,6 +530,9 @@ func from_save(d: Dictionary) -> void:
 		var medal: String = g.get("medal", "")
 		if medals_done.has(medal) and not done.has(g.id):
 			done[g.id] = medals_done[medal]
+	_watched.clear()
+	if Weather.storm_now() > 0.0:
+		_on_weather_started(STORM)  # saved in the middle of a storm: the rest of it counts
 	_silent = d.is_empty() or not d.has("medals_done")
 	refresh()
 	_silent = false
