@@ -47,6 +47,7 @@ AREAS_BY_PATH = {
     "scripts/features/cable_laying/*.gd": (
         "blueprint build_menu building building_stream cables charter creative drill_deposit_label drone_restock first_minutes gamepad "
         "hud machine_queue pause photo_mode place_stroke power remove_confirm requests roads rover storage tutorial"),
+    "scripts/features/ore_picker/*.gd": "gamepad hud requests scanner",
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/buildings/battery.gd": (
@@ -149,7 +150,7 @@ AREAS_BY_PATH = {
     "scripts/ui/beacon_fade.gd": "hud",
     "scripts/ui/build_menu.gd": (
         "alerts build_menu building building_paint coop creative drill_deposit_label drone_restock first_minutes "
-        "gamepad hud pause paused_world requests shared_icons tutorial wishes"),
+        "gamepad goal_marker hud pause paused_world requests shared_icons tutorial wishes"),
     "scripts/ui/catch_card.gd": (
         "blueprint build_menu building coop creative event_dialog fishing four_players gamepad hud intro labels pause "
         "prediction remove_confirm requests settlers sit sleep storage tutorial"),
@@ -484,6 +485,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
     "scripts/features/layout_copy/layout_copy.gd",
+    "scripts/features/ore_picker/ore_screen.gd",
     "scripts/features/tuning/tuning.gd",
     "scripts/features/tuning/tuning_panel.gd",
     "scripts/net/building_stream.gd",

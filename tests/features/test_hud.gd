@@ -267,7 +267,7 @@ func _test_panel_actions(main: Node) -> void:
 		for word: String in [script.get_global_name(), str(script.get_script_constant_map().HUD_PANEL.name).to_snake_case()]:
 			if body.contains(word):
 				named.append(word)
-	check(panels.size() == 24 and body != "" and named.is_empty(),
+	check(panels.size() == 25 and body != "" and named.is_empty(),
 		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
 
 

@@ -462,15 +462,16 @@ func _test_bottleneck_buildings() -> void:
 	check(seen == [[StatusLamps.icon_tile("coal"), false], none],
 		"bottleneck view: a burner without fuel shows fuel, one with fuel shows nothing (%s)" % [seen])
 
-	seen = [view.call(spire)]
+	check(not spire.repaired and view.call(spire) == none, "bottleneck view: a broken signal spire shows no missing-part sign (%s)" % [view.call(spire)])
+
 	spire.repaired = true
-	seen.append(view.call(spire))
+	seen = [view.call(spire)]
 	spire.delivered = SignalSpire.NEEDS.duplicate()
 	_world.power.ratio = 0.0
 	seen.append(view.call(spire))
 	_world.power.ratio = 1.0
-	check(seen == [none, [StatusLamps.icon_tile(str(SignalSpire.NEEDS.keys()[0])), false], bolt],
-		"bottleneck view: the signal spire stays quiet while broken, then shows the part it misses or the bolt without power (%s)" % [seen])
+	check(seen == [[StatusLamps.icon_tile(str(SignalSpire.NEEDS.keys()[0])), false], bolt],
+		"bottleneck view: a repaired signal spire shows the part it misses, or the bolt without power (%s)" % [seen])
 
 	_world.power.ratio = 0.0
 	seen = [view.call(hub)]
