@@ -122,6 +122,7 @@ func _process(delta: float) -> void:
 	if is_open != visible:
 		visible = is_open
 		if is_open:
+			_shown = null  # stock may have changed while it was closed
 			_clamp_focus()
 			paint_open = false
 			_digit_down = _poll_digits()  # a key held while opening is not a pick
@@ -155,7 +156,8 @@ func _now() -> Shown:
 ## screen, at the left of its room.
 func _read() -> void:
 	var list := entries()
-	_follow_player(list)
+	if is_showing():  # not `visible`, which lags the build state by a frame
+		_follow_player(list)
 	var now := Shown.new()
 	now.state = _state()
 	now.tab = PAINT if paint_open else _group_in(list)
