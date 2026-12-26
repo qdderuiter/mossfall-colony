@@ -44,6 +44,8 @@ const HUB := preload("res://scripts/buildings/drone_hub.gd")
 var player: Player
 var world: World
 var terrain: TerrainView
+var models: BuildingView  # the buildings' models, so those a cable would join can light up
+var _glow := CableGlow.new()
 var _model: Node3D
 var _model_id := ""
 var _top := DEFAULT_TOP
@@ -214,6 +216,7 @@ func tag_position() -> Vector3:
 func _process(_delta: float) -> void:
 	var active := player != null and is_instance_valid(player) and player.build_state == Player.BuildState.PLACING
 	visible = active and not GameSession.photo_open
+	_light_joins()
 	if not active:
 		return
 	var id := player.placing_id
@@ -224,6 +227,22 @@ func _process(_delta: float) -> void:
 		func(c: Vector2i) -> Color: return VALID if valid else (WAITING_CELL if player.ghost_cell_ok(c) else BLOCKED_CELL))
 	_update_links(id, anchor, rot)
 	_update_arrow(id, anchor, Buildings.size_of(id, rot))
+
+
+## Lights up the buildings bigger than one cell that the next press would cable.
+func _light_joins() -> void:
+	var lit: Array[Node3D] = []
+	if visible and models != null and player.placing_id == Buildings.CABLE:
+		for b in player.cable.joining():
+			var m := models.model_of(b)
+			if m != null:
+				lit.append(m)
+	_glow.light(lit)
+
+
+## A player who leaves takes their light with them.
+func _exit_tree() -> void:
+	_glow.light([])
 
 
 ## A piece of a pasted layout: `id` on `anchor`, green when it would be placed and red when not.

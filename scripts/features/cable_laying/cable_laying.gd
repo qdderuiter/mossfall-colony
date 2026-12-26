@@ -5,6 +5,7 @@ extends RefCounted
 
 var player: Player
 var start := Player.NO_CELL  # the structure the cable starts at, NO_CELL until one is picked
+var _picked_at := Player.NO_CELL  # the cursor when the start was picked: letting go there lays nothing
 var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
 var _route_key := []
 
@@ -28,9 +29,11 @@ func press() -> void:
 	if player.world.building_at(start) != null:
 		_lay()
 		return
+	_route = null  # plan again: "" below must mean a structure is there now
 	var err := player.ghost_error()
 	if err == "":
-		start = player.cursor_cell
+		start = CableRoute.end_at(player.world, player.cursor_cell).cell  # the cursor itself may be free
+		_picked_at = player.cursor_cell
 		player._stroke_open = true
 	player.message.emit(err if err != "" else "Now pick what to connect it to")
 
@@ -38,11 +41,24 @@ func press() -> void:
 ## The place key or button was let go. A cable dragged onto another structure is laid; after a plain click the
 ## start stays picked and waits for the second click.
 func release() -> void:
-	if start == Player.NO_CELL:
+	if start == Player.NO_CELL or player.cursor_cell == _picked_at:
 		return
-	var over := player.world.building_at(player.cursor_cell)
-	if over != null and over != player.world.building_at(start):
+	var from := player.world.building_at(start)
+	var over := CableRoute.end_at(player.world, player.cursor_cell, from)
+	if over != null and over != from:
 		_lay()
+
+
+## The buildings bigger than one cell that the next press would wire up, for the ghost to light up.
+func joining() -> Array[Building]:
+	var ends: Array[Building] = []
+	if not player.ghost_valid():
+		return ends
+	var from := player.world.building_at(start)
+	for b: Building in [from, CableRoute.end_at(player.world, player.cursor_cell, from)]:
+		if b != null and b.size != Vector2i.ONE:
+			ends.append(b)
+	return ends
 
 
 ## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.

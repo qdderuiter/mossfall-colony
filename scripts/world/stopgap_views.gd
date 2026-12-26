@@ -195,6 +195,7 @@ func add_player(p: Player) -> void:
 	var ghost := BuildGhost.new()
 	add_child(ghost)
 	ghost.setup(p, world, terrain)
+	ghost.models = buildings
 	_players[p].ghost = ghost
 	var paste := PasteGhost.new()
 	add_child(paste)

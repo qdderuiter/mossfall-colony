@@ -455,6 +455,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/build_removal/build_removal.gd",
     "scripts/features/build_undo/build_undo.gd",
     "scripts/features/building_paint/building_paint.gd",
+    "scripts/features/cable_laying/cable_glow.gd",
     "scripts/features/cable_laying/cable_laying.gd",
     "scripts/features/goal_marker/goal_marker.gd",
     "scripts/features/building_panel/beacon_page.gd",

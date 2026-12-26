@@ -18,6 +18,7 @@ extends Node
 ## so the cursor follows the player to the faced cell.
 ## cables=<laid|ghost|bad> builds two linked poles with machines, a powered cable run and one without a source, on open
 ## ground; ghost holds a cable from a smelter to a crate, bad ends it on open ground. Without the building only the poles stand.
+## cables=<turbine|turbine_laid> is a cable from a pole to the free cell behind a wind turbine, being laid or laid.
 ## cables=line is three poles in a slanting line with a smelter at one end.
 ## fish=1 stands at the nearest lake shore with a rod and casts, so the float is on the water.
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
@@ -2021,6 +2022,21 @@ func _show_cables(main: Node, mode: String) -> void:
 	var west := _open_reach_strip(world)
 	var at := func(x: int, y: int) -> Vector2i: return west + Vector2i(x, y)
 	var p: Player = main.get_node("Logic/Objects/Player1")
+	if mode.begins_with("turbine"):
+		var pole := world.place_building("power_pole", at.call(1, 0)).cell
+		world.place_building("wind_turbine", at.call(6, 0))
+		p.global_position = world.center_of(at.call(4, 2))
+		p.inventory.add("cable", 20)
+		GameClock.set_speed_index(int(args.get("speed", "0")))
+		p.start_placing("cable")
+		p.cursor_cell = pole
+		p.place_here()
+		p.set_physics_process(false)  # the real mouse must not move the cursor away
+		p.cursor_cell = at.call(6, -1)  # where a click on the tower lands
+		if mode == "turbine_laid":
+			p.place_here()
+			p.close_build()
+		return
 	if mode == "line":
 		for cell: Vector2i in [at.call(0, -1), at.call(4, 0), at.call(8, 1)]:
 			world.place_building("power_pole", cell)
