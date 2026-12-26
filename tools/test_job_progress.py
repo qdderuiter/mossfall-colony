@@ -15,14 +15,16 @@ PLAN = "Running test tier: all\nExpected seconds per area: 20 100 80\n"
 
 @unittest.skipUnless(POWERSHELL, "PowerShell is not installed")
 class JobProgressTests(unittest.TestCase):
-    def _progress(self, log_text, seconds_in):
+    def _progress(self, log_text, seconds_in, history=""):
         """What the script reads from this log, that many seconds after the job's start."""
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "job.log"
             log.write_text(log_text, encoding="utf-8", newline="\n")
+            past = Path(folder) / "history.jsonl"
+            past.write_text(history, encoding="utf-8", newline="\n")
             command = (
                 f"$ErrorActionPreference = 'Stop'; . '{SCRIPT}'; "
-                f"$p = Get-JobProgress '{log}' ([datetime]'2026-12-26T10:00:00').AddSeconds({seconds_in}); "
+                f"$p = Get-JobProgress '{log}' ([datetime]'2026-12-26T10:00:00').AddSeconds({seconds_in}) '{past}'; "
                 "$p | Add-Member Text (Format-JobProgress $p); ConvertTo-Json -Compress $p"
             )
             result = subprocess.run([POWERSHELL, "-NoProfile", "-Command", command], check=True, capture_output=True, text=True)
@@ -58,6 +60,17 @@ class JobProgressTests(unittest.TestCase):
         self.assertEqual(self._progress(importing, 0)["Text"], "importing assets")
         got = self._progress(importing + "=== [2026-12-26T09:59:59] EXIT 0 ===\n" + HEADER + PLAN + "[1/3] smoke\n", 11)
         self.assertAlmostEqual(got["SecondsLeft"], 209, delta=1)
+
+    def test_a_capture_takes_its_time_left_from_earlier_captures(self):
+        shot = "=== [2026-12-26T10:00:00] [general/general-0] verify shot base ===\n"
+        entry = '{{"label":"{0}","runMin":{1},"exit":{2},"logPath":"x"}}\n'
+        history = "".join(entry.format(*past) for past in [
+            ("verify shot a", 0.5, 0), ("verify shot b", 1.0, 0), ("verify shot c", 2.0, 0),
+            ("verify shot failed", 9.0, 1), ("verify tests hud", 9.0, 0),
+        ])
+        got = self._progress(shot, 30, history)
+        self.assertEqual(got["Text"], "[##########----------]   50%  capturing  less than 1 min left")
+        self.assertEqual(self._progress(shot, 30)["Text"], "capturing")
 
     def test_a_job_without_a_plan_still_names_its_step(self):
         self.assertEqual(self._progress(HEADER + "[2/3] requests\n", 60)["Text"], "2/3 requests")

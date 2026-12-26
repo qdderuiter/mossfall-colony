@@ -7,6 +7,9 @@
 # owner's PC (2026-12-26). One job can be off by a factor of two, so the areas it finished correct this.
 $PaceOfLane = @{ suite = 1.5; general = 1.1 }
 $BarWidth = 20
+$HistoryFile = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\compute-history.jsonl'  # local-compute.ps1 writes it
+$CaptureSample = 30                  # the median of this many earlier captures says how long the next one takes
+$script:CaptureSeconds = @{}         # per history file; it is large, so one process reads it once
 $PlainLineSeconds = 60               # output that is not a terminal is mostly an agent's, which pays for every line
 $IsTerminal = -not [Console]::IsOutputRedirected
 $script:ShownRows = 0                # rows of the block that is on the screen now
@@ -18,20 +21,42 @@ function Read-SharedText([string]$Path, [Text.Encoding]$Encoding = [Text.Encodin
     try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
-# Fraction and SecondsLeft are $null while nothing says how long the job takes, e.g. for an import or a capture.
-function Get-JobProgress([string]$LogPath, [datetime]$Now = (Get-Date)) {
+# How long a capture of verify.ps1 takes on this PC, or 0 when none has passed yet.
+function Get-CaptureSeconds([string]$Path) {
+    if (-not $script:CaptureSeconds.ContainsKey($Path)) {
+        $minutes = @()
+        if (Test-Path -LiteralPath $Path) {
+            $minutes = @((Read-SharedText $Path) -split "`n" | Where-Object { $_.Contains('"label":"verify shot ') -and $_.Contains('"exit":0,') } |
+                    Select-Object -Last $CaptureSample | ForEach-Object { [double]($_ | ConvertFrom-Json).runMin } | Sort-Object)
+        }
+        $script:CaptureSeconds[$Path] = if ($minutes) { 60 * $minutes[[int][Math]::Floor($minutes.Count / 2)] } else { 0 }
+    }
+    return $script:CaptureSeconds[$Path]
+}
+
+# Fraction and SecondsLeft are $null while nothing says how long the job takes, e.g. for an import.
+function Get-JobProgress([string]$LogPath, [datetime]$Now = (Get-Date), [string]$History = $HistoryFile) {
     $progress = [pscustomobject]@{ Step = 'starting'; Fraction = $null; SecondsLeft = $null; Failed = 0 }
     $text = Read-SharedText $LogPath
     $header = [regex]::Matches($text, '(?m)^=== \[(\S+)\] \[(\w+)/\S+\] (.+) ===\r?$') | Select-Object -Last 1
     if (-not $header) { return $progress }
     if ($header.Groups[3].Value.EndsWith('(import)')) { $progress.Step = 'importing assets'; return $progress }
     $text = $text.Substring($header.Index)
+    $elapsed = [Math]::Max([double]0, ($Now - [datetime]::Parse($header.Groups[1].Value)).TotalSeconds)
     $progress.Failed = [regex]::Matches($text, '(?m)^\[stderr\]\s+FAIL ').Count
 
     $area = [regex]::Matches($text, '(?m)^\[(\d+)/(\d+)\] (\w+)\r?$') | Select-Object -Last 1
     if (-not $area) {
         $single = [regex]::Matches($text, '(?m)^Area: (\w+)\r?$') | Select-Object -Last 1  # a run of single tests
         $progress.Step = if ($single) { $single.Groups[1].Value } else { 'running' }
+        if ($header.Groups[3].Value.StartsWith('verify shot ')) {
+            $progress.Step = 'capturing'
+            $typical = Get-CaptureSeconds $History
+            if ($typical) {
+                $progress.SecondsLeft = [Math]::Max([double]0, $typical - $elapsed)
+                $progress.Fraction = [Math]::Min(0.99, $elapsed / $typical)
+            }
+        }
         return $progress
     }
     $index = [int]$area.Groups[1].Value
@@ -43,13 +68,12 @@ function Get-JobProgress([string]$LogPath, [datetime]$Now = (Get-Date)) {
     $total = ($seconds | Measure-Object -Sum).Sum
     $begun = ($seconds | Select-Object -First $index | Measure-Object -Sum).Sum
     $finished = $begun - $seconds[$index - 1]
-    $elapsed = [Math]::Max(0, ($Now - [datetime]::Parse($header.Groups[1].Value)).TotalSeconds)
     # The time so far limits the pace from both sides: the finished areas fit in it, and the ones begun do not yet.
     $pace = $PaceOfLane[$header.Groups[2].Value]
     if (-not $pace) { $pace = 1.0 }
     if ($finished -gt 0) { $pace = [Math]::Min($pace, $elapsed / $finished) }
     $pace = [Math]::Max($pace, $elapsed / $begun)
-    $progress.SecondsLeft = [Math]::Max(0, $pace * $total - $elapsed)
+    $progress.SecondsLeft = [Math]::Max([double]0, $pace * $total - $elapsed)
     $progress.Fraction = [Math]::Min(0.99, $elapsed / [Math]::Max(1, $pace * $total))
     return $progress
 }
