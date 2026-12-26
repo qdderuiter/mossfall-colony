@@ -23,6 +23,8 @@ const LIT_BORDER := 2
 const ROW_BUTTON := "RowButton"
 const QUIET_BUTTON := "QuietButton"
 const QUIET_SIZE := 14
+const DIALOG_TEXT_SIZE := 14
+const DIALOG_TITLE_SIZE := 22
 const ON_SUN := Color(0.11, 0.08, 0.03)  # text on an amber button
 const HUD_SHADE := Color(0.04, 0.08, 0.13)  # the soft wash behind HUD text with no frame, see `draw_fade_box`
 ## Tints for the little planet badges, picked by button index.
@@ -127,6 +129,38 @@ static func make() -> Theme:
 	fill.content_margin_bottom = UiSpace.TIGHT
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	return t
+
+
+## `make` for an in-game dialog with fields and several small buttons: the buttons and fields get boxes, and the text is
+## dialog sized. The vertical margins stay 0, so a control's minimum size sets its height.
+static func make_dialog() -> Theme:
+	var t := make()
+	t.default_font = font()
+	t.default_font_size = DIALOG_TEXT_SIZE
+	var rest := flat_box(BUTTON, UiSpace.RADIUS_CONTROL, UiSpace.S)
+	var hover := flat_box(Color(BUTTON, BUTTON.a + 0.08), UiSpace.RADIUS_CONTROL, UiSpace.S)
+	var down := flat_box(Color(SUN, LIT_ALPHA), UiSpace.RADIUS_CONTROL, UiSpace.S)  # also a picked toggle
+	down.border_color = SUN
+	down.set_border_width_all(LIT_BORDER)
+	var focus := down.duplicate() as StyleBoxFlat
+	focus.draw_center = false
+	var off := flat_box(BUTTON_QUIET, UiSpace.RADIUS_CONTROL, UiSpace.S)
+	for entry: Array in [["normal", rest], ["hover", hover], ["pressed", down], ["hover_pressed", down],
+			["disabled", off], ["focus", focus]]:
+		t.set_stylebox(entry[0], "Button", entry[1])
+	for color: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(color, "Button", TEXT)
+	t.set_color("font_disabled_color", "Button", DIM)
+	t.set_font("font", "Button", font())
+	t.set_font_size("font_size", "Button", DIALOG_TEXT_SIZE)
+	var field := flat_box(Color(INDIGO, 0.92), UiSpace.RADIUS_CONTROL, UiSpace.S, UiSpace.TIGHT)
+	t.set_stylebox("normal", "LineEdit", field)
+	t.set_stylebox("read_only", "LineEdit", field)
+	t.set_stylebox("focus", "LineEdit", focus)
+	t.set_color("font_color", "LineEdit", TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", DIM)
+	t.set_color("font_uneditable_color", "LineEdit", DIM)
 	return t
 
 

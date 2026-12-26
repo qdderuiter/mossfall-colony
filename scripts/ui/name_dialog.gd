@@ -1,5 +1,5 @@
 class_name NameDialog
-extends PanelContainer
+extends GlassPanel
 ## The small field a player writes a sign post, crate, silo or beacon name in. Enter saves, Esc or a pad's B leaves it as it was.
 ## A pad writes on the keys under the field: the D-pad or left stick moves over them, A presses.
 ## While it is open `GameSession.typing` is set, so letters do not act as hotkeys.
@@ -7,8 +7,6 @@ extends PanelContainer
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {"name": "NameDialog", "when": "start", "order": 900, "anchor": Control.PRESET_CENTER, "each_player": "add_player"}
 const WIDTH := 760.0
-const PAD := UiSpace.L
-const TITLE_SIZE := 18
 const TEXT_SIZE := 18
 const HINT_SIZE := 14
 const SHIFT_KEY := "Aa"
@@ -16,13 +14,14 @@ const SPACE_KEY := "SPACE"
 const CHARACTERS := "abcdefghijklmnopqrstuvwxyz0123456789-'"
 const KEY_COLUMNS := 10
 const KEY_SIZE := Vector2(72, 36)  # as wide as the longest label, so the columns are even
+const BUTTON_SIZE := Vector2(116, 36)  # as in RemoveDialog
 const PAD_MOVES: Array[String] = ["ui_left", "ui_right", "ui_up", "ui_down"]
 
 var player: Player
 var building: Building
 var input := LineEdit.new()
 var keypad: Keypad
-var _title := Label.new()
+var _title: Label
 
 
 func _ready() -> void:
@@ -30,19 +29,13 @@ func _ready() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	custom_minimum_size.x = WIDTH
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.09, 0.14, 0.95)
-	style.border_color = MenuTheme.SUN
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
-	style.set_content_margin_all(PAD)
-	add_theme_stylebox_override("panel", style)
+	theme = MenuTheme.make_dialog()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UiSpace.M)
 	add_child(box)
-	_title.add_theme_font_size_override("font_size", TITLE_SIZE)
-	_title.add_theme_color_override("font_color", MenuTheme.SUN)
-	box.add_child(_title)
+	var title := MenuTheme.title_row("", MenuTheme.DIALOG_TITLE_SIZE)
+	_title = title.get_child(1)
+	box.add_child(title)
 	input.max_length = Building.NAME_MAX
 	input.add_theme_font_size_override("font_size", TEXT_SIZE)
 	input.text_submitted.connect(func(_text: String) -> void: confirm())
@@ -60,6 +53,7 @@ func _ready() -> void:
 	for entry: Array in [["Cancel", cancel], ["Save", confirm]]:
 		var button := Button.new()
 		button.text = entry[0]
+		button.custom_minimum_size = BUTTON_SIZE
 		button.add_theme_stylebox_override("normal", Keypad.box(false))
 		for state: String in ["hover", "focus", "pressed"]:
 			button.add_theme_stylebox_override(state, Keypad.box(true))  # a pad player must see where they are
@@ -165,7 +159,8 @@ func _unlock_after_press() -> void:
 		GameSession.typing = false
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	super(delta)
 	if not visible:
 		return
 	GameSession.typing = true  # the colony name field of a pause menu over this one clears it on losing focus
