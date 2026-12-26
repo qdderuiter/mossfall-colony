@@ -34,6 +34,11 @@ AREAS_BY_PATH = {
     "scripts/features/survey_map/*.gd": "coop hud minimap net_session save survey_map",
     "scripts/features/building_panel/*.gd": "beacon_panel buddy building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests rover storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
+    # Without net_session: it only clears the zone hint (close_build) and never places, and its 269 s would not fit one job.
+    "scripts/features/build_ghost/*.gd": (
+        "blueprint build_menu building building_paint cables charter coop creative drill_deposit_label drone_restock "
+        "first_minutes four_players gamepad garden_panel geothermal hub_panel hud machine_queue pause paused_world photo_mode "
+        "place_stroke remove_confirm requests roads rover storage tutorial"),
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
         "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage"),
@@ -444,6 +449,7 @@ SWEEP_SCRIPTS = (
     "scripts/core/tutorial.gd",
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
+    "scripts/features/build_ghost/build_placing.gd",
     "scripts/features/build_payment/build_payment.gd",
     "scripts/features/build_picking/build_picking.gd",
     "scripts/features/build_removal/build_removal.gd",

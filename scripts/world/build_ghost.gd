@@ -191,7 +191,7 @@ func cost_parts() -> Array[Dictionary]:
 	if player == null or world == null or player.placing_id == "":
 		return []
 	var sources := player.count_sources()
-	var parts := format_cost_parts(player.placing_cost(),
+	var parts := format_cost_parts(player.placing.cost(),
 		func(item: String) -> int: return Recipes.in_stock(item, sources))
 	var dep := deposit_part()
 	if not dep.is_empty():

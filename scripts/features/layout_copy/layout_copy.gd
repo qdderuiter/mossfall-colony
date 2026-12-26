@@ -81,7 +81,7 @@ func paste_origin() -> Vector2i:
 func process(frame: PlayerInput) -> void:
 	player.cursor_cell = player.pick_cursor(frame.cursor_cell)
 	if player.cursor_cell != frame.cursor_cell:  # keyboard or pad: the cursor is the faced cell, not the mouse's
-		player.cursor_cell += player.cursor_lead(Blueprint.bounds(pieces))
+		player.cursor_cell += player.placing.cursor_lead(Blueprint.bounds(pieces))
 	if frame.pressed.has("rotate"):
 		pieces = Blueprint.rotated(pieces)
 	if frame.pressed.has("use") or frame.mouse_left_pressed:
