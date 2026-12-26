@@ -1,5 +1,75 @@
 # Changelog
 
+## [1.7.0](https://github.com/qdderuiter/mossfall-colony/compare/v1.6.0...v1.7.0) (2026-12-26)
+
+
+### Features
+
+* **balance:** slow down the early game ([#859](https://github.com/qdderuiter/mossfall-colony/issues/859)) ([5ec7456](https://github.com/qdderuiter/mossfall-colony/commit/5ec7456c7cbf2b81c55a75d0cfdb5ac082a1d123))
+* **buildings:** model the kitchen ([#1192](https://github.com/qdderuiter/mossfall-colony/issues/1192)) ([36bd2d8](https://github.com/qdderuiter/mossfall-colony/commit/36bd2d82ce7c4d29b8799a3d9face2eb3a6db745))
+* **buildings:** model the observatory ([#1182](https://github.com/qdderuiter/mossfall-colony/issues/1182)) ([7e740ea](https://github.com/qdderuiter/mossfall-colony/commit/7e740eacd3a7cdc91aa80729c5b0936a98cb1072))
+* **colonist:** add sleep, eat, garden and carry settler clips ([#1194](https://github.com/qdderuiter/mossfall-colony/issues/1194)) ([7a2c973](https://github.com/qdderuiter/mossfall-colony/commit/7a2c9733d7cf7ce54c8a27a17a14a1e70e0947f7))
+* **fauna:** add Glimmerstag and fawn Blender models ([#1220](https://github.com/qdderuiter/mossfall-colony/issues/1220)) ([6f360e1](https://github.com/qdderuiter/mossfall-colony/commit/6f360e1eb6f8de438eafe879d71f72b22cb3be5c))
+* **scanner:** find the ore you choose, anywhere on the map ([#1219](https://github.com/qdderuiter/mossfall-colony/issues/1219)) ([0bd2e0e](https://github.com/qdderuiter/mossfall-colony/commit/0bd2e0e09c22103a7235d799e0064f830f9c00b5))
+* **spire:** show the broken Signal spire from the first minute ([#1200](https://github.com/qdderuiter/mossfall-colony/issues/1200)) ([46cb69d](https://github.com/qdderuiter/mossfall-colony/commit/46cb69d273dbaffe5f96ce2aa451f26b0173123f))
+* **tools:** show how far a local verify job is ([#1240](https://github.com/qdderuiter/mossfall-colony/issues/1240)) ([54b0a19](https://github.com/qdderuiter/mossfall-colony/commit/54b0a19d031dd934e2cf72d7c70f839c6a7aec41))
+* **tutorial:** run a smelter: cable it, load it, collect a plate ([#1213](https://github.com/qdderuiter/mossfall-colony/issues/1213)) ([7cdcb43](https://github.com/qdderuiter/mossfall-colony/commit/7cdcb430e59dd1f77b97d0ea7f0552e0d5f310ec))
+* **ui:** add a bottleneck view for stopped machines ([#1203](https://github.com/qdderuiter/mossfall-colony/issues/1203)) ([d23043d](https://github.com/qdderuiter/mossfall-colony/commit/d23043d5c6acd2483f8c93be5d1b76cd77091276))
+* **ui:** give the recipe book, map, trade and naming dialogs one panel style ([#1214](https://github.com/qdderuiter/mossfall-colony/issues/1214)) ([3a0ea49](https://github.com/qdderuiter/mossfall-colony/commit/3a0ea49ee181324ed2cc981c16933ee618bf9cd8))
+* **ui:** open a panel on a parked rover ([#1208](https://github.com/qdderuiter/mossfall-colony/issues/1208)) ([43addff](https://github.com/qdderuiter/mossfall-colony/commit/43addff8ece3ec4c62e97ba53c4cf7835cde2aee))
+* **ui:** open a panel on the burner generator ([#1204](https://github.com/qdderuiter/mossfall-colony/issues/1204)) ([1e18cdb](https://github.com/qdderuiter/mossfall-colony/commit/1e18cdb73b8b7ec40cd1c3b438ac741f59f83fa9))
+* **ui:** open a panel on the drone hub and drop its storage ([#1174](https://github.com/qdderuiter/mossfall-colony/issues/1174)) ([70a5c00](https://github.com/qdderuiter/mossfall-colony/commit/70a5c00f2d8fc2d3af7c49c52281abd13a4a82ab))
+* **ui:** open a panel on the garden plot ([#1189](https://github.com/qdderuiter/mossfall-colony/issues/1189)) ([74df81d](https://github.com/qdderuiter/mossfall-colony/commit/74df81d28a52982befa7221437a2988a6ca1d1ce))
+* **ui:** open a panel on the habitat, cottage and lodge ([#1196](https://github.com/qdderuiter/mossfall-colony/issues/1196)) ([da92f8c](https://github.com/qdderuiter/mossfall-colony/commit/da92f8c0461ee0e2ff22a6a828cd0e2042527ac2))
+* **ui:** open a panel on the waypoint beacon ([#1202](https://github.com/qdderuiter/mossfall-colony/issues/1202)) ([077d813](https://github.com/qdderuiter/mossfall-colony/commit/077d813d18cbf373eeb8d518ee0418816b2f3d16))
+* **ui:** open a panel on your buddy bot ([#1210](https://github.com/qdderuiter/mossfall-colony/issues/1210)) ([def87d2](https://github.com/qdderuiter/mossfall-colony/commit/def87d292d5ac9bb846e3b17147788411ac56f38))
+* **ui:** show what the crash pod holds and open a storage panel on it ([#1197](https://github.com/qdderuiter/mossfall-colony/issues/1197)) ([5511fbc](https://github.com/qdderuiter/mossfall-colony/commit/5511fbc7920da8399e7f9913328e894c3c754507))
+* **ui:** stand the build slots over the group buttons ([#1186](https://github.com/qdderuiter/mossfall-colony/issues/1186)) ([f0b1492](https://github.com/qdderuiter/mossfall-colony/commit/f0b1492c828335a6bbcf7deec9f2c7f30f100d76))
+* **weather:** call the first dust storm when the colony is ready ([#1199](https://github.com/qdderuiter/mossfall-colony/issues/1199)) ([e8422c7](https://github.com/qdderuiter/mossfall-colony/commit/e8422c7cc5fe85352ac1593409c7e4d231d66a34))
+* **world:** find the survey case to unlock the map ([#1226](https://github.com/qdderuiter/mossfall-colony/issues/1226)) ([ffd0cdc](https://github.com/qdderuiter/mossfall-colony/commit/ffd0cdc5b6c0bf94e6220a064812abe44a4e9053))
+* **world:** make the palms around a clearing real trees ([#1198](https://github.com/qdderuiter/mossfall-colony/issues/1198)) ([a992349](https://github.com/qdderuiter/mossfall-colony/commit/a9923494f3cdde8b0cf93022e3eccc48e42a8291))
+* **world:** model ruin ring and glowing grotto POIs ([#1184](https://github.com/qdderuiter/mossfall-colony/issues/1184)) ([93d1136](https://github.com/qdderuiter/mossfall-colony/commit/93d1136fc6e1557d85bfd23ea0313cad3c91e8e6))
+* **world:** model wrecked pod and old survey station POIs ([#1188](https://github.com/qdderuiter/mossfall-colony/issues/1188)) ([729696e](https://github.com/qdderuiter/mossfall-colony/commit/729696e082cd587b1fe576ff5ac566532ebbfb12))
+
+
+### Fixes
+
+* close CI retry/trigger loopholes and fix machine and world reuse bugs ([#1223](https://github.com/qdderuiter/mossfall-colony/issues/1223)) ([0fffe4c](https://github.com/qdderuiter/mossfall-colony/commit/0fffe4c6774a95e5d2c399ebd5fa860f6804b6d0))
+* **goals:** say what the first ore and wood are for ([#1183](https://github.com/qdderuiter/mossfall-colony/issues/1183)) ([2d6f6b5](https://github.com/qdderuiter/mossfall-colony/commit/2d6f6b56b04de7fdd4bd16fb196d204c7fbca0c2))
+* **net:** an upgrade press buys only the tier you saw ([#1224](https://github.com/qdderuiter/mossfall-colony/issues/1224)) ([22d3e42](https://github.com/qdderuiter/mossfall-colony/commit/22d3e42dedd127f5ff97fa24ec669ec462b85e82))
+* **tests:** clear test saves between areas so creative does not break menus ([#1195](https://github.com/qdderuiter/mossfall-colony/issues/1195)) ([07b9cfb](https://github.com/qdderuiter/mossfall-colony/commit/07b9cfbadad4d80b813478fea1c20543a8cd1c24))
+* **tests:** pass valid callables to SettingsPanel.build_into in test_remove_confirm ([#1207](https://github.com/qdderuiter/mossfall-colony/issues/1207)) ([f42c8a4](https://github.com/qdderuiter/mossfall-colony/commit/f42c8a44c7bbcb0dc9602e2a8b413c4d3763a3e8))
+* **tools:** cap local jobs across lanes and retry on a quiet PC ([#1222](https://github.com/qdderuiter/mossfall-colony/issues/1222)) ([bcb98ff](https://github.com/qdderuiter/mossfall-colony/commit/bcb98ff9e2ad91772d43340736c247010bf94727))
+* **tools:** run goal_marker when build_menu.gd changes ([#1217](https://github.com/qdderuiter/mossfall-colony/issues/1217)) ([86a2f12](https://github.com/qdderuiter/mossfall-colony/commit/86a2f12619777ca27b250c4e29d453c856aace49))
+* **ui:** show no missing-part sign on a broken Signal spire ([#1218](https://github.com/qdderuiter/mossfall-colony/issues/1218)) ([3520428](https://github.com/qdderuiter/mossfall-colony/commit/3520428b95352bf5330510cb2b325a7b08fba552))
+
+
+### Performance
+
+* **tools:** spread local job threads over all CPU cores ([#1246](https://github.com/qdderuiter/mossfall-colony/issues/1246)) ([afbcc8a](https://github.com/qdderuiter/mossfall-colony/commit/afbcc8ae9d991f45cbd5598f620754ee4d0139c9))
+* **ui:** read the build bar once per change instead of many times a frame ([#1181](https://github.com/qdderuiter/mossfall-colony/issues/1181)) ([621bacb](https://github.com/qdderuiter/mossfall-colony/commit/621bacb4d593a3b6ef4128acb9bca5d5b1ea2607))
+
+
+### Refactors
+
+* **player:** move laying a cable out of player.gd ([#1209](https://github.com/qdderuiter/mossfall-colony/issues/1209)) ([acbd640](https://github.com/qdderuiter/mossfall-colony/commit/acbd640ad3008620becbedc46e82a2567b65af1f))
+* **player:** move painting a building out of player.gd ([#1211](https://github.com/qdderuiter/mossfall-colony/issues/1211)) ([756aa25](https://github.com/qdderuiter/mossfall-colony/commit/756aa25d0c03a10ebb0df0d0f5f59b3ef19ec651))
+* **player:** move picking what to build again out of player.gd ([#1228](https://github.com/qdderuiter/mossfall-colony/issues/1228)) ([8392e4c](https://github.com/qdderuiter/mossfall-colony/commit/8392e4c33f41689be760701ce1eb92136352d1c2))
+* **player:** move removing a building out of player.gd ([#1205](https://github.com/qdderuiter/mossfall-colony/issues/1205)) ([0af6225](https://github.com/qdderuiter/mossfall-colony/commit/0af622518475622f5080cd6e32d222e3ee2fe4cd))
+* **player:** move undo out of player.gd ([#1172](https://github.com/qdderuiter/mossfall-colony/issues/1172)) ([791075f](https://github.com/qdderuiter/mossfall-colony/commit/791075f9bdc0c01e7c72e988eb5927160f6a4d9d))
+* remove dead code and share repeated code ([#1227](https://github.com/qdderuiter/mossfall-colony/issues/1227)) ([b619fef](https://github.com/qdderuiter/mossfall-colony/commit/b619fef5979b3102a1cbf591428c38962ccfe9ad))
+
+
+### Documentation
+
+* **art:** add owner-approved mockups for 13 tickets ([#1216](https://github.com/qdderuiter/mossfall-colony/issues/1216)) ([5d483e1](https://github.com/qdderuiter/mossfall-colony/commit/5d483e1c19f57b4ceeaa8756cdb1ca813cb814c9))
+* **art:** add the owner-approved map mockup ([#1242](https://github.com/qdderuiter/mossfall-colony/issues/1242)) ([71958c0](https://github.com/qdderuiter/mossfall-colony/commit/71958c0522e0f019c3d912c3365a47a233a80cf5))
+* **art:** mockups for ruin ring and glowing grotto ([#333](https://github.com/qdderuiter/mossfall-colony/issues/333)) ([#1176](https://github.com/qdderuiter/mossfall-colony/issues/1176)) ([f9b9cea](https://github.com/qdderuiter/mossfall-colony/commit/f9b9ceaea2eae9446e46f7f5f89f07e52f0d5e95))
+* **art:** mockups for wrecked pod and old survey station ([#332](https://github.com/qdderuiter/mossfall-colony/issues/332)) ([#1175](https://github.com/qdderuiter/mossfall-colony/issues/1175)) ([9b61997](https://github.com/qdderuiter/mossfall-colony/commit/9b61997df99a8a970e8ed3be6e5b909732ff05c8))
+* run the affected test areas before pushing from the owner's PC ([#1187](https://github.com/qdderuiter/mossfall-colony/issues/1187)) ([9535311](https://github.com/qdderuiter/mossfall-colony/commit/95353114482c988d379c3a9512161077b4c2eb23))
+* **verify:** refresh the feature map for panels, warning signs and the goal line ([#1193](https://github.com/qdderuiter/mossfall-colony/issues/1193)) ([c818599](https://github.com/qdderuiter/mossfall-colony/commit/c818599f6adadb8e3a79071d042a808331b28d7c))
+* **workflow:** auto-draft, implement, and finish discovered bug fixes ([#1191](https://github.com/qdderuiter/mossfall-colony/issues/1191)) ([32d936d](https://github.com/qdderuiter/mossfall-colony/commit/32d936d7f9be94fb46c8a0a43f7e54b67057a865))
+
 ## [1.6.0](https://github.com/qdderuiter/mossfall-colony/compare/v1.5.0...v1.6.0) (2026-12-25)
 
 
