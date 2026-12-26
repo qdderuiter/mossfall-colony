@@ -483,6 +483,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
     "scripts/features/layout_copy/layout_copy.gd",
+    "scripts/features/ore_picker/ore_screen.gd",
     "scripts/features/tuning/tuning.gd",
     "scripts/features/tuning/tuning_panel.gd",
     "scripts/net/building_stream.gd",

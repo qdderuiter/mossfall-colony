@@ -104,6 +104,7 @@ Names follow an Xbox pad. Buttons are fixed.
 | RB / LB | Next / previous: building while placing, group tab in the build menu, and the Q / E actions on what you face |
 | Left trigger | Name the sign post, crate, silo or beacon you face |
 | Right trigger | Scanner pulse |
+| View (Back) | Choose the ore the scanner points to |
 | D-pad left | Colony log |
 | D-pad up | World map |
 | D-pad down | Load what you face |
