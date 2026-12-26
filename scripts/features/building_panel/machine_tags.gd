@@ -5,7 +5,7 @@ extends Control
 ## its name tags around `rects()`.
 
 const GAP_M := 0.5  # metres between the tag and the lamp over the machine
-const BUDDY_TAG_M := StopgapViews.BUDDY_ALT_M + StopgapViews.BUDDY_R_M + GAP_M  # over the hovering bot
+const BUDDY_TAG_M := StopgapViews.BUDDY_TOP_M + GAP_M  # over the hovering bot
 
 var pod_contents := PodContents.new()
 var _tags: Array[MachineTag] = []

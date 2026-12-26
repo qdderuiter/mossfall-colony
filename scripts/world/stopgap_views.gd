@@ -53,16 +53,10 @@ const SCANNER_LENS_EMIT_BASE := 0.9  # front lens emission at rest before upgrad
 const SCANNER_BODY_COLOR := Color(0.18, 0.27, 0.33)
 const SCANNER_SCREEN_COLOR := Color(0.28, 0.94, 0.88)
 const SCANNER_LENS_COLOR := Color(0.60, 0.90, 1.00)
-const BUDDY_ALT_M := 1.1  # height (m) the buddy bot hovers above the ground
-const BUDDY_R_M := 0.22  # radius (m) of the stand-in body until the model (#264) lands
-const BUDDY_EYE_R_M := 0.08  # radius (m) of its eye
-const BUDDY_BOB_M := 0.07  # idle bob height (m)
-const BUDDY_BOB_RATE := 3.0  # idle bob speed (radians per second)
-const BUDDY_HAPPY_BOB := 3.0  # times bigger and faster while it celebrates a goal
-const BUDDY_SHIVER_M := 0.04  # sideways shake (m) in a storm
-const BUDDY_SHIVER_RATE := 40.0  # shake speed (radians per second)
-const BUDDY_BODY := Color(0.95, 0.60, 0.35)
-const BUDDY_EYE := Color(0.3, 0.85, 1.0)
+const BUDDY_MODEL := "res://assets/models/characters/buddy_bot.glb"
+const BUDDY_LIFT_M := 0.5  # height (m) of the model's ground pivot, so the bot flies over crates and low machines
+const BUDDY_TOP_M := BUDDY_LIFT_M + 1.34  # height (m) of its pack handle at the top of the bob
+const BUDDY_HAPPY_SPEED := 3.0  # times faster it bobs while it celebrates a goal
 
 var world: World
 var terrain: TerrainView
@@ -74,7 +68,7 @@ var _view_fwd := Vector3.FORWARD  # ground direction the camera looks along
 var _settlers := {}  # Settler -> {model, anim}
 var _players := {}  # Player -> {model, picks, anim, motion, ghost}
 var _floats := {}  # Player -> MeshInstance3D: the fishing float
-var _buddies := {}  # Player -> Node3D: the buddy bot
+var _buddies := {}  # Player -> {model, anim}: the buddy bot
 var yard: ColonyYard  # the shared soil under all buildings
 
 
@@ -217,7 +211,7 @@ func remove_player(p: Player) -> void:
 	(v.rover as Node).queue_free()
 	_players.erase(p)
 	if _buddies.has(p):
-		(_buddies[p] as Node3D).queue_free()
+		(_buddies[p].model as Node3D).queue_free()
 		_buddies.erase(p)
 
 
@@ -421,37 +415,37 @@ func _run_animation(ap: AnimationPlayer) -> bool:
 	return not paused
 
 
-## A hovering stand-in for the player's buddy bot: it bobs, bounces for a goal and shivers in a storm.
+## The player's buddy bot: its happy clip bobs, faster for a goal, and its shiver clip plays in a storm.
 func _sync_buddy(p: Player) -> void:
 	if p.buddy == null:
 		if _buddies.has(p):
-			(_buddies[p] as Node3D).queue_free()
+			(_buddies[p].model as Node3D).queue_free()
 			_buddies.erase(p)
 		return
 	if not _buddies.has(p):
 		_buddies[p] = _make_buddy()
-	var node: Node3D = _buddies[p]
+	var node: Node3D = _buddies[p].model
+	var ap: AnimationPlayer = _buddies[p].anim
 	var bot := p.buddy
-	var seconds := GameClock.anim_time  # holds still on pause, like the fishing float
-	var excite := BUDDY_HAPPY_BOB if bot.reaction() == "goal" else 1.0
-	var bob := sin(seconds * BUDDY_BOB_RATE * excite) * BUDDY_BOB_M * excite
-	var shake := sin(seconds * BUDDY_SHIVER_RATE) * BUDDY_SHIVER_M if bot.reaction() == "storm" else 0.0
+	var reaction := bot.reaction()
+	if _run_animation(ap):
+		ap.play("shiver" if reaction == "storm" else "happy")
+		if reaction == "goal":
+			ap.speed_scale = BUDDY_HAPPY_SPEED
 	var px := bot.global_position
-	node.position = Space.to_3d(px, terrain.height_at_px(px) + BUDDY_ALT_M + bob) + Vector3(shake, 0, 0)
+	node.position = Space.to_3d(px, maxf(terrain.height_at_px(px), 0.0) + BUDDY_LIFT_M)
 	if bot.velocity.length() > MOVE_SPEED_MIN:
 		node.rotation.y = atan2(bot.velocity.x, bot.velocity.y)
 
 
-## A round body with one eye on its +Z face (the front).
-func _make_buddy() -> Node3D:
-	var root := Node3D.new()
-	root.name = "BuddyBot"
-	root.add_child(ModelLoader.ball(BUDDY_R_M, BUDDY_BODY))
-	var eye := ModelLoader.ball(BUDDY_EYE_R_M, BUDDY_EYE)
-	eye.position.z = BUDDY_R_M
-	root.add_child(eye)
-	add_child(root)
-	return root
+func _make_buddy() -> Dictionary:
+	var model := ModelLoader.instance(BUDDY_MODEL)
+	model.name = "BuddyBot"
+	add_child(model)
+	var ap := ModelLoader.find_animation_player(model)
+	for clip in ap.get_animation_list():
+		ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	return {"model": model, "anim": ap}
 
 
 ## The float of a player's fishing line: it bobs on the water, and dips under on a bite.
