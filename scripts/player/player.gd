@@ -64,7 +64,6 @@ var build_state := BuildState.NONE
 var placing_id := ""
 var placing_from_menu := false  # picked in the build bar: cancel goes back to it
 var placing_rot := 0  # quarter turns of the building being placed
-var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var payment := BuildPayment.new(self)
 var undo := BuildUndo.new(self)
 var cable := CableLaying.new(self)
@@ -81,6 +80,10 @@ var paint_color: String:  # the active swatch, see BuildingPaint
 		return paint.swatch
 	set(hex):
 		paint.swatch = hex
+var picking := BuildPicking.new(self)
+var recent_buildings: Array[String]:  # behind the hotbar, see BuildPicking
+	get:
+		return picking.recent
 var layouts := LayoutCopy.new(self)
 var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
@@ -814,53 +817,16 @@ func start_painting(hex: String) -> void:
 	paint.start(hex)
 
 
-## Moves `id` to the front of the recent buildings, dropping the oldest past HOTBAR_SIZE.
 func remember_building(id: String) -> void:
-	recent_buildings.erase(id)
-	recent_buildings.push_front(id)
-	if recent_buildings.size() > HOTBAR_SIZE:
-		recent_buildings.pop_back()
+	picking.remember(id)
 
 
-## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
-## starts placing, as in the build dock, and says what is missing. A client starts when the host answers.
 func use_hotbar(slot: int) -> void:
-	if GameSession.menu_open or log_open or screen is BuildingScreen or slot >= recent_buildings.size():
-		return
-	if ask_host(Requests.Act.HOTBAR, [slot]):
-		return
-	var id := recent_buildings[slot]
-	start_placing(id)
-	var missing := Buildings.missing_text(id, inventory, count_sources())
-	if missing != "":
-		message.emit(missing)
+	picking.use_hotbar(slot)
 
 
-## The building the copy key picks, null when there is none: the one under the mouse if it moved since this player
-## last walked, else, while placing or pasting, the one under the placement cursor.
 func pipette_target() -> Building:
-	if world == null or build_state == BuildState.MENU or build_state == BuildState.PAINTING:
-		return null
-	var cam := get_viewport().get_camera_3d()
-	var cell := NO_CELL
-	if _pointer_at != NO_POINTER and cam != null:
-		cell = CameraRig.mouse_cell(cam, world, _pointer_at, global_position)
-	if cell == NO_CELL and build_state != BuildState.NONE:
-		# while placing, what is aimed at (mouse or faced cell), not the middle of a footprint shifted ahead of it
-		cell = pick_cursor(_input_frame.cursor_cell) if build_state == BuildState.PLACING else cursor_cell
-	return world.building_at(cell) if cell != NO_CELL else null
-
-
-## Starts placing another `b`, turned the same way. A drill or home tier gives the building it grows from.
-func pipette(b: Building) -> void:
-	var id := Blueprint.base_id(b.id)
-	if not Buildings.menu_ids().has(id):
-		message.emit("The %s can't be built" % Buildings.def(b.id).name.to_lower())
-		return
-	start_placing(id)
-	placing_rot = b.rot if Buildings.is_rotatable(id) else 0
-	if id != b.id:
-		message.emit("Placing a %s: %s is an upgrade" % [Buildings.def(id).name, Buildings.def(b.id).name])
+	return picking.pipette_target()
 
 
 ## Top-left cell of the layout being pasted.
@@ -917,7 +883,7 @@ func _process_build_input(delta: float) -> void:
 	if _input_frame.pressed.has("copy") and not _input_frame.pressed.has("item_prev"):  # a pad's bumper is both
 		var target := pipette_target()
 		if target != null:
-			pipette(target)
+			picking.pipette(target)
 			return
 	match build_state:
 		BuildState.MENU:

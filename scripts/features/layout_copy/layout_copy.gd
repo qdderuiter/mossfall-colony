@@ -34,7 +34,7 @@ func process_mouse(frame: PlayerInput) -> bool:
 	if frame.mouse_middle_pressed:
 		var b := player.world.building_at(frame.cursor_cell)
 		if b != null:
-			player.pipette(b)
+			player.picking.pipette(b)
 		return true
 	return false
 
