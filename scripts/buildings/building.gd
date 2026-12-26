@@ -388,6 +388,11 @@ func prev_interact(_player: Player) -> String:
 	return ""
 
 
+## What one upgrade press buys here now, "" for nothing. A press names it, so that it buys only what its player saw.
+func next_upgrade() -> String:
+	return Buildings.upgrade_of(id).get("to", "")
+
+
 ## What Q would upgrade here, for the upgrade card: {} or {"title", "cost" (as charged), "blocked" (why not, or "")}.
 func upgrade_offer(_player: Player) -> Dictionary:
 	var up := Buildings.upgrade_of(id)

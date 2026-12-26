@@ -83,6 +83,7 @@ func sync() -> void:
 	if screen != _screen or screen.view != _view:
 		_open(screen)
 	page.refresh()
+	_note_offer()
 	# empty, it would still take its gap and hold Close off the corner
 	_foot_right.visible = _foot_right.get_children().any(func(b: Control) -> bool: return b.visible)
 	_icon.texture = icons.icon_for(screen.icon_id())
@@ -113,6 +114,18 @@ func _open(screen: BuildingScreen) -> void:
 		_adopt(button)
 	var first := page.first_focus(left_view)
 	focus_on(first if first != null else close_button)
+
+
+## Remembers what the Upgrade button now stands for. When that changes, by either player, the focus leaves the button,
+## so that one more use press doesn't buy what nobody chose.
+func _note_offer() -> void:
+	var offered := _screen.building.next_upgrade() if _screen.building != null else ""
+	if offered == _screen.offered:
+		return
+	_screen.offered = offered
+	if page.upgrade != null and focused == page.upgrade.button:
+		var next := page.focus_after(focused)
+		focus_on(next if next != null else close_button)
 
 
 func _drop_page() -> void:

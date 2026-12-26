@@ -7,6 +7,7 @@ const PAUSED := "The game is paused"  # why taking and loading wait
 
 var building: Building
 var view := ""  # which of its pages shows; the panel builds the page again when it changes
+var offered := ""  # Building.next_upgrade as the panel last showed it: what an upgrade press here buys
 
 
 func _init(owner: Player, b: Building) -> void:
@@ -59,7 +60,9 @@ func use_stack(_slot: int) -> void:
 
 ## What the `key` action does to the building while the panel is open, as when the player stands in front of it.
 func press_key(key: String, shift := false) -> void:
-	var text := PAUSED if GameClock.is_paused() else player.press_on(building, key, shift)
+	var text := PAUSED if GameClock.is_paused() \
+		else player.buy_upgrade(building, offered) if key == "prev" and offered != "" \
+		else player.press_on(building, key, shift)
 	if text != "":
 		player.message.emit(text)
 

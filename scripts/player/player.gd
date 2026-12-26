@@ -1082,7 +1082,9 @@ func _press_on_host() -> void:
 		return
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
-	if b != null and BUILDING_KEYS.any(keys.has):
+	if b != null and keys.has("prev") and not keys.has("use") and not keys.has("next") and b.next_upgrade() != "":
+		buy_upgrade(b, b.next_upgrade())
+	elif b != null and BUILDING_KEYS.any(keys.has):
 		if keys.has("use") and (b is Machine or b is Drill) and b.has_output() and not has_just_taken(b):
 			note_take(b)  # the host takes it; this side knows what the next use does
 		ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
@@ -1135,6 +1137,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 ## What the `key` action ("use", "next", "prev", "load" or "name") does to `b`, as a short message ("" when it does nothing
 ## by itself, and on a co-op client, whose host sends the message).
 func press_on(b: Building, key: String, shift := false) -> String:
+	if key == "prev" and b.next_upgrade() != "":
+		# a remote player's upgrade arrives as Act.UPGRADE, with the tier it saw: a bare key buys nothing
+		return "" if remote else buy_upgrade(b, b.next_upgrade())
 	if ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
 		return ""
 	match key:
@@ -1155,6 +1160,14 @@ func press_on(b: Building, key: String, shift := false) -> String:
 			if b.can_name():
 				open_name_editor(b)
 	return ""
+
+
+## Buys `seen`, what Building.next_upgrade gave when the player looked at `b`, as a short message. Nothing when `b` has
+## moved on since. A co-op client asks the host.
+func buy_upgrade(b: Building, seen: String) -> String:
+	if ask_host(Requests.Act.UPGRADE, [b.cell, seen]) or b.next_upgrade() != seen:
+		return ""
+	return b.prev_interact(self)
 
 
 func open_name_editor(b: Building) -> void:
