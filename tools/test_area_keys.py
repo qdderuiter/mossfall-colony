@@ -341,6 +341,11 @@ class CiJobsTests(unittest.TestCase):
     def test_smoke_runs_alone_when_only_smoke_did_not_pass(self):
         self.assertEqual(self.left(self.FULL, {"smoke"}), [{"name": "core-1", "args": "area=smoke"}])
 
+    def test_smoke_only_selection_is_skipped_when_smoke_passed(self):
+        jobs = [{"name": "affected", "args": "area=smoke"}]
+        self.assertEqual(self.left(jobs, set()), [])
+        self.assertEqual(self.left(jobs, {"smoke"}), jobs)
+
     def test_tier_with_areas_that_passed_takes_fewer_shards_and_the_others_stay_whole(self):
         some = set(sorted(self.areas_in("features"))[::2])
         jobs = self.left(self.FULL, some | self.areas_in("core"))

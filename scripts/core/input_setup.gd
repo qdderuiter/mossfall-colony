@@ -4,11 +4,11 @@ extends Node
 ## Keyboard keys can be rebound (see `rebind`). A key is a physical keycode plus modifier mask,
 ## e.g. KEY_MASK_CTRL | KEY_1; the changed ones live in `GameSettings.key_bindings`.
 
-const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "quick_stack", "fish", "slow", "scan", "copy"]
+const ACTIONS := ["up", "down", "left", "right", "use", "build", "next", "prev", "demolish", "rotate", "cancel", "undo", "load", "quick_stack", "fish", "slow", "scan", "copy", "scan_ore"]
 
 const KEYBOARD := {"up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "use": KEY_SPACE, "build": KEY_B,
 	"next": KEY_E, "prev": KEY_Q, "demolish": KEY_X, "rotate": KEY_R, "cancel": KEY_ESCAPE, "undo": KEY_U,
-	"load": KEY_F, "quick_stack": KEY_T, "fish": KEY_Y, "slow": KEY_SHIFT, "scan": KEY_TAB, "copy": KEY_C}
+	"load": KEY_F, "quick_stack": KEY_T, "fish": KEY_Y, "slow": KEY_SHIFT, "scan": KEY_TAB, "copy": KEY_C, "scan_ore": KEY_I}
 
 ## Gamepad buttons, the same for every player. "next"/"prev" also switch menu tabs. A pad has no
 ## slow-walk button: tilting the stick lightly walks slowly.
@@ -17,6 +17,7 @@ const PAD_BUTTONS := {
 	"prev": JOY_BUTTON_LEFT_SHOULDER, "demolish": JOY_BUTTON_X, "undo": JOY_BUTTON_LEFT_STICK,
 	"load": JOY_BUTTON_DPAD_DOWN, "fish": JOY_BUTTON_DPAD_RIGHT, "rotate": JOY_BUTTON_RIGHT_STICK,
 	"cancel": JOY_BUTTON_B, "copy": JOY_BUTTON_LEFT_SHOULDER,  # shares LB with "prev": a building to copy wins
+	"scan_ore": JOY_BUTTON_BACK,  # View
 }
 
 ## Actions only a pad has, so they stay out of ACTIONS (and the Controls tab): the right stick aims,
@@ -47,6 +48,7 @@ const FINGER_TIP := Vector2(18.8, 4.4)
 ## Shared pause, overlay and camera actions and their default keys.
 const SHARED_KEYS := {
 	"game_pause": KEY_P, "toggle_help": KEY_H, "toggle_zones": KEY_Z, "toggle_names": KEY_N,
+	"toggle_bottlenecks": KEY_O,
 	"toggle_log": KEY_L, "toggle_goal": KEY_J, "toggle_stats": KEY_G, "toggle_recipe_book": KEY_K, "toggle_world_map": KEY_M,
 	"quick_save": KEY_F5, "quick_load": KEY_F9, "camera_rotate_left": KEY_Q, "camera_rotate_right": KEY_E,
 	"photo_mode": KEY_F12, "creative_tools": KEY_F1, "paste_layout": KEY_V,  # Ctrl+V pastes too: extra modifiers do not matter

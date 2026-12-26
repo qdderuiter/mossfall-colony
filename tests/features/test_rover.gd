@@ -1,5 +1,7 @@
-extends "res://tests/test_base.gd"
-## The rover (#197): building it, driving it, what stops it, its trunk, the camera and the headlights.
+extends "res://tests/features/test_building_panel.gd"
+## The rover (#197): building it, driving it, what stops it, its trunk, the camera and the headlights. And its panel
+## (#1128), one test for each acceptance criterion, driven with real keys, pad buttons and clicks; the co-op presses are
+## in test_requests.
 
 const DT := 1.0 / 60.0
 const STRIP := Vector2i(26, 3)  # open land long enough for the drives below
@@ -7,11 +9,158 @@ const PACE_TICKS := 40  # ticks to reach full speed (the rover needs 24)
 const CAMERA_TICKS := 90
 const NOON := 12.0
 const DUSK := 20.0  # hour: the light is half gone
+const WOOD := "wood"
+const SALT := "salt"
+
+var _rover: Rover
 
 
 func run() -> bool:
 	await _test_rover()
+	await _test_panel()
 	return true
+
+
+func _test_panel() -> void:
+	print("Rover panel")
+	_main = await _fresh_run()
+	ControlHints.pad_in_use = false  # an earlier area's pad presses would turn the key caps into button names
+	_world = _main.world
+	_player = _main.get_node("Logic/Objects/Player1")
+	_panel = _player.building_panel
+	_main.coop.pads.assign([PAD])
+	_main.coop.devices.erase(1)
+	_main.coop.adopt(_player)
+	_player.message.connect(func(text: String) -> void: _said.append(text))
+	for item: String in [WOOD, SALT, Rover.KIT]:
+		_world.note_item(item)
+	GameClock.set_speed_index(1)
+	await _test_opens()
+	await _test_drive_and_get_out()
+	await _test_trunk()
+	await _test_store_and_take_all()
+	await _test_panel_inputs()
+	_main.queue_free()
+	await get_tree().process_frame
+
+
+## A newly parked rover with an empty trunk, a player with an empty bag in front of it, and nothing open.
+func _fresh_rover() -> void:
+	_player.screen = null
+	_player.rover.set_record(_player, {})
+	_player.inventory.clear()
+	_player.removal_cell = Player.NO_CELL
+	var old := _world.find_building(Rover.ID)
+	if old != null:
+		_world.remove_building(old.cell)
+	var near := _world.find_building("crash_pod").cell + Vector2i(8, 8)
+	_rover = _world.place_building(Rover.ID, _spot_near(_world, Rover.ID, near)) as Rover
+	_said.clear()
+	for side: Vector2i in [Vector2i.LEFT, Vector2i.UP]:
+		if _world.colony.is_open(_rover.cell + side):
+			_player.global_position = _world.center_of(_rover.cell + side)
+			_player.facing = Vector2(-side)
+			break
+	await _frames(3)
+
+
+func _show_rover() -> RoverPage:
+	RoverScreen.open(_player, _rover)
+	await _frames(2)
+	return _panel.page as RoverPage
+
+
+func _test_opens() -> void:
+	await _fresh_rover()
+	var tag: MachineTag = _main.hud.machine_tags.tag(0)
+	var words := _texts(tag) if tag != null else ([] as Array[String])
+	var chip: String = _main.hud.prompt_chip(_world, _rover.cell)
+	await _tap("use")
+	var opened := _player.panel_building == _rover and _panel.visible and not _player.rover.is_driving()
+	var hidden := tag != null and not tag.action.is_visible_in_tree()
+	check(words == [_key_name("use"), "Open"] and chip == "" and opened and hidden,
+		"use: pressing use on a parked rover opens its panel, and the tag above it says Open (%s)" % [[words, chip, opened, hidden]])
+
+
+func _test_drive_and_get_out() -> void:
+	await _fresh_rover()
+	await _tap("use")
+	var page := _panel.page as RoverPage
+	var focused := page != null and _panel.focused == page.drive_button
+	var amber := page != null and _panel._buttons().filter(func(b: PanelButton) -> bool: return b.kind == PanelButton.Kind.MAIN) == [page.drive_button]
+	await _tap("use")
+	var drives := _player.rover.is_driving() and _player.screen == null and not _panel.visible
+	check(focused and amber and drives,
+		"drive: Drive has the focus when the panel opens, so pressing use twice drives off (%s)" % [[focused, amber, drives]])
+	await _frames(3)
+	await _tap("use")
+	var out := not _player.rover.is_driving() and _player.screen == null and _world.find_building(Rover.ID) != null
+	check(drives and out, "get out: while you drive, one press of use still gets you out (%s)" % [[drives, out]])
+
+
+func _test_trunk() -> void:
+	await _fresh_rover()
+	_rover.storage.add(WOOD, 5)
+	_rover.storage.add(SALT, 7)
+	var page := await _show_rover()
+	var shown := page.slot_tiles.filter(func(t: ItemTile) -> bool: return t.is_visible_in_tree()).size()
+	await _press_with_mouse(page.slot_tiles[1])
+	var took := _player.inventory.count(SALT) == 7 and _rover.storage.count(SALT) == 0 and _rover.storage.count(WOOD) == 5 \
+		and _player.inventory.count(WOOD) == 0
+	var bar: InventoryBar = _main.hud.bars[0]
+	_click(bar.get_global_rect().position + bar.slot_rect(0).get_center())
+	await _frames(1)
+	var stored := _rover.storage.count(SALT) == 7 and _player.inventory.count(SALT) == 0
+	check(shown == 16 and took and stored,
+		"trunk: the panel shows all 16 slots; pressing a stack takes only that stack, and pressing one in the bag stores it (%s)" % [[shown, took, stored]])
+
+
+func _test_store_and_take_all() -> void:
+	await _fresh_rover()
+	var stack: int = Inventory.STACK_MAX
+	for i in _rover.storage.slots.size():  # room for 4 wood and nothing else
+		_rover.storage.slots[i] = {"id": WOOD if i == 0 else SALT, "count": stack - 4 if i == 0 else stack}
+	_player.inventory.add(WOOD, 10)
+	var page := await _show_rover()
+	var under := page.store_button.get_global_rect().position.y >= page.slot_tiles[15].get_global_rect().end.y \
+		and page.take_button.get_global_rect().position.y >= page.slot_tiles[15].get_global_rect().end.y
+	await _press_with_mouse(page.store_button)
+	var stored := _rover.storage.count(WOOD) == stack and _player.inventory.count(WOOD) == 6
+	for i in _player.inventory.slots.size():  # room for 4 wood again
+		_player.inventory.slots[i] = {"id": WOOD if i == 0 else SALT, "count": stack - 4 if i == 0 else stack}
+	await _frames(1)
+	await _press_with_mouse(page.take_button)
+	var taken := _player.inventory.count(WOOD) == stack and _rover.storage.count(WOOD) == stack - 4 \
+		and _rover.storage.count(SALT) == stack * 15
+	check(under and stored and taken,
+		"store all and take all: both are buttons under the trunk, and what does not fit stays where it was (%s)" % [[under, stored, taken]])
+
+
+func _test_panel_inputs() -> void:
+	for how: String in ["mouse", "keyboard", "gamepad"]:
+		var failed: Array[String] = []
+		for id: String in ["drive", "stack", "store", "take", "remove", "close"]:
+			await _fresh_rover()
+			_rover.storage.add(SALT, 2)
+			_player.inventory.add(WOOD, 3)
+			var page := await _show_rover()
+			var button: PanelButton = {"drive": page.drive_button, "stack": page.slot_tiles[0], "store": page.store_button,
+				"take": page.take_button, "remove": _panel._foot_left.get_child(0), "close": _panel.close_button}[id]
+			var is_reached := true
+			if how == "mouse":
+				await _press_with_mouse(button)
+			else:
+				is_reached = await _press_with_keys(button, how == "gamepad")
+			var done: bool = _player.rover.is_driving() if id == "drive" \
+				else _player.inventory.count(SALT) == 2 if id in ["stack", "take"] \
+				else _rover.storage.count(WOOD) == 3 if id == "store" \
+				else _player.removal_cell == _rover.cell if id == "remove" \
+				else _player.screen == null
+			if not (is_reached and done):
+				failed.append("%s (%s)" % [id, is_reached])
+			_player.removal_cell = Player.NO_CELL
+		check(failed.is_empty(), "input (%s): Drive, a trunk stack, Store all, Take all, Remove and Close all work (%s)" % [how, failed])
+	_player.screen = null
 
 
 func _test_rover() -> void:
@@ -44,6 +193,7 @@ func _test_rover() -> void:
 		and built is Rover and built.size == Vector2i(2, 2) and p.inventory.count("rover_kit") == 0,
 		"a fabricator kit (2 frames, 1 circuit, 1 power cell) builds the 2x2 rover")
 	_tick(p, Vector2.ZERO)  # picks the faced cell
+	_tick(p, Vector2.ZERO, "use")  # opens the panel, with the focus on Drive
 	_tick(p, Vector2.ZERO, "use")
 	var entered := p.rover.is_driving() and world.building_at(spot) == null
 	var start := p.global_position
@@ -54,7 +204,7 @@ func _test_rover() -> void:
 	var parked := world.find_building(Rover.ID)
 	check(entered and driven > World.TILE * 3 and not p.rover.is_driving() and parked != null
 		and parked.cells().has(p.target_cell) and world.building_at(world.cell_of(p.global_position)) == null,
-		"Use gets in, the move keys drive (%.0f px) and Use gets out beside it" % driven)
+		"Use twice gets in, the move keys drive (%.0f px) and Use gets out beside it" % driven)
 
 	# Speed against walking on the same ground, grass and then road.
 	var walk := _top_speed(p, world.center_of(strip + Vector2i(1, 2)))

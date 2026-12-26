@@ -1,5 +1,5 @@
 extends "res://tests/features/test_building_panel.gd"
-## The panel of a crate or silo (#1119), driven with real keys, pad buttons and clicks.
+## The panel of a crate, silo or the crash pod (#1119, #1179), driven with real keys, pad buttons and clicks.
 ## One test for each acceptance criterion; the co-op presses are in test_requests.
 
 const WOOD := "wood"
@@ -32,6 +32,8 @@ func run() -> bool:
 	await _test_filter()
 	await _test_name_and_icon()
 	await _test_silo()
+	await _test_pod_contents()
+	await _test_pod_panel()
 	await _test_inputs()
 	await _test_keys_and_pause()
 	_main.queue_free()
@@ -253,6 +255,62 @@ func _test_silo() -> void:
 	window.size = saved_size
 	check(bad.is_empty(), "silo: the panel shows all 24 slots and stays clear of the goal line, inventory bar and minimap (top and px to scroll: %s) (%s)" % [tops, bad])
 	_world.remove_building(silo.cell)
+
+
+## The pod and what stands over it: a player beside it, nothing open, an empty bag.
+func _at_pod() -> StorageScreen.CRATE:
+	var pod := _world.find_building("crash_pod") as StorageScreen.CRATE
+	await _fresh(pod)
+	return pod
+
+
+func _test_pod_contents() -> void:
+	var pod := await _at_pod()
+	pod.storage.add(WOOD, 12)
+	pod.storage.add(SALT, 4)
+	await _frames(2)
+	var over: PodContents = _main.hud.machine_tags.pod_contents
+	var tag: MachineTag = _main.hud.machine_tags.tag(0)
+	var shown := over.visible and _texts(over) == ["12", "4"] and over.pair_of(WOOD) != null and over.pair_of(SALT) != null \
+		and over.get_rect().end.y <= tag.position.y
+	await get_tree().create_timer(PodContents.POP_SECONDS * 2.0).timeout
+	var steady := over.pair_of(WOOD).offset_transform_scale == Vector2.ONE
+	pod.storage.add(WOOD, 4)  # what a drone does when it drops a load off
+	await _frames(2)
+	var jumped := _texts(over) == ["16", "4"] and over.pair_of(WOOD).offset_transform_scale.x > 1.0 and over.pair_of(SALT).offset_transform_scale == Vector2.ONE
+	var near := _player.global_position
+	_player.global_position = near + Vector2(World.TILE * 20, 0)
+	await _frames(2)
+	var gone := not over.visible
+	pod.storage.add(WOOD, 4)
+	_player.global_position = near
+	await _frames(2)
+	var quiet := over.visible and over.pair_of(WOOD).offset_transform_scale == Vector2.ONE
+	check(shown and steady and jumped and gone and quiet,
+		"pod contents: every item's icon and count stand above the pod while near, and the count jumps on a delivery (%s)"
+		% [[shown, steady, jumped, gone, quiet]])
+	pod.storage.clear()
+	await _frames(2)
+	check(not over.visible, "pod contents: nothing stands over an empty pod")
+
+
+func _test_pod_panel() -> void:
+	var pod := await _at_pod()
+	pod.storage.add(WOOD, 5)
+	await _frames(1)
+	await _tap("use")
+	var page := _panel.page as StoragePage
+	var opened := _player.panel_building == pod and pod.storage.count(WOOD) == 5 and _player.inventory.count(WOOD) == 0
+	var row := page.take_button.get_parent().get_children().map(func(b: PanelButton) -> String: return b.text) if page != null else []
+	var buttons := _panel._buttons().map(func(b: PanelButton) -> String: return b.text)
+	await _frames(1)
+	check(opened and row == ["Store matching", "Store all", "Take all"] and buttons.has("Close")
+		and not _main.hud.machine_tags.pod_contents.visible,
+		"pod panel: use opens the crate panel and leaves the items in the pod (%s, %s)" % [opened, row])
+	check(not buttons.has("Rename") and not buttons.has("Remove") and _texts(page).has("Drones fill this pod"),
+		"pod panel: no Rename button, and no Remove for a building that stays (%s)" % [buttons])
+	_player.screen = null
+	pod.storage.clear()
 
 
 func _test_inputs() -> void:

@@ -173,6 +173,7 @@ var colony_palette: int = 0
 func build(p_gen: WorldGen, prepared_view: TerrainView = null, frames: SceneTree = null) -> void:
 	gen = p_gen
 	Weather.world_seed = gen.seed_value
+	Weather.called = Weather.new_run_calls.duplicate()
 	_set_up_parts(Setup.BEFORE_MAP)
 	BootClock.step("world parts")
 	await _build_water_collision(frames)
@@ -582,7 +583,7 @@ func snapshot() -> Dictionary:
 		"purity": not gen.flat_purity,  # saves without this key are from before purity: all normal
 		"drone_cargo": _drone_cargo_list(), "deposits": _deposit_changes(), "pickups": drops, "goals": goals.to_save() if goals != null else {},
 		"stats": stats.to_save() if stats != null else {},
-		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded,
+		"weather": {"seen": weather_seen.duplicate(), "dialog_seen": weather_dialog_seen.keys(), "meteors": _meteor_list(), "craters": _crater_list(), "comet_reward": _comet_rewarded, "called": Weather.called.duplicate(),
 			"sky_drops": sky_drops.to_save(), "sky_fallen": sky_drops.fallen.duplicate()},
 		"caught_fish": caught_fish.keys(),
 		"prospected": prospected.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, prospected[c]])}
@@ -913,6 +914,7 @@ func restore(d: Dictionary) -> void:
 	_comet_rewarded = int(d.get("weather", {}).get("comet_reward", -1))  # older saves have none
 	sky_drops.from_save(d.get("weather", {}))  # older saves have none: their meteor deposits stay
 	_rain_hour = -1
+	_restore_called(d.get("weather", {}))
 	_weather_active = Weather.active_now()  # a save made mid-storm resumes it without a second start
 	# A meteor in the air is not saved, so it falls again. Saves without the craters key had theirs land at once.
 	if "meteor_shower" in _weather_active and d.get("weather", {}).has("craters"):
@@ -928,6 +930,28 @@ func restore(d: Dictionary) -> void:
 	if goals != null:
 		goals.paused = false
 		goals.from_save(d.get("goals", {}))
+
+
+## A save from before storms were called (#932) keeps the seed's schedule once it had a dust storm, else it waits for one.
+func _restore_called(weather: Dictionary) -> void:
+	if weather.has("called"):
+		take_called(weather.called)
+		return
+	Weather.called = {}
+	var first := Weather.first_day_of(gen.seed_value, "dust_storm", GameClock.day_number())
+	var had_storm := weather_seen.has("dust_storm") \
+		or (first > 0 and Weather.start_hour("dust_storm", first) <= GameClock.absolute_hours())
+	if not had_storm:
+		Weather.called = Weather.new_run_calls.duplicate()
+
+
+## Takes over the called events of a save or of a co-op host.
+func take_called(saved: Dictionary) -> void:
+	var calls := {}
+	for id: String in saved:
+		if Weather.EVENTS.has(id):
+			calls[id] = float(saved[id])
+	Weather.called = calls
 
 
 func _restore_parts(d: Dictionary, phase: Phase) -> void:

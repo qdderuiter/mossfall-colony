@@ -96,7 +96,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity}.
+	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity, called}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -118,7 +118,8 @@ class Sections:
 		fish.sort()
 		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
-			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
+			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity(),
+			"called": Weather.called.duplicate()}
 
 	## Everything that puts a toast on the screen of the run of `main`, appended to `log` as it happens.
 	static func note_toasts(main: Node, log: Array) -> void:
@@ -264,8 +265,14 @@ class Panels:
 		var me: Player = main.coop.player(main.seat)
 		return {"dock": me.menu.visible, "placing": me.placing_id, "ghost": (main.views._players[me].ghost as BuildGhost).visible,
 			"ghost_error": me.ghost_error(), "recipes": me.panel_building.cell if me.panel_building != null else Player.NO_CELL,
-			"panel_name": me.building_panel._name.text if me.panel_building != null else "",
+			"upgrade_focused": me.building_panel.page != null and me.building_panel.page.upgrade != null
+				and me.building_panel.focused == me.building_panel.page.upgrade.button,
+			"panel_name": me.building_panel._name.text if me.screen is BuildingScreen else "",
+			"panel_state": me.building_panel.page.state_text() if me.building_panel.page != null else "",
+			"panel_texts": me.building_panel.find_children("*", "Label", true, false).filter(func(l: Label) -> bool:
+				return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text),
 			"reader": main.hud.mailbox_dialog.visible, "target": me.target_cell, "scan_range": me.scanner.pulse_range,
+			"ore": me.scanner.choice, "arrow": me.scanner.arrow_target, "marks": DepositList.marked_cells(main.world),
 			"settler_card": main.hud.settler_card.visible, "goal_hint_hidden": main.hud.goal_overlay._menu_open(),
 			"trade": me.trade_open, "mail": _mail(main), "board": me.board_open and main.hud.colony_log.visible}
 
@@ -328,6 +335,7 @@ class Panels:
 		var buttons := panel.find_children("*", "PanelButton", true, false)
 		var at := buttons.find_custom(func(b: PanelButton) -> bool:
 			return b == panel.page.get(id) or b.text == id or (b is RecipeCard and (b as RecipeCard).recipe == id))
+		panel.focus_on(buttons[at])  # as the mouse does on its way to a click
 		(buttons[at] as PanelButton).pressed.emit()
 
 	static func _edit_colony(menu: PauseMenu, colony_name: String, emblem: int, palette: int) -> void:
@@ -597,7 +605,7 @@ class Driver extends Node:
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": clock_trace.times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
-					"banner": main.hud.pause_banner_text()}
+					"banner": main.hud.pause_banner_text(), "spire_line": main.hud.goal_overlay.spire_text()}
 		_write(reply, str(args.out) + ".reply")
 
 	## What the player sees after being sent out of a run; `scene` is "" while the screen is changing.

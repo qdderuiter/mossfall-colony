@@ -51,7 +51,7 @@ func _game_values() -> Dictionary:
 func _test_tuning_defaults() -> void:
 	print("Tuning: defaults (#996)")
 	var today := {"day_length": 690, "days_per_season": 8, "walk_speed": 240, "chop_time": 1.5, "solar_power": 8,
-		"wind_power": 3, "burner_power": 10, "battery_capacity": 600, "coal_burn": 30, "drill_interval": 2.5,
+		"wind_power": 3, "burner_power": 10, "battery_capacity": 600, "coal_burn": 30, "drill_interval": 4,
 		"pump_interval": 2, "vein_interval": 1.5, "overdrive_speed": 1.5, "overdrive_power": 2.5, "drone_speed": 150,
 		"drone_load": 10, "hub_radius": 10, "truck_speed": 4, "road_bonus": 1.3, "stack_size": 50}
 	var read := _game_values()

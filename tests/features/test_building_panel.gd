@@ -41,6 +41,8 @@ func run() -> bool:
 	await _test_tag()
 	await _test_stopped()
 	await _test_signs()
+	await _test_bottleneck_view()
+	await _test_bottleneck_buildings()
 	await _test_panel_order()
 	await _test_panel_fits()
 	await _test_recipe_screen()
@@ -356,6 +358,140 @@ func _test_signs() -> void:
 	for b: Building in [missing, full, drill]:
 		_world.remove_building(b.cell)
 	await _reset()
+
+
+## The bottleneck view (#917): one key, one check per acceptance bullet.
+func _test_bottleneck_view() -> void:
+	await _reset()
+	GameClock.set_speed_index(1)
+	var lamps: StatusLamps = _main.status_lamps
+	var missing := _place("smelter") as Machine
+	var full := _place("smelter") as Machine
+	missing.set_recipe(PLATE)
+	full.set_recipe(PLATE)
+	full.inputs = {IRON: 5}
+	full.storage.add(PLATE, Machine.OUTPUT_MAX)
+	var saved := GameSettings.machine_lamps
+	GameSettings.machine_lamps = false  # the view shows its marks without the lamps too
+	_player.global_position = missing.global_position + Vector2((StatusLamps.MAX_RADIUS_CELLS + 8.0) * World.TILE, 0.0)
+	await _frames(30)
+	var nodes := lamps.find_children("*", "", true, false).size()
+	var off_before := [lamps.visible_lamp_count(), lamps.sign_tile_for(missing), lamps.sign_tile_for(full), lamps.full_mark_for(full)]
+	await _press_bottlenecks()
+	var iron := StatusLamps.icon_tile(IRON)
+	var far := lamps.sign_tile_for(missing)
+	var full_far := [lamps.sign_tile_for(full), lamps.full_mark_for(full), lamps.full_mark_for(missing)]
+	_world.power.ratio = 0.0
+	lamps.refresh()  # before the power step sets the ratio again
+	var bolt := lamps.sign_tile_for(missing)
+	_world.power.ratio = 1.0
+	check(lamps.bottlenecks and far == iron and bolt == -1,
+		"bottleneck view: the key marks a machine far off with the item it waits for, or the bolt without power (%s)" % [[far, bolt]])
+
+	await _reset()
+	_smelter.inputs = {IRON: 5}
+	_smelter.storage.add(PLATE, Machine.OUTPUT_MAX)
+	await _frames(30)
+	var tag: MachineTag = _main.hud.machine_tags.tag(0)
+	var tagged := tag != null and tag.building == _smelter and tag._full.is_visible_in_tree() and not tag._warning.is_visible_in_tree()
+	check(full_far == [StatusLamps.icon_tile(PLATE), true, false] and tagged,
+		"bottleneck view: a full output has the crate mark and a missing input does not, also on the tag (%s)" % [[full_far, tagged]])
+
+	_player.global_position = missing.global_position + Vector2((StatusLamps.MAX_RADIUS_CELLS + 8.0) * World.TILE, 0.0)
+	await _press_bottlenecks()
+	await _frames(30)
+	var off_after := [lamps.visible_lamp_count(), lamps.sign_tile_for(missing), lamps.sign_tile_for(full), lamps.full_mark_for(full)]
+	check(not lamps.bottlenecks and off_before == [0, -2, -2, false] and off_after == off_before
+		and lamps.find_children("*", "", true, false).size() == nodes,
+		"bottleneck view: off it draws nothing more and adds no node (%s, %s)" % [off_before, off_after])
+	GameSettings.machine_lamps = saved
+	for b: Building in [missing, full]:
+		_world.remove_building(b.cell)
+	await _reset()
+
+
+## The buildings besides machines and drills that can stand still (#917).
+func _test_bottleneck_buildings() -> void:
+	await _reset()
+	var lamps: StatusLamps = _main.status_lamps
+	_world.note_item("aluminium")  # unlocks the extractor
+	var vein := Vector2i(-1, -1)
+	for z: Dictionary in _world.gen.zones:
+		for dy in range(-6, 7):
+			for dx in range(-6, 7):
+				if vein.x < 0 and _world.placement_error("vein_extractor", z.centre + Vector2i(dx, dy)) == "":
+					vein = z.centre + Vector2i(dx, dy)
+	var water := Vector2i(-1, -1)
+	for x in _world.gen.grid:
+		for y in _world.gen.grid:
+			if water.x < 0 and _world.placement_error("shore_pump", Vector2i(x, y)) == "":
+				water = Vector2i(x, y)
+	var extractor := _world.place_building("vein_extractor", vein) as VeinExtractor
+	var pump := _world.place_building("shore_pump", water) as ShorePump
+	var burner := _place("burner_gen") as BurnerGen
+	var spire := _place("signal_spire") as SignalSpire
+	var hub := _place("drone_hub") as DroneHub
+	var view := func(b: Building) -> Array:
+		lamps.refresh()
+		return [lamps.sign_tile_for(b), lamps.full_mark_for(b)]
+	var none := [-2, false]
+	var bolt := [-1, false]
+	await _press_bottlenecks()
+
+	var seen := [view.call(extractor)]
+	extractor.storage.add(extractor.item_id(), VeinExtractor.CAPACITY)
+	seen.append(view.call(extractor))
+	_world.power.ratio = 0.0
+	seen.append(view.call(extractor))
+	_world.power.ratio = 1.0
+	check(seen == [none, [StatusLamps.icon_tile(extractor.item_id()), true], bolt],
+		"bottleneck view: a vein extractor shows the crate when full and the bolt without power (%s)" % [seen])
+
+	seen = [view.call(pump)]
+	pump.storage.add("water", ShorePump.CAPACITY)
+	seen.append(view.call(pump))
+	_world.power.ratio = 0.0
+	seen.append(view.call(pump))
+	_world.power.ratio = 1.0
+	check(seen == [none, [StatusLamps.icon_tile("water"), true], bolt],
+		"bottleneck view: a shore pump shows the crate when full and the bolt without power (%s)" % [seen])
+
+	seen = [view.call(burner)]
+	burner.deliver("wood", 1)
+	seen.append(view.call(burner))
+	check(seen == [[StatusLamps.icon_tile("coal"), false], none],
+		"bottleneck view: a burner without fuel shows fuel, one with fuel shows nothing (%s)" % [seen])
+
+	check(not spire.repaired and view.call(spire) == none, "bottleneck view: a broken signal spire shows no missing-part sign (%s)" % [view.call(spire)])
+
+	spire.repaired = true
+	seen = [view.call(spire)]
+	spire.delivered = SignalSpire.NEEDS.duplicate()
+	_world.power.ratio = 0.0
+	seen.append(view.call(spire))
+	_world.power.ratio = 1.0
+	check(seen == [[StatusLamps.icon_tile(str(SignalSpire.NEEDS.keys()[0])), false], bolt],
+		"bottleneck view: a repaired signal spire shows the part it misses, or the bolt without power (%s)" % [seen])
+
+	_world.power.ratio = 0.0
+	seen = [view.call(hub)]
+	await _press_bottlenecks()
+	seen.append(view.call(hub))
+	_world.power.ratio = 1.0
+	check(seen == [bolt, none], "bottleneck view: a drone hub without power shows the bolt, only in the view (%s)" % [seen])
+	for b: Building in [extractor, pump, burner, spire, hub]:
+		_world.remove_building(b.cell)
+	await _reset()
+
+
+func _press_bottlenecks() -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = InputSetup.keys_of("toggle_bottlenecks")[0] as Key
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+		await _frames(2)
 
 
 ## Every text and button on the panel from top to bottom, then left to right.

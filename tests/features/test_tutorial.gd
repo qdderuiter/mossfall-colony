@@ -8,6 +8,7 @@ const TIP_PICKS := 200  # enough random picks to meet the save tip if it could b
 const PLAYED_SLOT := 2
 const PAD := 0  # player 1's pad
 const MINE_FRAMES := 600  # 10 s at 60 fps, room for the three items
+const SMELT_FRAMES := 300  # 5 s, room for one plate
 const SCENE_CHANGE_SECONDS := 10.0
 const NEAR_ROCK_CELLS := 8.0
 const NORTH_CELLS := 5.0  # a short walk north of the start
@@ -22,6 +23,7 @@ func run() -> bool:
 	await _test_tutorial_hidden_after_playing()
 	await _test_tutorial_offered_without_playtime()
 	await _test_tutorial_teaches_controls()
+	await _test_tutorial_places_smelter_only()
 	await _test_tutorial_names_bound_controls()
 	await _test_tutorial_leaves_no_save()
 	await _test_tutorial_hides_save_tip()
@@ -189,6 +191,8 @@ func _test_tutorial_offered_without_playtime() -> void:
 
 ## The whole level with real key events.
 func _test_tutorial_teaches_controls() -> void:
+	var legacy := PowerGrid.new_world_legacy
+	PowerGrid.new_world_legacy = false  # as in the game: machines need a cable
 	var main := await _tutorial_run()
 	var level: Tutorial = main.tutorial
 	var world: World = main.world
@@ -232,29 +236,46 @@ func _test_tutorial_teaches_controls() -> void:
 	await _key("p1_use", MINE_FRAMES)
 	after.append(level.step)
 
-	var site := _find_block(world, world.cell_of(p.global_position), 3, 3)
-	p.global_position = world.center_of(site + Vector2i(0, 1))
+	# The smelter goes two cells right of the pod, so the cable runs through the cell between them.
+	var pod: Building = world.find_building("crash_pod")
+	var site := _find_pod_side(world, pod.cell)
+	p.global_position = world.center_of(site + Vector2i.DOWN)
 	p.velocity = Vector2.ZERO
+	p.facing = Vector2.UP
 	await _key("p1_build")
 	after.append(level.step)
 
-	for i in Buildings.CATEGORIES.size():
-		if p.menu.active_group() == Buildings.def(Tutorial.PRACTICE_BUILDING).category:
-			break
-		await _key("p1_next")
-	await _key("p1_use")
+	await _pick_in_dock(p, Tutorial.PRACTICE_BUILDING)
 	var picked := p.placing_id
 	await _key("p1_use")
 	after.append(level.step)
+	var smelter: Machine = world.building_at(site)
 
-	for i in 3:
-		await get_tree().physics_frame
-	var waits_for_reading := level.step == 7 and "power" in level.instruction()
+	await _frames(3)
+	var no_cable := level.step == 7 and "without a cable stops" in level.instruction() and smelter.status_state() == Building.State.NO_POWER
+	await _key("p1_cancel")  # back to the dock
+	await _pick_in_dock(p, Buildings.CABLE)
+	await _click_cell(p, pod.cell)
+	await _click_cell(p, smelter.cell)
+	after.append(level.step)
+
+	await _key("p1_cancel")
+	await _key("p1_cancel")
+	p.global_position = world.center_of(site + Vector2i.DOWN)
+	p.velocity = Vector2.ZERO
+	p.facing = Vector2.UP
+	await _frames(3)
+	var no_ore := level.step == 8
+	await _key("p1_load")
+	after.append(level.step)
+
+	var no_plate := level.step == 9 and p.inventory.count("iron_plate") == 0
+	await _frames(SMELT_FRAMES)
 	await _key("p1_use")
 	after.append(level.step)
 
 	await _key("game_pause")
-	var waits := GameClock.is_paused() and level.step == 8
+	var waits := GameClock.is_paused() and level.step == 10
 	var scale := GameSettings.ui_scale
 	var window_size := get_window().size
 	get_window().size = Vector2i(1600, 900)
@@ -270,20 +291,53 @@ func _test_tutorial_teaches_controls() -> void:
 	GameSettings.apply_ui_scale()
 	await _key("game_pause")
 	after.append(level.step)
-	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "power", "pause"] and waits_for_reading and rock_is_near and shows_vein and one_name_each
-		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as Array[int])
+	check(ids == ["move", "turn", "zones", "scan", "collect", "open_dock", "place", "cable", "load", "take", "pause"] and rock_is_near and shows_vein and one_name_each
+		and after == ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as Array[int])
 		and picked == Tutorial.PRACTICE_BUILDING and waits and level.is_finished() and level.card.start_button.is_visible_in_tree(),
-		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place, power and pause, then ends (steps %s, picked %s)" % [after, picked])
+		"tutorial: playing it with the keys teaches move, turn, zones, scan, mine, build dock, place, cable, load, collect and pause, then ends (steps %s, picked %s)" % [after, picked])
+	check(no_cable and no_ore and no_plate and p.inventory.count("iron_plate") == 1,
+		"tutorial: the smelter steps finish on cabling it to the pod, loading ore and collecting the plate (%s)" % [
+		{"no_cable": no_cable, "no_ore": no_ore, "no_plate": no_plate, "plates": p.inventory.count("iron_plate")}])
 	main.free()
+	PowerGrid.new_world_legacy = legacy
+	_reset_session()
+
+
+## A crate spends rock the smelter needs, so the step stays and says how to get it back.
+func _test_tutorial_places_smelter_only() -> void:
+	var legacy := PowerGrid.new_world_legacy
+	PowerGrid.new_world_legacy = false  # or the cable step passes at once
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var site := _find_block(world, world.cell_of(p.global_position), 3, 3) + Vector2i.RIGHT
+	level.step = 6
+	p.start_placing("crate")
+	await _click_cell(p, site)
+	var built_crate := world.building_at(site) != null and world.building_at(site).id == "crate"
+	await _key("p1_cancel")
+	var after_crate := level.step
+	var says_remove := InputSetup.key_name("p1_demolish") in level.instruction()
+	await _key("p1_demolish")
+	await _key("p1_use")  # yes, remove it
+	var removed := world.building_at(site) == null
+	p.start_placing(Tutorial.PRACTICE_BUILDING)
+	await _click_cell(p, site)
+	check(built_crate and after_crate == 6 and says_remove and removed and level.step == 7,
+		"tutorial: a crate does not finish the place step and can be removed for its materials, a smelter finishes it (%s)" % [
+		{"crate": built_crate, "step_after_crate": after_crate, "says_remove": says_remove, "removed": removed, "step": level.step}])
+	main.free()
+	PowerGrid.new_world_legacy = legacy
 	_reset_session()
 
 
 func _test_tutorial_names_bound_controls() -> void:
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	var actions := {"move": ["p1_up"], "turn": ["camera_rotate_left", "camera_rotate_right"], "zones": ["toggle_zones"], "scan": ["p1_scan"], "collect": ["p1_use"], "open_dock": ["p1_build"],
-		"place": ["p1_prev", "p1_next", "p1_use"], "power": ["p1_use"], "pause": ["game_pause"]}
+		"place": ["p1_prev", "p1_next", "p1_use"], "cable": ["p1_build"], "load": ["p1_load"], "take": ["p1_use"], "pause": ["game_pause"]}
 	var pad_controls := {"move": ["left stick"], "scan": ["Right trigger"], "collect": [" A."], "open_dock": [" Y "],
-		"place": ["LB", "RB", " A"], "power": [" A "], "pause": [" B "]}
+		"place": ["LB", "RB", " A"], "cable": [" Y "], "load": ["D-pad down"], "take": [" A "], "pause": [" B "]}
 	var wrong: Array[String] = []
 	var main := await _tutorial_run()
 	var level: Tutorial = main.tutorial
@@ -291,8 +345,8 @@ func _test_tutorial_names_bound_controls() -> void:
 	level.set_process(false)  # the steps are set by hand
 	for rebound: bool in [false, true]:
 		if rebound:
-			var free_keys := [KEY_Y, KEY_J, KEY_O, KEY_F1, KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I]
-			for action: String in ["camera_rotate_left", "camera_rotate_right", "toggle_zones", "p1_scan", "p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "game_pause"]:
+			var free_keys := [KEY_Y, KEY_J, KEY_O, KEY_F1, KEY_F2, KEY_F4, KEY_F6, KEY_F7, KEY_F8, KEY_I, KEY_K]
+			for action: String in ["camera_rotate_left", "camera_rotate_right", "toggle_zones", "p1_scan", "p1_up", "p1_use", "p1_build", "p1_prev", "p1_next", "p1_load", "game_pause"]:
 				InputSetup.rebind(action, free_keys.pop_back())
 		ControlHints.note(_key_event(KEY_SPACE))
 		for i in Tutorial.STEPS.size():
@@ -300,6 +354,16 @@ func _test_tutorial_names_bound_controls() -> void:
 			for action: String in actions[id]:
 				if not InputSetup.key_name(action) in level.instruction():
 					wrong.append("%s: %s" % [id, level.instruction()])
+		_show_step(level, p, 7)  # the cable step while the dock is open and while the cable is being laid
+		p.build_state = Player.BuildState.MENU
+		var in_dock := level.instruction()
+		p.build_state = Player.BuildState.PLACING
+		p.placing_id = Buildings.CABLE
+		var laying := level.instruction()
+		p.placing_id = ""
+		for text: String in [in_dock, laying]:
+			if not InputSetup.key_name("p1_use") in text or not "without a cable stops" in text or "{" in text:
+				wrong.append("cable: %s" % text)
 	var with_keys := _all_instructions(level, p)
 	ControlHints.note(_pad_event(JOY_BUTTON_A))
 	var without_pad := _all_instructions(level, p) == with_keys
@@ -466,6 +530,46 @@ func _rock_near(world: World, near: Vector2i) -> Vector2i:
 				and Vector2(cell).distance_to(Vector2(near)) < Vector2(best).distance_to(Vector2(near)):
 			best = cell
 	return best
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+
+
+func _pick_in_dock(p: Player, id: String) -> void:
+	await _frames(2)  # the dock opens on its next frame
+	for i in Buildings.CATEGORIES.size():
+		if p.menu.active_group() == Buildings.def(id).category:
+			break
+		await _key("p1_next")
+	for i in p.menu.card_ids().size():
+		if p.menu.card_ids()[p.menu.focus] == id:
+			break
+		await _key("p1_right")
+	await _key("p1_use")
+
+
+## Presses use with the placing cursor on `cell`, by standing below it and facing up.
+func _click_cell(p: Player, cell: Vector2i) -> void:
+	var world: World = p.world
+	p.global_position = world.center_of(cell + Vector2i.DOWN)
+	p.velocity = Vector2.ZERO
+	p.facing = Vector2.UP
+	await _frames(2)
+	await _key("p1_use")
+
+
+## A free cell two to the side of the pod with room for the cable, the player and the way between.
+func _find_pod_side(world: World, pod: Vector2i) -> Vector2i:
+	for side: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT]:
+		var open := true
+		for offset: Vector2i in [side, side * 2, Vector2i.DOWN, side + Vector2i.DOWN, side * 2 + Vector2i.DOWN]:
+			var c := pod + offset
+			open = open and world.gen.is_walkable(c) and not world.gen.deposits.has(c) and world.building_at(c) == null
+		if open:
+			return pod + side * 2
+	return Vector2i(-1, -1)
 
 
 func _key(action: String, frames := 2) -> void:

@@ -168,7 +168,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: godot-test-log-${{ matrix.tier.name }}-${{ github.run_id }}
+          name: godot-test-log-${{ matrix.tier.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: test-${{ matrix.tier.name }}.log
           if-no-files-found: ignore
           retention-days: 7
@@ -198,7 +198,7 @@ jobs:
       # Outside the checkout, where a new file would change the keys.
       - uses: actions/download-artifact@v8
         with:
-          pattern: godot-test-log-*-${{ github.run_id }}
+          pattern: godot-test-log-*-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/test-logs
           merge-multiple: true
 

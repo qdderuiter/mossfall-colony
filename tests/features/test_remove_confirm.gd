@@ -89,7 +89,7 @@ func _test_remove_confirm() -> void:
 	bad.clear()
 	var box := VBoxContainer.new()
 	add_child(box)
-	var panel := SettingsPanel.build_into(box, Callable(), Callable())
+	var panel := SettingsPanel.build_into(box, func() -> void: pass, func(_tab: int) -> void: pass)
 	var toggle: CheckButton = null
 	for cb: CheckButton in box.find_children("*", "CheckButton", true, false):
 		if cb.text == "CONFIRM BEFORE REMOVING":

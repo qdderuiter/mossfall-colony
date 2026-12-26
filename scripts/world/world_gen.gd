@@ -9,9 +9,12 @@ enum Region { OCEAN, LAKE, SHORE, RED_PLAINS, JUNGLE, HIGHLANDS }
 
 ## How maps are made. A save stores the number and rebuilds its map the same way, so a change that moves anything needs
 ## a new number and must leave the older ones exactly as they are.
-const VERSION := 3  # 2: big lake, river and island (see BigWater), 3: gold and rich lithium on their banks, uranium only far out
+## 2: big lake, river and island (see BigWater), 3: gold and rich lithium on their banks, uranium only far out,
+## 4: the palms that frame the meadow are trees (see PalmFraming)
+const VERSION := 4
 const FIRST_VERSION := 1  # of a save that names none: scattered lakes only
 const RICH_BANKS_VERSION := 3
+const REAL_PALMS_VERSION := 4
 const BASE_GRID := 256  # cells a side of the usual grid; smaller map sizes shrink the island, not the grid
 const MAX_GRID := 512  # cells a side of the Large map's grid
 const JITTER_COUNT := 8  # must equal World.JITTERS.size()
@@ -78,6 +81,12 @@ const ZONE_SUNNY := 0.0  # plains/highland heat noise above this is sunny
 const ZONE_TREE_GAP := 2  # sunny flats keep this many cells clear of trees
 const ZONE_MIN_OTHER := 12  # spring, fertile and sunny patches smaller than this are dropped
 const COMPASS := ["East", "South-east", "South", "South-west", "West", "North-west", "North", "North-east"]
+## The eight cells around one, in turn: the sides at even places, the corners between them.
+const AROUND: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1),
+	Vector2i(0, -1), Vector2i(1, -1)]
+const OPEN_MEADOW_MIN := 0.35  # share of the red plains that framing palms leave without a deposit near
+const SMALL_MAP_MEADOW_KEPT := 0.75  # share of its open meadow that a map below the usual size keeps: many start under that
+const OPEN_MEADOW_GAP := 3  # cells from a plains cell to the nearest deposit for it to be open meadow
 const LINES := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 const ISLAND_ORES: Array[String] = ["gold", "crystal"]  # what the lake's island may hold
@@ -104,6 +113,7 @@ var zones: Array[Dictionary] = []
 ## from `deposits` so it survives a deposit being mined out or covered by a building.
 var purity := {}
 var rare_veins := {}  # Vector2i -> true for the generated rocks and ores that sparkle; kept apart from `deposits` like purity
+var framing_palms := {}  # Vector2i -> model id of each framing palm: its deposit is a tree_palm like any other
 var flat_purity := false  # everything is normal: a save from before purity was loaded
 var richness := 1.0  # the rules' resource_richness: how many hand-mining hits a generated deposit holds
 
@@ -148,6 +158,9 @@ func generate(p_seed: int, p_map_size := BASE_GRID, p_richness := 1.0, p_version
 		_open_ways()
 	_assign_purity()
 	_pick_rare_veins()
+	framing_palms.clear()
+	if version >= REAL_PALMS_VERSION:
+		_stand_framing_palms()
 	return self
 
 
@@ -173,6 +186,7 @@ func copy() -> WorldGen:
 	out.zones = zones.duplicate(true)
 	out.purity = purity.duplicate()
 	out.rare_veins = rare_veins.duplicate()
+	out.framing_palms = framing_palms.duplicate()
 	out.flat_purity = flat_purity
 	out.richness = richness
 	return out
@@ -696,6 +710,67 @@ func _walkable_from_start() -> PackedByteArray:
 				walk[n.y * grid + n.x] = 1
 				queue.append(n)
 	return walk
+
+
+## Stands the framing palms on the map, after everything else so they move nothing. Left out are palms that would close a
+## way, and palms that would take more open meadow than the map can spare: the start comes first, then the clusters that
+## take the least.
+func _stand_framing_palms() -> void:
+	var framing := PalmFraming.new(self)
+	var palms := framing.palms_in(Rect2i(0, 0, grid, grid), framing.ground_open)
+	var open := _open_meadow()
+	var left := open.count(1)
+	var fewest := OPEN_MEADOW_MIN * regions.count(Region.RED_PLAINS) if map_size >= BASE_GRID else SMALL_MAP_MEADOW_KEPT * left
+	var order: Array[Vector3i] = []  # beyond the start or not, meadow its cluster takes, place in `palms`
+	for i in palms.size():
+		var anchor: Vector2i = palms[i].anchor
+		order.append(Vector3i(0 if framing.on_clearing_edge(anchor) else 1, _open_cells_near(open, anchor).size(), i))
+	order.sort()
+	for entry in order:
+		var palm := palms[entry.z]
+		var cell: Vector2i = palm.cell
+		var taken := _open_cells_near(open, cell)
+		var has_parent: bool = palm.id != PalmFraming.PUP or framing_palms.has(palm.anchor)
+		var has_room := taken.is_empty() or left - taken.size() >= fewest
+		if has_parent and has_room and not _closes_way(cell) and _add(cell, "tree_palm", 0):
+			framing_palms[cell] = palm.id
+			left -= taken.size()
+			for i in taken:
+				open[i] = 0
+
+
+## 1 for each cell of the red plains with no deposit within OPEN_MEADOW_GAP, row-major like `regions`.
+func _open_meadow() -> PackedByteArray:
+	var open := PackedByteArray()
+	open.resize(regions.size())
+	for i in regions.size():
+		open[i] = 1 if regions[i] == Region.RED_PLAINS else 0
+	for cell: Vector2i in deposits:
+		for i in _open_cells_near(open, cell):
+			open[i] = 0
+	return open
+
+
+## The places in `open` that a deposit in `c` takes.
+func _open_cells_near(open: PackedByteArray, c: Vector2i) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for y in range(maxi(c.y - OPEN_MEADOW_GAP, 0), mini(c.y + OPEN_MEADOW_GAP + 1, grid)):
+		for x in range(maxi(c.x - OPEN_MEADOW_GAP, 0), mini(c.x + OPEN_MEADOW_GAP + 1, grid)):
+			if open[y * grid + x] == 1:
+				out.append(y * grid + x)
+	return out
+
+
+## True if something solid in `c` could part ground that a walker can cross now: the open cells beside it would no longer
+## meet around it.
+func _closes_way(c: Vector2i) -> bool:
+	var ways := 0  # groups of open sides that stay joined over the corners
+	for i in AROUND.size() / 2:
+		var side := i * 2
+		var joined := is_walkable(c + AROUND[side + 1]) and is_walkable(c + AROUND[(side + 2) % AROUND.size()])
+		if is_walkable(c + AROUND[side]) and not joined:
+			ways += 1
+	return ways > 1
 
 
 ## Removes the deposits on the shortest way over land from the deposit at `from` to a cell set in `walk`.

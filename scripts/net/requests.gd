@@ -9,8 +9,9 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE, BUDDY,
+	SCAN_FOR, UPGRADE }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER, ROVER, BUDDY }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -58,6 +59,7 @@ var _handlers := {
 	Act.PASTE: [_paste, [TYPE_ARRAY, TYPE_VECTOR2I]],
 	Act.TRADE: [_trade, [TYPE_INT]],
 	Act.TAKE: [_take, [TYPE_VECTOR2I]],
+	Act.PLANT: [_plant, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.LOAD_STACK: [_load_stack, [TYPE_INT, TYPE_STRING, TYPE_VECTOR2I]],
 	Act.TAKE_ALL: [_take_all, [TYPE_VECTOR2I]],
 	Act.STORE_MATCHING: [_store_matching, [TYPE_VECTOR2I]],
@@ -65,6 +67,12 @@ var _handlers := {
 	Act.CRATE_PRIORITY: [_crate_priority, [TYPE_VECTOR2I, TYPE_INT]],
 	Act.CRATE_FILTER: [_crate_filter, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.CRATE_LABEL: [_crate_label, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.TRAVEL: [_travel, [TYPE_VECTOR2I, TYPE_VECTOR2I]],
+	Act.LOAD_FUEL: [_load_fuel, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.DRIVE: [_drive, [TYPE_VECTOR2I]],
+	Act.BUDDY: [_buddy, [TYPE_INT, TYPE_INT, TYPE_STRING]],
+	Act.SCAN_FOR: [_scan_for, [TYPE_STRING]],
+	Act.UPGRADE: [_upgrade, [TYPE_VECTOR2I, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -132,6 +140,8 @@ func watch() -> void:
 	player.settler_card_requested.connect(_show_card.bind(id))
 	player.fish_caught.connect(_show_catch.bind(id))
 	player.screen_requested.connect(_show_view.bind(id))
+	player.travel.arrived.connect(_tell_recharge.bind(player, id))
+	_tell_recharge(player, id)  # a trip made before this side loaded
 
 
 ## Client to host: `act` for the player in slot `index`, which must be the sender's own.
@@ -155,6 +165,14 @@ func told(text: String) -> void:
 		player.message.emit(text)
 
 
+## Host to client: its player's beacons recharge for `seconds` more.
+@rpc("authority", "call_remote", "reliable")
+func recharging(seconds: float) -> void:
+	var player := _own_player()
+	if player != null:
+		player.travel.cooldown_left = seconds
+
+
 ## Host to client: its hotbar request is fine, `id` is being placed.
 @rpc("authority", "call_remote", "reliable")
 func placing(id: String) -> void:
@@ -171,7 +189,9 @@ func opened(view: int, cell: Vector2i) -> void:
 		return
 	if view == View.SCAN:
 		player.show_scan()
-	elif player.build_state != Player.BuildState.NONE or player.panel_building != null:
+	elif player.build_state != Player.BuildState.NONE or player.screen is BuildingScreen:
+		if view == View.BUDDY and not player.screen is BuddyScreen:
+			ask(Act.BUDDY, [BuddyScreen.Do.RELEASE, BuddyScreen.NO_SLOT, ""], player)  # the host holds it still
 		return  # the player has opened something else since
 	elif view == View.BOARD:
 		LogScreen.open_board(player)
@@ -191,6 +211,29 @@ func opened(view: int, cell: Vector2i) -> void:
 		var hub := player.world.building_at(cell) as DroneHub
 		if hub != null:
 			HubScreen.open(player, hub)
+	elif view == View.GARDEN:
+		var plot := player.world.building_at(cell) as GardenPlot
+		if plot != null:
+			GardenScreen.open(player, plot)
+	elif view == View.HABITAT:
+		var home := player.world.building_at(cell) as Habitat
+		if home != null:
+			HabitatScreen.open(player, home)
+	elif view == View.BEACON:
+		var beacon := player.world.building_at(cell) as Beacon
+		if beacon != null:
+			BeaconScreen.open(player, beacon)
+	elif view == View.BURNER:
+		var burner := player.world.building_at(cell) as BurnerGen
+		if burner != null:
+			BurnerScreen.open(player, burner)
+	elif view == View.BUDDY:
+		if player.buddy != null:
+			BuddyScreen.open(player, player.buddy)
+	elif view == View.ROVER:
+		var rover := player.world.building_at(cell) as Rover
+		if rover != null:
+			RoverScreen.open(player, rover)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -242,6 +285,11 @@ func _player_of(peer: int) -> Player:
 func _tell(text: String, peer: int) -> void:
 	if multiplayer.get_peers().has(peer):
 		told.rpc_id(peer, text)
+
+
+func _tell_recharge(player: Player, peer: int) -> void:
+	if multiplayer.get_peers().has(peer):
+		recharging.rpc_id(peer, player.travel.cooldown_left)
 
 
 func _show_view(view: View, cell: Vector2i, peer: int) -> void:
@@ -443,6 +491,23 @@ func _press(player: Player, cell: Vector2i, bits: int, shift: bool) -> void:
 		player.use_building(b, PlayerInput.from_bits(bits, Player.BUILDING_KEYS), shift)
 
 
+## The mineral the client's player picked, for the pulses the host fires for it (#1009).
+func _scan_for(player: Player, ore: String) -> void:
+	if ore == "" or Scanner.is_mineral(ore):
+		player.scanner.choice = ore
+
+
+## `seen`: the upgrade the client's screen offered for the building on `cell`. A paused or seated player buys nothing.
+func _upgrade(player: Player, cell: Vector2i, seen: String) -> void:
+	if GameClock.is_paused() or player.is_sitting():
+		return
+	var b := _building_in_reach(player, cell)
+	if b != null:
+		var said := player.buy_upgrade(b, seen)
+		if said != "":
+			player.message.emit(said)
+
+
 ## Keys pressed at whatever the host has in front of the player.
 func _press_keys(player: Player, bits: int, shift: bool) -> void:
 	player.press_remotely(PlayerInput.from_bits(bits, Player.PRESS_KEYS), shift)
@@ -508,7 +573,7 @@ func _usable_machine(player: Player, cell: Vector2i) -> Machine:
 	return null if GameClock.is_paused() else _building_in_reach(player, cell) as Machine
 
 
-## From a machine or a drill. A paused game is frozen for them, as in `_press`.
+## From a machine, a drill or a ripe garden plot. A paused game is frozen for them, as in `_press`.
 func _take(player: Player, cell: Vector2i) -> void:
 	if GameClock.is_paused():
 		return
@@ -517,6 +582,14 @@ func _take(player: Player, cell: Vector2i) -> void:
 		MachineScreen.take(player, b as Machine)
 	elif b is Drill:
 		DrillScreen.take(player, b as Drill)
+	elif b is GardenPlot:
+		GardenScreen.harvest(player, b as GardenPlot)
+
+
+func _plant(player: Player, cell: Vector2i, crop: String) -> void:
+	var plot := _building_in_reach(player, cell) as GardenPlot
+	if plot != null and not GameClock.is_paused():
+		GardenScreen.plant(player, plot, crop)
 
 
 func _load_stack(player: Player, slot: int, item: String, cell: Vector2i) -> void:
@@ -545,10 +618,37 @@ func _store_matching(player: Player, cell: Vector2i) -> void:
 		StorageScreen.store_matching(player, crate)
 
 
+## Also a rover's trunk.
 func _crate_stack(player: Player, slot: int, item: String, cell: Vector2i, is_take: bool) -> void:
-	var crate := _usable_storage(player, cell)
-	if crate != null and _holds(crate.storage if is_take else player.inventory, slot, item):
-		StorageScreen.move_stack(player, crate, slot, is_take)
+	var b: Building = _usable_storage(player, cell)
+	if b == null and not GameClock.is_paused():
+		b = _building_in_reach(player, cell) as Rover
+	if b != null and _holds(b.storage if is_take else player.inventory, slot, item):
+		StorageScreen.move_stack(player, b, slot, is_take)
+
+
+func _drive(player: Player, cell: Vector2i) -> void:
+	var rover := _building_in_reach(player, cell) as Rover
+	if rover != null:
+		RoverScreen.drive(player, rover)
+
+
+## A button of the player's own buddy bot panel; `item` is what the client has in `slot` for a single stack.
+func _buddy(player: Player, what: int, slot: int, item: String) -> void:
+	var bot := player.buddy
+	if bot == null or what < 0 or what >= BuddyScreen.Do.size():
+		return
+	if what == BuddyScreen.Do.RELEASE:
+		bot.is_held = false
+		return
+	if bot.global_position.distance_to(player.global_position) > BuddyBot.USE_REACH + LEAD_CELLS * World.TILE:
+		player.message.emit(TOO_FAR)
+		return
+	if what == BuddyScreen.Do.TAKE_STACK and not _holds(bot.bag, slot, item):
+		return
+	if what == BuddyScreen.Do.GIVE_STACK and not _holds(player.inventory, slot, item):
+		return
+	BuddyScreen.press(player, what as BuddyScreen.Do, slot)
 
 
 func _crate_priority(player: Player, cell: Vector2i, priority: int) -> void:
@@ -567,6 +667,24 @@ func _crate_label(player: Player, cell: Vector2i, label: String) -> void:
 	var crate := _usable_storage(player, cell)
 	if crate != null and crate.label_choices().has(label):
 		StorageScreen.set_label(player, crate, label)
+
+
+func _load_fuel(player: Player, cell: Vector2i, item: String) -> void:
+	if GameClock.is_paused() or not BurnerGen.FUELS.has(item):
+		return
+	var burner := _building_in_reach(player, cell) as BurnerGen
+	if burner != null:
+		BurnerScreen.load_fuel(player, burner, item)
+
+
+## From the beacon on `cell` to the one on `to_cell`. BeaconTravel checks power, cells, room and the recharge.
+func _travel(player: Player, cell: Vector2i, to_cell: Vector2i) -> void:
+	if GameClock.is_paused():
+		return
+	var from := _building_in_reach(player, cell) as Beacon
+	var to := player.world.building_at(to_cell) as Beacon
+	if from != null and to != null and from != to:
+		player.message.emit(player.travel.start(player, from, to))
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.

@@ -40,8 +40,9 @@ FILES_OUTSIDE_THE_GAME = [
 ]
 
 # Areas that test only shared scripts. smoke runs with every selection.
-AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "declared_scripts", "find_sweep", "game_rules",
-                          "milestones", "overdrive", "pod_room_sweep", "smoke", "start_area_sweep", "start_rock_sweep", "sweep_scripts"}
+AREAS_WITHOUT_AN_ENTRY = {"big_water", "big_water_sweep", "declared_scripts", "find_sweep",
+                          "framing_palm_sweep", "game_rules", "milestones", "overdrive", "pod_room_sweep",
+                          "smoke", "start_area_sweep", "start_rock_sweep", "sweep_scripts"}
 
 
 class AffectedAreasTests(unittest.TestCase):
@@ -50,7 +51,7 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_several_files_give_the_union(self):
         files = ["scripts/ui/trade_dialog.gd", "scripts/world/finds_view.gd", "scripts/world/finds_view.gd.uid"]
-        self.assertEqual(pick(files), "finds,four_players,game_version,menus,trade,trade_items")
+        self.assertEqual(pick(files), "dialog_style,finds,four_players,game_version,menus,trade,trade_items")
 
     def test_areas_that_read_a_whole_folder_join_its_mapped_files(self):
         for pattern in AREAS_BY_PATH:
@@ -105,6 +106,9 @@ class AffectedAreasTests(unittest.TestCase):
 
     def test_other_files_do_not_run_the_art_tier(self):
         self.assertFalse(runs_art(["tests/art/test_sky.gd", "tests/features/test_hud.gd", "scripts/ui/hud.gd"]))
+
+    def test_power_cable_test_runs_the_art_tier(self):
+        self.assertTrue(runs_art(["tests/test_power_cable.py"]))
 
     def test_capture_tool_runs_the_areas_that_reach_it(self):
         sources = {file: file.read_text(encoding="utf-8") for file in ROOT.glob("tests/**/*.gd")

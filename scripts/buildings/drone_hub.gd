@@ -161,6 +161,11 @@ func warning_sign() -> String:
 	return StatusLamps.NO_ROOM if status_line() in [FULL, NO_STORE] else ""
 
 
+## What the bottleneck view shows over it (#917): the bolt without power too.
+func bottleneck_sign() -> String:
+	return BOLT_SIGN if power_ratio() <= 0.0 else warning_sign()
+
+
 ## Q: upgrade a first tier hub.
 func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)

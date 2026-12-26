@@ -7,7 +7,7 @@ func run() -> bool:
 	return true
 
 
-## Issue #152: Space on storage takes (issue #441: the load key stores), prompts say what Space does, no silent dead ends.
+## Issue #152: the pod takes (#1179: from its panel, so Space opens; issue #441: the load key stores), prompts say what Space does, no silent dead ends.
 func _test_dead_ends() -> void:
 	var tag := "dead ends: "
 	var main := await _fresh_run()
@@ -20,7 +20,7 @@ func _test_dead_ends() -> void:
 	p.inventory.add("regolith", Inventory.STACK_MAX)
 	p.inventory.add("iron_ore", Inventory.STACK_MAX)
 	pod.storage.add("iron_plate", 5)
-	check(pod.use_hint(p).begins_with("Space: take"), tag + "the prompt says take with full hands (%s)" % pod.use_hint(p))
+	check(pod.use_hint(p).begins_with("Space: open"), tag + "the prompt says open with full hands (%s)" % pod.use_hint(p))
 	var msg := pod.interact(p)
 	check(msg == "Inventory full" and pod.storage.count("iron_plate") == 5 and p.inventory.count("regolith") == Inventory.STACK_MAX, tag + "maxed hands take nothing and keep their load (%s)" % msg)
 	check(pod.load_interact(p).begins_with("Stored"), tag + "the load key stores a maxed load")
@@ -29,7 +29,7 @@ func _test_dead_ends() -> void:
 	p.inventory.add("iron_ore", 10)
 	pod.storage.clear()
 	pod.storage.add("iron_ore", 3)
-	check(pod.use_hint(p).begins_with("Space: take"), tag + "a full slot row still means take")
+	check(pod.use_hint(p).begins_with("Space: open"), tag + "a full slot row still means open")
 	var stored := pod.storage.count("regolith")
 	msg = pod.interact(p)
 	check(msg.begins_with("Took") and pod.storage.count("regolith") == stored and p.inventory.count("iron_ore") == 13, tag + "full hands take stock and store nothing (%s)" % msg)

@@ -51,7 +51,8 @@ func _test_click_mining(main: Node) -> void:
 	# A rock with open ground diagonally up-left of it, a cell the facing keys cannot reach.
 	var rock := Vector2i(-1, -1)
 	for c: Vector2i in world.gen.deposits:
-		if world.gen.deposits[c].type == "rock" and world.gen.is_walkable(c - Vector2i.ONE) and world.deposit_at(c - Vector2i.ONE).is_empty():
+		if world.gen.deposits[c].type == "rock" and world.gen.is_walkable(c - Vector2i.ONE) and world.deposit_at(c - Vector2i.ONE).is_empty() \
+				and world.building_at(c - Vector2i.ONE) == null:
 			rock = c
 			break
 	p.global_position = world.center_of(rock - Vector2i.ONE)
@@ -382,7 +383,7 @@ func _test_faced_footprint(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var here := world.cell_of(world.center_of(world.gen.spawn_cell + Vector2i(0, 8)))
 	p.global_position = world.center_of(here)
-	for id: String in ["signal_spire", "silo"]:
+	for id: String in ["trade_pad", "silo"]:
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			p.facing = dir
 			p.start_placing(id)
@@ -905,7 +906,7 @@ func _test_production(main: Node) -> void:
 	world.note_item("regolith")
 	world.note_item("salt")
 	check(Recipes.is_unlocked("glass", world.seen_items), "glass unlocks once regolith and salt are seen")
-	var c1 := _free_cell_near(world, near, taken)
+	var c1 := _find_block(world, near, 2, 2)  # clear of the wreck by the pod
 	taken.append(c1)
 	check(world.placement_error("refinery", c1) != "", "refinery is locked before glass")
 	check(Buildings.unlock_hint("refinery", world.seen_items) == "Make Glass to unlock", "unlock hint names the item")
@@ -1122,6 +1123,30 @@ func _test_machine_turns(main: Node) -> void:
 	var slow_before := sm.progress
 	sm._process(Machine.WAIT_MAX)
 	check(sm.progress >= slow_before + Machine.WAIT_MAX, "a slow frame does not wait for the machine's turn")
+
+	# Pause and speed changes between turns must neither drop unpaused work nor bill paused frames.
+	GameClock.set_speed_index(1)
+	sm._frame = 1
+	sm._waited = 0.0
+	sm._waited_dt = 0.0
+	sm.progress = 0.0
+	sm._process(FRAME)
+	sm._process(FRAME)
+	GameClock.set_speed_index(0)
+	sm._process(FRAME)
+	check(is_equal_approx(sm.progress, 2.0 * FRAME),
+		"pausing on the turn frame keeps the two unpaused frames before it (%.4f s)" % sm.progress)
+	sm._frame = 1
+	sm._waited = 0.0
+	sm._waited_dt = 0.0
+	sm.progress = 0.0
+	sm._process(FRAME)
+	sm._process(FRAME)
+	GameClock.set_speed_index(3)
+	sm._process(FRAME)
+	check(is_equal_approx(sm.progress, 3.0 * FRAME),
+		"unpausing at 3x on the turn frame bills only the unpaused frame, not paused time (%.4f s)" % sm.progress)
+	GameClock.set_speed_index(1)
 	for m in machines:
 		world.remove_building(m.cell)
 

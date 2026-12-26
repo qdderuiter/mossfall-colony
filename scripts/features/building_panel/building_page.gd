@@ -9,6 +9,7 @@ const ROW_ICON := 40.0
 
 var screen: BuildingScreen
 var icons: ModelIcons
+var upgrade: UpgradeBlock  # the pages of buildings with an upgrade make one
 var player: Player:
 	get:
 		return screen.player
@@ -34,9 +35,14 @@ func state_color() -> Color:
 	return MenuTheme.DIM
 
 
-## New buttons for the bottom left. Close, at the right, is the panel's own.
+## New buttons for the bottom left.
 func footer() -> Array[PanelButton]:
 	return [bind(PanelButton.new("Remove", PanelButton.Kind.QUIET), player.request_removal.bind(screen.building.cell))]
+
+
+## New buttons for the bottom right corner, right of Close, which is the panel's own.
+func footer_right() -> Array[PanelButton]:
+	return []
 
 
 ## Something new for the right end of the header, null for nothing.
@@ -81,6 +87,15 @@ func add_row(rows: BoxContainer, picture: Control, control: Control) -> Array[La
 	row.add_child(control)
 	rows.add_child(row)
 	return lines
+
+
+## A rounded progress bar over `canvas`, `share` of it filled with `color`.
+static func draw_bar(canvas: Control, share: float, color: Color) -> void:
+	var radius := canvas.size.y * 0.5
+	MenuTheme.draw_gradient_box(canvas, Rect2(Vector2.ZERO, canvas.size), radius, MenuTheme.BUTTON, MenuTheme.BUTTON)
+	if share > 0.0:
+		var done := Vector2(maxf(canvas.size.y, canvas.size.x * share), canvas.size.y)
+		MenuTheme.draw_gradient_box(canvas, Rect2(Vector2.ZERO, done), radius, color, color)
 
 
 ## A text that is cut off rather than making the panel wider.

@@ -1,9 +1,9 @@
 class_name BuildingPanel
 extends GlassPanel
-## The panel of the building a player uses (#838), at the left, right above the inventory bar. Every kind of building
-## has it in the same order: name and state, a BuildingPage with its sections, then Remove at the left and Close at the
-## right. It keeps the focus itself: the same one press works for mouse, keys and gamepad, and the bag slots under it
-## take part.
+## The panel of the building or buddy bot a player uses (#838), at the left, right above the inventory bar. Every kind has
+## it in the same order: name and state, a BuildingPage with its sections, then Remove (buildings only) at the left and
+## Close at the right. A page's own action takes the corner, right of Close. It keeps the focus itself: the same one press
+## works for mouse, keys and gamepad, and the bag slots under it take part.
 
 ## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
 const HUD_PANEL := {
@@ -38,6 +38,7 @@ var _head := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
 var _scroll := ScrollContainer.new()
 var _foot := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 var _foot_left := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
+var _foot_right := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 
 
 func _init() -> void:
@@ -56,6 +57,7 @@ func _init() -> void:
 	_foot_left.size_flags_horizontal = SIZE_EXPAND_FILL
 	_foot.add_child(_foot_left)
 	_foot.add_child(close_button)
+	_foot.add_child(_foot_right)
 	for part: Control in [_head, _scroll, _foot]:
 		_frame.add_child(part)
 	add_child(_frame)
@@ -71,8 +73,8 @@ func set_player(p: Player) -> void:
 ## Follows the player's open screen: builds its page, or hides without one.
 func sync() -> void:
 	var screen := player.screen as BuildingScreen
-	if screen != null and not is_instance_valid(screen.building):
-		screen = null  # the building went; the screen closes on its next frame
+	if screen != null and screen.is_gone():
+		screen = null  # what it is about went; the screen closes on its next frame
 	visible = screen != null
 	if screen == null:
 		_drop_page()
@@ -80,10 +82,12 @@ func sync() -> void:
 		return
 	if screen != _screen or screen.view != _view:
 		_open(screen)
-	var b := screen.building
 	page.refresh()
-	_icon.texture = icons.icon_for(b.id)
-	_name.text = b.tag_name()
+	_note_offer()
+	# empty, it would still take its gap and hold Close off the corner
+	_foot_right.visible = _foot_right.get_children().any(func(b: Control) -> bool: return b.visible)
+	_icon.texture = icons.icon_for(screen.icon_id())
+	_name.text = screen.title()
 	_state.text = page.state_text()
 	_state.add_theme_color_override("font_color", page.state_color())
 	_keep_focus()
@@ -103,6 +107,8 @@ func _open(screen: BuildingScreen) -> void:
 		_head.add_child(_extra)
 	for button in page.footer():
 		_foot_left.add_child(button)
+	for button in page.footer_right():
+		_foot_right.add_child(button)
 	page.refresh()
 	for button in _buttons():
 		_adopt(button)
@@ -110,12 +116,24 @@ func _open(screen: BuildingScreen) -> void:
 	focus_on(first if first != null else close_button)
 
 
+## Remembers what the Upgrade button now stands for. When that changes, by either player, the focus leaves the button,
+## so that one more use press doesn't buy what nobody chose.
+func _note_offer() -> void:
+	var offered := _screen.building.next_upgrade() if _screen.building != null else ""
+	if offered == _screen.offered:
+		return
+	_screen.offered = offered
+	if page.upgrade != null and focused == page.upgrade.button:
+		var next := page.focus_after(focused)
+		focus_on(next if next != null else close_button)
+
+
 func _drop_page() -> void:
 	if page == null:
 		return
 	focused = null
 	focused_slot = NO_SLOT
-	for old: Node in [page, _extra] + _foot_left.get_children():
+	for old: Node in [page, _extra] + _foot_left.get_children() + _foot_right.get_children():
 		if old != null:
 			old.get_parent().remove_child(old)
 			old.queue_free()
@@ -148,7 +166,7 @@ func fit(bar: InventoryBar, top: float, bottom: float, view_width: float) -> voi
 ## Every button that shows, in reading order.
 func _buttons() -> Array[PanelButton]:
 	var out: Array[PanelButton] = []
-	for part: Node in [_scroll, _foot]:
+	for part: Node in [_head, _scroll, _foot]:
 		for node in part.find_children("*", "PanelButton", true, false):
 			if (node as PanelButton).is_visible_in_tree():
 				out.append(node)
@@ -228,7 +246,8 @@ func _places() -> Dictionary:
 	var out := {}
 	for b in _buttons():
 		var r := b.get_global_rect()
-		r.position += scrolled if _scroll.is_ancestor_of(b) else hidden
+		if not _head.is_ancestor_of(b):  # the header stays where it is
+			r.position += scrolled if _scroll.is_ancestor_of(b) else hidden
 		out[b] = r
 	if _bar != null:
 		for i in player.inventory.slots.size():

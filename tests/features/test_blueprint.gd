@@ -108,8 +108,8 @@ func _test_copy_paste_undo() -> void:
 	var cursor := block + PASTE_CURSOR
 	var obstacle := world.place_building("crate", block + PASTE_AT + Vector2i(2, 0))  # where the smelter would go
 	p.inventory = Inventory.new(Gear.BASE_SLOTS)
-	p.inventory.add("regolith", 14)
-	p.inventory.add("iron_plate", 9)  # pole 1 and solar 6 leave 2, the burner needs 6
+	p.inventory.add("regolith", 16)
+	p.inventory.add("iron_plate", 12)  # pole 1 and solar 9 leave 2, the burner needs 6
 	p.inventory.add("copper_wire", 2)
 	var bag_before := p.inventory.to_save()
 	var buildings_before := world.buildings.size()
@@ -124,7 +124,7 @@ func _test_copy_paste_undo() -> void:
 		tints.append(ghost._pieces[i].visible and ghost._pieces[i]._model_mat.emission == BuildGhost.VALID)
 	check(tints == [true, true, false, false],
 		"ghosts are green for solar and pole, red for the blocked smelter and the unaffordable burner (%s)" % [tints])
-	check(main.hud._placing_text(p).contains("29 Rock") and main.hud._placing_text(p).contains("Pasting 4 buildings"),
+	check(main.hud._placing_text(p).contains("31 Rock") and main.hud._placing_text(p).contains("Pasting 4 buildings"),
 		"while pasting the HUD shows what the whole layout costs")
 
 	await _mouse_button(world, cursor, MOUSE_BUTTON_LEFT, true)
@@ -137,7 +137,7 @@ func _test_copy_paste_undo() -> void:
 	check(p.inventory.count("regolith") == 10 and p.inventory.count("iron_plate") == 2 and p.inventory.count("copper_wire") == 0,
 		"only the placed pieces are paid")
 	var report: String = heard.back()
-	check("Pasted 2 of 4" in report and "Total cost: " in report and "29 Rock" in report,
+	check("Pasted 2 of 4" in report and "Total cost: " in report and "31 Rock" in report,
 		"the paste reports the total cost (%s)" % report)
 	check("Missing: " in report and "5 Iron ore" in report and "4 Iron plate" in report and "1 blocked: Something is already here" in report,
 		"and what is missing or in the way")

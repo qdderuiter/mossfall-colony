@@ -1,19 +1,22 @@
 extends Node3D
 ## Contact sheet of the exported models for art review (needs a display, so use xvfb, not --headless).
 ## For group=colonist use presets=1 labels=1 for the lineup or headings=1 for four poses in eight directions.
+## group=spire shows the wreck, repaired base, open gantry and finished tower side by side.
 ## `godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|garden|colonist|all [time=day|dusk] [labels=1]`
 ## Mockup views (docs/art-direction/mockup-flow.md): `names=<asset>[,<asset>] headings=1 [pitch=0|48|90] [ground=0]` puts each asset
 ## in one row at eight headings; tools/blender/view_sheet.py renders the same frame in Blender for comparison.
 
 const GROUPS := {
+	"fauna": ["glimmerstag", "glimmerstag_fawn"],
 	"items": ["fishing_rod", "fishing_float", "fish_coral_flounder", "fish_silver_dart", "fish_amber_perch", "fish_reed_minnow", "fish_moon_ray", "fish_lantern_eel", "hand_scanner"],
 	"deposits": ["rock", "iron", "copper", "coal", "bauxite", "sulfur", "crystal", "gold", "titanium", "salt", "lithium", "uranium", "plant_0", "plant_1", "plant_2"],
 	"trees": ["tree_jungle", "tree_palm", "tree_golden", "tree_jungle_lod", "tree_palm_lod", "tree_golden_lod"],
-	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "geothermal_tap", "hot_spring"],
+	"buildings": ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone", "refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_unlinked", "geothermal_tap", "hot_spring", "observatory", "kitchen"],
 	"props": ["bed_small", "table", "shelf", "bench", "planter", "lamp_post"],
 	"garden": ["garden_plot", "crop_moss_berry_seed", "crop_moss_berry_sprout", "crop_moss_berry_ripe", "crop_sun_bean_seed", "crop_sun_bean_sprout", "crop_sun_bean_ripe", "crop_glow_root_seed", "crop_glow_root_sprout", "crop_glow_root_ripe"],
 }
 const HOME_SPACING := 4.6  # allow for the three-cell Lodge
+const SPIRE_STAGES := [-1, 0, 16, 33]  # -1 is the unrepaired base, as in screenshot.gd
 const SPACING := 3.2  # metres between models
 const PITCH := 48.0  # degrees below the horizon, the game camera
 const WARMUP_FRAMES := 20
@@ -44,6 +47,9 @@ func _ready() -> void:
 				for _heading in HEADINGS:
 					rows_of.append(n)
 			names = rows_of
+	elif group == "spire":
+		names.resize(SPIRE_STAGES.size())
+		names.fill(SignalSpire.ID)
 	elif group == "all":
 		for g: String in GROUPS:
 			names.append_array(GROUPS[g])
@@ -57,7 +63,7 @@ func _ready() -> void:
 	var species: bool = not names.is_empty() and names[0] in Characters.SETTLER_SPECIES
 	var spacing := SUIT_SPACING if presets or species else SPACING
 	_build_environment(args.get("time", "day") == "dusk", species)
-	if "habitat_lodge" in names or args.has("homes"):
+	if "habitat_lodge" in names or SignalSpire.ID in names or args.has("homes"):
 		spacing = HOME_SPACING
 	var rows := ceili(names.size() / float(cols))
 	var models: Array[Node3D] = []
@@ -67,6 +73,15 @@ func _ready() -> void:
 		m.position = Vector3((i % cols - (cols - 1) / 2.0) * spacing, 0, (i / cols - (rows - 1) / 2.0) * spacing)
 		add_child(m)
 		models.append(m)
+		if names[i] == SignalSpire.ID:
+			# The raw GLB contains two mutually exclusive stages. Other sheets show the complete spire.
+			var spire := SignalSpire.new()
+			var parts: int = SPIRE_STAGES[i] if group == "spire" else spire.parts_total()
+			spire.repaired = parts >= 0
+			for item: String in SignalSpire.NEEDS:
+				spire.deliver(item, parts - spire.parts_done())
+			SpireModel.show_stage(m, spire)
+			spire.free()
 		if headings:
 			m.rotation.y = TAU * (i % cols) / HEADINGS
 			if lineup:
@@ -118,6 +133,8 @@ func _ready() -> void:
 
 
 func _path_for(n: String) -> String:
+	if n in GROUPS.fauna:
+		return "res://assets/models/fauna/%s.glb" % n
 	if n.begins_with("pod_"):
 		return "res://assets/models/cinematic/%s.glb" % n
 	if n in GROUPS.items:
@@ -128,7 +145,7 @@ func _path_for(n: String) -> String:
 		return "res://assets/models/characters/%s.glb" % n
 	if n.begins_with("crop_"):
 		return "res://assets/models/crops/%s.glb" % n
-	if n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
+	if n.begins_with("poi_") or n == "garden_plot" or n in GROUPS.props or n.trim_suffix("_lod") in (GROUPS.buildings as Array):
 		return "res://assets/models/buildings/%s.glb" % n
 	return "res://assets/models/deposits/%s.glb" % n
 

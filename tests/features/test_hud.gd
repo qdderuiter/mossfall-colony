@@ -267,7 +267,7 @@ func _test_panel_actions(main: Node) -> void:
 		for word: String in [script.get_global_name(), str(script.get_script_constant_map().HUD_PANEL.name).to_snake_case()]:
 			if body.contains(word):
 				named.append(word)
-	check(panels.size() == 24 and body != "" and named.is_empty(),
+	check(panels.size() == 25 and body != "" and named.is_empty(),
 		"_unhandled_input names none of the %d panel classes nor their fields (%s)" % [panels.size(), ", ".join(named)])
 
 
@@ -866,11 +866,11 @@ func _test_beacons() -> void:
 	p.global_position = world.center_of(near.cell + Vector2i.DOWN)
 	p.inventory = Inventory.new(8)
 	p.inventory.add("power_cell", 5)
-	check(near.interact(p) == "Beacon 2 has no power link" and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
+	check(p.travel.start(p, near, far) == BeaconTravel.NO_POWER and not p.travel.is_active() and p.inventory.count("power_cell") == 5, "travel to an unlinked destination is refused with a message")
 	world.place_building("power_pole", far.cell + Vector2i.RIGHT)
 	world.place_building("solar", far.cell + Vector2i(2, 0))
 	GameClock.set_speed_index(1)
-	near.interact(p)
+	p.travel.start(p, near, far)
 	p.travel.tick(p, 0.5)
 	GameClock.set_speed_index(0)
 	var frozen := p.travel.fade_alpha()
@@ -900,7 +900,7 @@ func _test_beacons() -> void:
 	p.travel.tick(p, 19.0)
 	var early := p.travel.start(p, far, near)
 	p.travel.tick(p, 1.0)
-	check(early.begins_with("Beacon recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
+	check(early.begins_with("Recharging") and p.travel.cooldown_left == 0.0, "the cooldown lasts 20 s")
 	GameClock.set_speed_index(0)
 	far.set_given_name("North mine")
 	var data: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))

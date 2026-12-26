@@ -23,7 +23,7 @@ const MENU_ORDER: Array[String] = [
 	"smelter", "refinery", "fabricator", "grow_dome", "garden_plot",
 	"solar", "wind_turbine", "burner_gen", "battery", "power_pole", "cable", "road", "depot", "geothermal_tap", "hot_spring",
 	"crate", "silo", "drone_hub", "drone_hub_mk2", "habitat", "lamp_post", "bench", "planter", "fountain",
-	"bonfire", "beacon", "sign_post", "signal_spire", "trade_pad",
+	"bonfire", "beacon", "sign_post", "trade_pad",
 	"star_lantern", "flower_arch", "wind_chime",  # last, so earning one moves no other card's number key
 ]
 const DEFAULT_PLACE := "land"
@@ -33,7 +33,7 @@ const POLE_LINK := 6  # cells between two poles that still join
 const POLE_REACH := 3  # cells from a pole to a building it powers
 const DECOR_RADIUS := 4  # cells from a home within which decor adds comfort
 const DRONE_HUB_MK2_COST := {"iron_plate": 12, "circuit": 3}  # what a standing hub still costs to become a Mk2
-const DRAG_MAX_COST := 10  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
+const DRAG_MAX_COST := 15  # items a building may cost and still be laid in rows (#616: machines are placed one per press)
 
 ## Extra definitions that only tests add (DEFS is const), looked up before DEFS by `def()`.
 var test_defs := {}
@@ -133,7 +133,7 @@ const DEFS := {
 		"tier": "Drill",
 		"rate": 1.0,
 		"upgrade": {"to": "drill_mk2", "cost": {"circuit": 2, "frame": 1}},
-		"cost": {"regolith": 10, "iron_plate": 4},
+		"cost": {"regolith": 15, "iron_plate": 6},
 		"needs_deposit": true,
 		"script": "res://scripts/buildings/drill.gd",
 		"model": "res://assets/models/buildings/drill.glb",
@@ -198,7 +198,7 @@ const DEFS := {
 		"category": "base",
 		"reveal": "iron_plate",
 		"name": "Drone hub",
-		"cost": {"regolith": 12, "iron_plate": 8},
+		"cost": {"regolith": 18, "iron_plate": 12},
 		"script": "res://scripts/buildings/drone_hub.gd",
 		"model": "res://assets/models/buildings/drone_hub.glb",
 		"power": 2,
@@ -227,7 +227,7 @@ const DEFS := {
 		"category": "power",
 		"reveal": "iron_plate",
 		"name": "Solar panel",
-		"cost": {"regolith": 4, "iron_plate": 6},
+		"cost": {"regolith": 6, "iron_plate": 9},
 		"drag": true,
 		"script": "res://scripts/buildings/solar.gd",
 		"model": "res://assets/models/buildings/solar.glb",
@@ -487,8 +487,8 @@ const DEFS := {
 		"color": Color(0.86, 0.72, 0.50),
 		"info": "Your own words on a post.",
 	},
+	# Not in the build menu: it stands broken by the crash pod when a run starts, and `cost` repairs its base.
 	"signal_spire": {
-		"category": "base",
 		"name": "Signal spire",
 		"cost": {"frame": 6, "titanium_bar": 6},
 		"size": Vector2i(3, 3),
@@ -496,7 +496,7 @@ const DEFS := {
 		"model": "res://assets/models/buildings/signal_spire.glb",
 		"power": 20,
 		"unique": true,
-		"unlock": {"item": "circuit"},
+		"fixed": true,
 		"color": Color(0.85, 0.72, 0.40),
 		"info": "The goal: send the signal home.",
 	},

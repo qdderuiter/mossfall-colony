@@ -5,11 +5,13 @@ class_name Goals
 ## A "harmless_hint" stands in for a hint that claims storm harm, see `hint_of`.
 ## A save that holds a goal's "medal" has done the goal, see `GoalTracker.from_save`.
 ## A goal with "optional" never holds its chapter back. Goals that wait for random weather or a calendar day are optional, only
-## `storm_survived` is not. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
+## `storm_survived` is not: the story calls its storm. A "called" goal waits for that weather event (see `Weather.called`)
+## and is optional too in a run where nothing is called. Open goals of a finished chapter stay open: optional ones, and any added after a colony finished it.
 ## Inside a chapter the required goals come first, in the order the HUD line should show them.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: grid, id} (one stands on the crash pod's power network),
+## {kind: spire_base} (the Signal spire's base is repaired).
 ## An event check with a "reset" name starts its counter over whenever that event happens.
 ## A "place" is where the goal happens, for the world marker (see `GoalMarker`): {deposit: item} the nearest deposit that
 ## yields it, {building: id} the nearest such building, {maker: item} the nearest machine that makes it. No place, no marker.
@@ -25,20 +27,20 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Mine the nearby rocks: face one and hold {use}.",
 		"check": {"kind": "collect", "item": "regolith"}, "place": {"deposit": "regolith"}},
 	{"id": "mine_iron", "chapter": 1, "title": "Mine 6 iron ore", "count": 6,
-		"hint": "Iron is the dark rusty rock. Hold {use} in front of it.",
+		"hint": "Iron is the dark rusty rock: hold {use} in front of it. 5 ore go into the smelter, 1 into your first iron plate.",
 		"check": {"kind": "collect", "item": "iron_ore"}, "place": {"deposit": "iron_ore"}},
 	{"id": "build_smelter", "chapter": 1, "title": "Build a smelter",
 		"hint": "Press {build}, Make, Smelter (15 rock, 5 iron ore).",
 		"check": {"kind": "build", "id": "smelter"}, "reward": {"regolith": 4}},
 	{"id": "wire_smelter", "chapter": 1, "title": "Cable the smelter to the crash pod",
-		"hint": "Chop a tree, then drag a Power cable from the crash pod to the smelter.",
+		"hint": "Chop a tree: 1 wood pays for 4 cables. Then drag a Power cable from the crash pod to the smelter.",
 		"check": {"kind": "grid", "id": "smelter"}},
 	{"id": "first_plate", "chapter": 1, "title": "Make your first iron plate",
 		"hint": "Walk up to the smelter and press {load} to auto-load iron ore from your inventory, then {use} to collect.",
 		"check": {"kind": "make", "item": "iron_plate"}, "place": {"maker": "iron_plate"}, "reward": {"iron_plate": 4}},
 
 	{"id": "build_drill", "chapter": 2, "title": "Build a drill on a deposit",
-		"hint": "Press {build}, Gather, Drill (10 rock, 4 iron plate). Place it on an iron deposit.",
+		"hint": "Press {build}, Gather, Drill (15 rock, 6 iron plate). Place it on an iron deposit.",
 		"check": {"kind": "build", "id": "drill"}},
 	{"id": "build_hub", "chapter": 2, "title": "Build a drone hub",
 		"hint": "Press {build}, Base, Drone hub. Its drones haul between buildings in range.",
@@ -51,11 +53,11 @@ const GOALS: Array[Dictionary] = [
 		"check": {"kind": "build_any", "ids": ["crate", "silo"]}},
 
 	{"id": "first_harvest", "chapter": 2, "title": "Harvest your first crop", "optional": true,
-		"hint": "Press {build}, Make, Garden plot. Wild plants give seeds: face the plot and press {use} to plant, then again when ripe.",
+		"hint": "Press {build}, Make, Garden plot. Wild plants give seeds: face the plot, press {use} and pick a crop, then {use} again when ripe.",
 		"check": {"kind": "event", "name": "harvest"}},
 
 	{"id": "build_solar", "chapter": 3, "title": "Build 2 solar panels", "count": 2,
-		"hint": "Press {build}, Power, Solar panel (4 rock, 6 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
+		"hint": "Press {build}, Power, Solar panel (6 rock, 9 iron plate). Sunny zones ({toggle_zones}) give a bonus.",
 		"check": {"kind": "build", "id": "solar"}},
 	{"id": "build_battery", "chapter": 3, "title": "Build a crystal battery",
 		"hint": "Press {build}, Power, Crystal battery (4 crystal, 4 iron plate). Crystal is the orange gem rock in the golden highlands.",
@@ -66,11 +68,11 @@ const GOALS: Array[Dictionary] = [
 	{"id": "storm_survived", "chapter": 3, "title": "Survive your first dust storm with batteries",
 		"hint": "A storm cuts solar output by 70% for most of a day and is announced half a day ahead. Build batteries and keep power above half.",
 		"harmless_hint": "A dust storm is announced half a day ahead and slows nothing here. Build batteries and keep power above half.",
-		"check": {"kind": "event", "name": "storm_survived"}, "reward": {"regolith": 6}},
+		"check": {"kind": "event", "name": "storm_survived"}, "called": "dust_storm", "reward": {"regolith": 6}},
 
 	{"id": "turbine_storm", "chapter": 3, "title": "Run a turbine through a storm", "optional": true,
 		"hint": "Wind turbines make power day and night, and more in a dust storm. Press {build}, Power, Wind turbine, and keep it standing through one.",
-		"check": {"kind": "event", "name": "turbine_storm"}},
+		"check": {"kind": "event", "name": "turbine_storm"}, "called": "dust_storm"},
 	{"id": "zones", "chapter": 3, "title": "Open the zone view with {toggle_zones}", "optional": true,
 		"hint": "Press {toggle_zones} to see veins, springs, fertile and sunny ground.",
 		"check": {"kind": "event", "name": "zones_opened"}},
@@ -126,9 +128,9 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press {fish} to slot it.",
 		"check": {"kind": "event", "name": "machine_tuned"}},
 
-	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
-		"hint": "Needs a circuit. Press {build}, Base, Signal spire.",
-		"check": {"kind": "build", "id": "signal_spire"}},
+	{"id": "build_spire", "chapter": 6, "title": "Repair the base of the Signal spire",
+		"hint": "Go to the broken spire near the crash pod and press {use}.",
+		"check": {"kind": "spire_base"}, "place": {"building": "signal_spire"}},
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
 		"check": {"kind": "event", "name": "signal_sent"}, "place": {"building": "signal_spire"}},
@@ -200,7 +202,7 @@ static func in_chapter(chapter: int) -> Array[Dictionary]:
 	return out
 
 
-## The buildings this goal asks you to build (checks `build` and `build_any`), else none.
+## The buildings this goal asks you to build (checks `build`, `build_any` and `spire_base`), else none.
 static func buildings_of(g: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	match str(g.check.kind):
@@ -208,11 +210,13 @@ static func buildings_of(g: Dictionary) -> Array[String]:
 			out.append(str(g.check.id))
 		"build_any":
 			out.assign(g.check.ids)
+		"spire_base":
+			out.append(SignalSpire.ID)
 	return out
 
 
 static func is_optional(g: Dictionary) -> bool:
-	return g.get("optional", false)
+	return g.get("optional", false) or (g.has("called") and not Weather.has_calls())
 
 
 ## Where goal `g` happens, {} when it has no place in the world.

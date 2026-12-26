@@ -95,7 +95,6 @@ var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, ce
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
-var upgrade_cards := UpgradeCards.new()
 var machine_tags := MachineTags.new()
 var building_panels: Array[BuildingPanel] = []  # one per player, in player order
 var _panel: Control  # redrawn on every frame: what follows the world and the pointer
@@ -212,7 +211,6 @@ func _ready() -> void:
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
 	add_child(machine_tags)
-	add_child(upgrade_cards)  # over the name tags, under the menus and dialogs
 	_badge_canvas = _add_canvas(_draw_help_badge)
 	_build_pause_banner()
 	_build_creative_label()
@@ -645,7 +643,7 @@ func _update_weather() -> void:
 
 ## The forecast chip's days and hover text, worked out again only when something they depend on changed.
 func _update_forecast() -> void:
-	var inputs := [GameClock.day_number(), Weather.world_seed, GameSettings.seasons, Weather.storm_slows()]
+	var inputs := [GameClock.day_number(), Weather.world_seed, GameSettings.seasons, Weather.storm_slows(), Weather.called]
 	if inputs == _forecast_for:
 		return
 	_forecast_for = inputs
@@ -779,6 +777,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		GameSettings.save()
 		_near_age = 1.0e9
 		show_message("Names always shown" if GameSettings.always_names else "Names shown on hover")
+	if event.is_action_pressed("toggle_bottlenecks") and status_lamps != null:
+		status_lamps.bottlenecks = not status_lamps.bottlenecks
+		show_message("Bottleneck view on" if status_lamps.bottlenecks else "Bottleneck view off")
 
 
 ## The open panels that a cancel closes, the one it closes first in front.
@@ -876,8 +877,7 @@ func _process(delta: float) -> void:
 	_update_speed_chip(delta)
 	_update_pause_banner()
 	_update_status_toasts(delta)
-	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
-	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
+	machine_tags.update(get_viewport().get_camera_3d(), players, icons, status_lamps != null and status_lamps.bottlenecks)
 	if status_lamps != null:
 		status_lamps.leave_to_tags(machine_tags.buildings())
 	_update_key_texts()
@@ -965,7 +965,7 @@ func _update_status_toasts(delta: float) -> void:
 		var b: Building = null
 		if p.world != null and p.build_state == Player.BuildState.NONE:
 			b = p.world.building_at(p.target_cell)
-		if b == null or b is Machine or b is Drill or p.panel_building != null:  # these have a MachineTag
+		if b == null or b is Machine or b is Drill or b is GardenPlot or p.panel_building != null:  # these have a MachineTag
 			_info_target[i] = null
 			_info_time[i] = 0.0
 			continue
@@ -1025,7 +1025,7 @@ func _bar_looks() -> Array:
 	var out := []
 	for bar in bars:
 		var p := bar.player
-		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
+		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left, p.scanner.choice,
 			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse), _focused_slot(p)])
 	return out
 
@@ -1065,6 +1065,8 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		_bar_canvas.draw_texture_rect(icons.icon_for(s.id), icon_at, false)
 		if s.id == Scanner.ITEM:
 			ScannerHud.draw_slot_overlay(_bar_canvas, icon_at.get_center(), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
+			if p.scanner.choice != "":
+				_bar_canvas.draw_texture_rect(icons.icon_for(Items.DEPOSITS[p.scanner.choice].item), ScannerHud.slot_choice_rect(r), false)
 		_bar_canvas.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
 		_bar_canvas.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
@@ -1522,7 +1524,7 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
-## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
+## The prompt under the structure at `c`: what its use hint and remove key offer, ""
 ## for a building with a panel, whose tag and panel say it.
 func prompt_chip(world: World, c: Vector2i) -> String:
 	var faced := world.building_at(c)
@@ -1532,9 +1534,6 @@ func prompt_chip(world: World, c: Vector2i) -> String:
 	var remove := remove_hint(world, c)
 	if remove != "":
 		chip = remove if chip == "" else chip + "  " + remove
-	for p in players:
-		if p.target_cell == c:
-			chip = upgrade_cards.trim_chip(chip, c, p)
 	return chip
 
 
@@ -1672,7 +1671,6 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var obstacles: Array[Rect2] = heads.duplicate()
-	obstacles.append_array(upgrade_cards.rects())
 	obstacles.append_array(machine_tags.rects())
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))

@@ -1,8 +1,8 @@
 class_name PanelGlyph
 extends Control
-## A small drawn sign: a clock, a warning triangle, a power bolt or a drone. Shapes are on a 24 px grid.
+## A small drawn sign: a clock, a warning triangle, a power bolt, a drone, a bed or a full crate. Shapes are on a 24 px grid.
 
-enum Shape { CLOCK, WARNING, BOLT, DRONE }
+enum Shape { CLOCK, WARNING, BOLT, DRONE, BED, FULL }
 
 const GRID := 24.0
 const LINE := 2.4
@@ -38,6 +38,10 @@ func _draw() -> void:
 			_draw_solid(BOLT, _has_rim)
 		Shape.DRONE:
 			_draw_drone()
+		Shape.BED:
+			_draw_bed()
+		Shape.FULL:
+			_draw_full()
 
 
 func _draw_clock(ink: Color, width: float) -> void:
@@ -52,6 +56,26 @@ func _draw_solid(points: PackedVector2Array, has_rim: bool) -> void:
 		rim.append(points[1])
 		draw_polyline(rim, MenuTheme.ON_SUN if shape == Shape.WARNING else StatusLamps.RIM_COLOR, LINE * 1.6, true)
 	draw_colored_polygon(points, color)
+
+
+## A crate with its lid down, as StatusLamps draws it on a sign.
+func _draw_full() -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(3)
+	if _has_rim:
+		box.border_color = StatusLamps.RIM_COLOR
+		box.set_border_width_all(2)
+		box.set_expand_margin_all(2)
+	draw_style_box(box, Rect2(3.5, 4.5, 17, 17))
+	draw_line(Vector2(6.5, 10), Vector2(17.5, 10), MenuTheme.TEXT, LINE, true)
+
+
+func _draw_bed() -> void:
+	draw_polyline(PackedVector2Array([Vector2(3, 5), Vector2(3, 20)]), color, LINE, true)
+	draw_polyline(PackedVector2Array([Vector2(3, 16), Vector2(21, 16), Vector2(21, 20)]), color, LINE, true)
+	draw_polyline(PackedVector2Array([Vector2(21, 16), Vector2(21, 14), Vector2(19.5, 11.5), Vector2(17, 10.5), Vector2(10.5, 10.5), Vector2(10.5, 16)]), color, LINE, true)
+	draw_arc(Vector2(6.6, 11.5), 2.0, 0.0, TAU, 16, color, LINE, true)
 
 
 func _draw_drone() -> void:

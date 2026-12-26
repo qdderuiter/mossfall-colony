@@ -109,6 +109,9 @@ func _test_rover(main: Node, field: Vector2i) -> void:
 	await _place_guest_as(main, driver, field + Vector2i(2, 1), Vector2.RIGHT)
 	_client_dir = _dir_of(CLIENTS)
 	await _ask("do press use" + _on(rover.cell))
+	# The first press opens the rover's panel, the second is Drive.
+	await _second()
+	await _tap("p1_use")
 	var boarded := await _soon(func() -> bool: return driver.rover.is_driving())
 	var start := driver.global_position
 	await _ask("do hold p1_down")

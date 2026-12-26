@@ -17,6 +17,7 @@ func run() -> bool:
 
 
 func _test_menus() -> void:
+	check(not SaveSystem.has_any(), "no leftover autosave or save slot from an earlier area")
 	print("Colonist sprite")
 	var cs := ColonistSprite.new()
 	check(cs.hframes * 256 == cs.texture.get_width() and cs.vframes * 256 == cs.texture.get_height(), "sprite sheet is 9x8 cells of 256px")
@@ -913,7 +914,7 @@ func _test_radius_scale() -> void:
 		"(?m)^const ([A-Z_]*CORNER[A-Z_]*|([A-Z_]*(SLOT|PILL|CHIP|BUTTON|KEY|STATUS|HOVER)_)?RADIUS)(: float)? :?= ?[0-9]")
 	var skipped := ["loading_planet.gd"]  # RADIUS is the size of the planet
 	var found: Array[String] = []
-	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev", "res://scripts/features/upgrade_card"]:
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev"]:
 		for file: String in DirAccess.get_files_at(dir):
 			if not file.ends_with(".gd") or file in skipped:
 				continue

@@ -6,7 +6,10 @@ from mathutils import Euler, Matrix, Vector
 
 FPS = 60
 WALK_FRAMES = 24
-SETTLER_CYCLES = {"idle_a": 240, "idle_b": 210, "sit": 180, "wave": 120, "cheer": 108}
+SETTLER_CYCLES = {
+	"idle_a": 240, "idle_b": 210, "sleep": 240, "eat": 150, "garden": 180,
+	"carry": 144, "sit": 180, "wave": 120, "cheer": 108,
+}
 # The same idle and stride with the pick in both hands. The empty-handed clips stay for settlers and busy hands.
 CARRY_CYCLES = {"idle_pick": 144, "walk_pick": WALK_FRAMES}
 CYCLES = {"idle": 144, "walk": WALK_FRAMES, "mine": 48, **CARRY_CYCLES, **SETTLER_CYCLES}
@@ -25,6 +28,9 @@ LEG = 0.42  # hip to knee and knee to ankle
 ARM = 0.345  # shoulder to elbow and elbow to palm
 HIP = ANKLE + 2 * LEG
 SEATED_HIP = 0.49 + 0.142  # bench top plus depth below the pelvis pivot in colonist_model
+PACK_DEPTH = 0.411  # the explorer rests on the backpack vents
+SLEEP_HIP = 0.235  # clothed settlers lie directly on their backs
+BOX_HALF_GRIP = 0.30  # metres to either side of the crate centre
 REST_DROP = 0.017  # keep the knees slightly flexed
 CHEER_DIP = 0.13  # metres of compression before the rebound
 HIP_OFFSET = 0.129
@@ -163,7 +169,7 @@ def _fist(haft, forearm):
 	return Matrix((wrist.cross(haft), -haft, wrist)).transposed().to_quaternion()
 
 
-def _settler_body(clip, phase, pelvis):
+def _settler_body(clip, phase, pelvis, sleep_height):
 	"""World-space torso poses. Keep the stance centred over the same boot sockets as idle."""
 	beat = tau * phase
 	lift = sin(pi * phase) ** 2
@@ -175,6 +181,22 @@ def _settler_body(clip, phase, pelvis):
 		return pelvis, chest, _rotation(-0.09 * lift, 0, 0.62 * sin(beat + 0.3))
 	if clip == "idle_b":
 		return pelvis, _rotation(0.13 * lift, 0, -0.12 * lift), _rotation(0.49 * lift, 0, -0.33 * lift)
+	if clip == "sleep":
+		# Recline behind the planted heels, with the head turned and a slow rise of the chest.
+		pelvis.y, pelvis.z = 0.50, sleep_height
+		return pelvis, _rotation(-pi / 2 + 0.025 * lift), _rotation(-1.42, 0.36 + 0.055 * sin(beat))
+	if clip == "eat":
+		# Look down at the cupped hand, then nod into the bite.
+		return pelvis, _rotation(0.10 - 0.08 * lift), _rotation(0.46 - 0.37 * lift + 0.09 * lift ** 8)
+	if clip == "garden":
+		# Sit back into the heels to counterbalance the forward reach.
+		pelvis.y = 0.12 + 0.18 * lift
+		pelvis.z = 0.81 - 0.25 * lift
+		return pelvis, _rotation(0.38 + 0.83 * lift, 0, -0.14 * lift), _rotation(0.74 + 0.64 * lift)
+	if clip == "carry":
+		pelvis.y = 0.05
+		pelvis.z -= 0.04 * lift
+		return pelvis, _rotation(-0.09 + 0.05 * lift), _rotation(0.16 * lift)
 	if clip == "sit":
 		# Move the hips back a thigh length, keeping the shins upright and the boots at rest.
 		pelvis.y, pelvis.z = LEG, SEATED_HIP
@@ -187,7 +209,7 @@ def _settler_body(clip, phase, pelvis):
 	return pelvis, _rotation(0.24 * dip - 0.08 * lift), _rotation(0.18 * dip - 0.29 * lift)
 
 
-def _settler_arm(clip, phase, side):
+def _settler_arm(clip, phase, side, shoulder, pelvis, chest):
 	beat = tau * phase
 	lift = sin(pi * phase) ** 2
 	arm = _rotation(0.15, -side * 0.13)
@@ -198,6 +220,25 @@ def _settler_arm(clip, phase, side):
 		# Raise the right cuff into the line of sight, then turn it inward.
 		arm = _rotation(0.15 - 0.74 * lift, 0.13)
 		sleeve = _rotation(-0.17 - 2.08 * lift, 0.15, 0.58 * lift)
+	elif clip == "sleep":
+		# Rest both hands across the abdomen, elbows splayed out on either side.
+		hand = pelvis + chest @ Vector((side * 0.105, -0.26, 0.20 + side * 0.04))
+		return _bend(shoulder, hand, Vector((side, -0.5, -1)), ARM)
+	elif clip == "eat":
+		hand = pelvis + Vector((side * 0.105, -0.40, 0.19))
+		if side < 0:
+			# Raise the right hand from the left palm to the mouth, pausing for a bite.
+			bite = _smooth(lift)
+			hand += Vector((0.07 * bite, 0.12 * bite - 0.08 * sin(pi * bite), 0.09 + 0.34 * bite))
+		return _bend(shoulder, hand, Vector((side, 0, -1)), ARM)
+	elif clip == "garden":
+		# Brace with the left arm while the right presses the soil.
+		arm = _rotation(-0.42, -side * 0.22)
+		sleeve = _rotation(-1.36 + (0.96 if side < 0 else 0.38) * lift, 0, -side * 0.35)
+	elif clip == "carry":
+		# The load stays level as the knees flex. Its centre is midway between the grips.
+		hand = pelvis + Vector((side * BOX_HALF_GRIP, -0.53, 0.12 + 0.09 * lift))
+		return _bend(shoulder, hand, Vector((side, 0, -1)), ARM)
 	elif clip == "sit":
 		arm = _rotation(-0.23, -side * 0.14)
 		sleeve = _rotation(-1.49, 0, -side * 0.49)
@@ -214,7 +255,7 @@ def _settler_arm(clip, phase, side):
 	return arm, sleeve
 
 
-def _pose(clip, phase):
+def _pose(clip, phase, sleep_height):
 	walk = clip in ("walk", "walk_pick")
 	mining = clip == "mine"
 	carrying = clip in CARRY_CYCLES
@@ -230,11 +271,13 @@ def _pose(clip, phase):
 	if walk:
 		pelvis.x -= WEIGHT_SHIFT * cos(tau * phase)
 	if clip in SETTLER_CYCLES:
-		pelvis, chest, head = _settler_body(clip, phase, pelvis)
+		pelvis, chest, head = _settler_body(clip, phase, pelvis, sleep_height)
 	else:
 		chest = _rotation(pitch, 0, twist)
 		head = _rotation(pitch * 0.55, 0, 0.035 * stride)
 	pose = {"anim_pelvis": _rotation(), "anim_chest": chest, "anim_head": head}
+	if clip == "sleep":
+		pose["anim_pelvis"] = _rotation(-pi / 2)
 	grip, tool = hold.grip(), hold.tool()
 	if carrying:
 		# The hands ride on the torso, and the heavy end nods with each breath or step.
@@ -248,7 +291,9 @@ def _pose(clip, phase):
 			y = -side * 0.156
 		# Plant in model space so the new hip sway doesn't drag the supporting foot.
 		ankle = Vector((side * (HIP_OFFSET + (0.07 if mining else 0.012)), y, ANKLE + lift))
-		thigh, shin = _bend(hip, ankle, Vector((side * 0.13, -1, 0)), LEG)
+		# Lying down, the knees point up instead of forward so the shins meet the boot cuffs.
+		knee = UP if clip == "sleep" else Vector((side * 0.13, -1, 0))
+		thigh, shin = _bend(hip, ankle, knee, LEG)
 		# Rotation-only limb chains conserve link lengths. Only the root needs translation keys.
 		pose["anim_thigh_" + suffix] = thigh
 		pose["anim_shin_" + suffix] = shin
@@ -264,7 +309,7 @@ def _pose(clip, phase):
 			arm, sleeve = _bend(shoulder, hand, pole, ARM)
 			glove = _fist(haft, sleeve @ DOWN)
 		elif clip in SETTLER_CYCLES:
-			arm, sleeve = _settler_arm(clip, phase, side)
+			arm, sleeve = _settler_arm(clip, phase, side, shoulder, pelvis, chest)
 		else:
 			swing = side * stride
 			follow = side * sin(tau * phase - ARM_LAG) if walk else 0
@@ -277,15 +322,16 @@ def _pose(clip, phase):
 	return pelvis, pose
 
 
-def animate(rig):
+def animate(rig, *, has_backpack):
 	scene = bpy.context.scene
+	sleep_height = PACK_DEPTH if has_backpack else SLEEP_HIP
 	scene.render.fps = FPS
 	scene.frame_start, scene.frame_end = 0, max(CYCLES.values())
 	ad = rig.animation_data_create()
 	for clip, frames in CYCLES.items():
 		ad.action = bpy.data.actions.new(clip)
 		for frame in range(frames + 1):
-			pelvis, pose = _pose(clip, (frame % frames) / frames)
+			pelvis, pose = _pose(clip, (frame % frames) / frames, sleep_height)
 			root = rig.pose.bones["anim_pelvis"]
 			root.location = pelvis - PELVIS
 			root.keyframe_insert("location", frame=frame)

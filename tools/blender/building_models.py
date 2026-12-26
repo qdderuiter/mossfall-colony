@@ -311,6 +311,11 @@ def _crash_pod(k):
 	build(k, "pod_crashed")
 
 
+def _kitchen(k):
+	from kitchen_model import build
+	build(k)
+
+
 def _drone(k):
 	hull = k.finish("drone_hull", IVORY)
 	dark = k.finish("drone_dark", CHARCOAL)
@@ -756,51 +761,220 @@ def _bulletin_board(k):
 
 
 def _signal_spire(k):
-	"""3x3 footprint, about 6 m tall: four buttress feet on a round plinth, a tapering lattice tower,
-	a turning ring (anim_ring) two thirds up and a faceted crystal lens (emit_lens) on top."""
+	"""Split Gantry (#1201). One permanent deck, two exclusive stages and 33 deliveries on a 4.41 m square."""
+	from mathutils import Euler, Vector
+
 	hull = k.finish("spire_hull", IVORY)
 	dark = k.finish("spire_dark", CHARCOAL)
 	steel = k.finish("spire_steel", BRUSHED)
 	warm = k.finish("paint_spire_trim", ORANGE)
 	lens = k.mat("emit_lens", AMBER, 0.1, emit=1.0)
-	k.cyl("plinth", 2.1, 0.16, (0, 0, 0.08), k.finish("plinth", CHARCOAL), seg=48, bevel=0.02)
-	k.cyl("plinth_top", 1.75, 0.08, (0, 0, 0.2), dark, seg=48, bevel=0.015)
-	base_r, top_r = 1.35, 0.32  # half width of the square tower at the base and at the platform
-	z0, z1 = 0.3, 4.9
-	def half(z):
-		return base_r + (top_r - base_r) * (z - z0) / (z1 - z0)
+	lamp = k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.0)
 	corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-	for i, (sx, sy) in enumerate(corners):  # four legs with a buttress foot each
-		k.beam("leg%d" % i, (sx * base_r, sy * base_r, z0), (sx * top_r, sy * top_r, z1), 0.07, steel)
-		k.box("foot%d" % i, (0.5, 0.5, 0.42), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.4), hull, bevel=0.05)
-		k.box("foot_cap%d" % i, (0.56, 0.56, 0.07), (sx * (base_r + 0.12), sy * (base_r + 0.12), 0.63), warm, bevel=0.02)
-	levels = [0.3, 1.5, 2.7, 3.8, 4.9]
-	for z in levels[1:]:  # square frames
-		h = half(z)
+	levels = (0.72, 1.5, 2.7, 3.8, 4.9)
+
+	def joint(i, z):
+		# Each leg tapers from its hinge to the corner of the 64 cm lens platform.
+		x, y = corners[i % 4]
+		half = 1.26 - 0.94 * (z - levels[0]) / (levels[-1] - levels[0])
+		return Vector((x * half, y * half, z))
+
+	def bar(a, b, width, material, bevel=0):
+		a, b = Vector(a), Vector(b)
+		rot = (b - a).to_track_quat("Z", "Y").to_euler()
+		return k.box("rail", (width, width, (b - a).length), (a + b) / 2, material, rot=rot, bevel=bevel)
+
+	def cable(points, radius, material):
+		# A continuous tube avoids pairs of flush end caps at each bend.
+		curve = bpy.data.curves.new("lead", "CURVE")
+		curve.dimensions = "3D"
+		curve.bevel_depth = radius
+		curve.bevel_resolution = 1
+		curve.resolution_u = 3
+		curve.use_fill_caps = True
+		path = curve.splines.new("BEZIER")
+		path.bezier_points.add(len(points) - 1)
+		for knot, point in zip(path.bezier_points, points):
+			knot.co = point
+			knot.handle_left_type = knot.handle_right_type = "AUTO"
+		obj = bpy.data.objects.new("lead", curve)
+		bpy.context.collection.objects.link(obj)
+		curve.materials.append(material)
+		bpy.ops.object.select_all(action="DESELECT")
+		obj.select_set(True)
+		bpy.context.view_layer.objects.active = obj
+		bpy.ops.object.convert(target="MESH")
+		k.objs.append(obj)
+
+	def batch(name, pieces):
+		# Bake the local axes before parenting so the stage bounds and animation pivots stay in tower space.
+		if len(pieces) > 1:
+			_batch(k, *pieces)
+		obj = pieces[0]
+		obj.name = name
+		bpy.ops.object.select_all(action="DESELECT")
+		obj.select_set(True)
+		bpy.context.view_layer.objects.active = obj
+		bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+		return obj
+
+	def deck():
+		k.cyl("plinth", 2.1, 0.15, (0, 0, 0.085), dark, seg=40, bevel=0.012)
+		k.cyl("deck", 1.75, 0.10, (0, 0, 0.19), dark, seg=32, bevel=0)
+		k.cyl("socket", 0.71, 0.16, (0, 0, 0.28), steel, seg=24, bevel=0)
+		k.cyl("seat", 0.59, 0.08, (0, 0, 0.36), dark, seg=24, bevel=0)
+		for x, y in corners:
+			foot = (1.47 * x, 1.47 * y)
+			k.cyl("shoe", 0.37, 0.21, (*foot, 0.105), dark, seg=8, bevel=0)
+			k.box("foot", (0.5, 0.5, 0.42), (*foot, 0.40), hull, bevel=0.04)
+			k.box("cap", (0.56, 0.56, 0.085), (*foot, 0.635), warm, bevel=0.008)
+			p = Vector((1.26 * x, 1.26 * y, 0.72))
+			axle = Vector((0.24, 0, 0))
+			k.beam("hinge", p - axle, p + axle, 0.17, steel, seg=12)
+			k.beam("pin", p - axle * 1.24, p + axle * 1.24, 0.115, warm, seg=8)
+			bar((0.34 * x, 0.24 * y, 0.22), (1.4 * x, 1.35 * y, 0.22), 0.26, steel)
+			bar((0.95 * x, 0.93 * y, 0.31), p, 0.23, hull, 0.012)
+		for side in (-1, 1):
+			for i in range(-2, 3):
+				k.box("vent", (0.44, 0.085, 0.08), (side * 1.29, i * 0.15, 0.26), steel, bevel=0)
+				a = i * 0.15
+				k.box("stripe", (0.085, 0.24, 0.064), (1.51 * math.sin(a), side * 1.51 * math.cos(a), 0.254),
+					warm, rot=(0, 0, -side * a + 0.27), bevel=0)
+			for x, y in ((side, 0), (0, side)):
+				k.box("rim", (1.04, 0.19, 0.08), (1.89 * x, 1.89 * y, 0.17), steel, rot=(0, 0, x * math.pi / 2), bevel=0)
+				k.box("tab", (0.48, 0.13, 0.05), (1.89 * x, 1.89 * y, 0.222), warm, rot=(0, 0, x * math.pi / 2), bevel=0)
+		batch("plinth", k.objs[:])
+
+	def torn_arm(a, bend, tip):
+		bend, tip = Vector(bend), Vector(tip)
+		axis = (tip - bend).normalized()
+		bar(a, bend, 0.17, steel, 0.01)
+		bar(bend - axis * 0.05, tip, 0.16, steel, 0.01)
+		k.beam("cuff", bend - axis * 0.09, bend + axis * 0.08, 0.14, dark, seg=8)
+		k.beam("band", bend + axis * 0.04, bend + axis * 0.12, 0.165, warm, seg=10)
+		cross = axis.to_track_quat("Z", "Y")
+		for side, length in ((1, 0.21), (-1, 0.10)):
+			offset = cross @ Vector((0.063 * side, 0, 0))
+			bar(tip + offset - axis * 0.03, tip + offset * 1.7 + axis * length, 0.062, steel)
+
+	def torn_hoop(centre, angles, start, stop):
+		rotation = Euler(angles).to_matrix()
+
+		def point(a, radius=0.95):
+			return Vector(centre) + rotation @ Vector((radius * math.cos(a), radius * math.sin(a), 0))
+
+		steps = math.ceil((stop - start) * 2)
+		cable([point(start + (stop - start) * i / steps) for i in range(steps + 1)], 0.09, warm)
+		for a in (start, stop):
+			k.beam("cut", point(a - 0.06), point(a + 0.06), 0.102, dark, seg=8)
+		for a in (0, math.pi / 2, math.pi):
+			if start < a < stop:
+				k.beam("ferrule", point(a - 0.10), point(a + 0.10), 0.13, hull)
+				bar(point(a), point(a + 0.11, 0.45), 0.075, dark)
+
+	def wreck():
+		start = len(k.objs)
+		rear = [joint(3, 0.70), (-1.5, 1.08, 1.83), (-1.93, 0.76, 2.71)]
+		front = [joint(0, 0.70), (-1.46, -0.81, 1.64), (-1.72, -0.49, 2.48)]
+		for rail in (rear, front):
+			foot, knee, shoulder = rail
+			bar(foot, knee, 0.14, steel)
+			bar(knee, shoulder, 0.14, steel)
+			bar(foot.lerp(knee, 0.11), foot.lerp(knee, 0.60), 0.21, hull, 0.01)
+			k.beam("collar", foot.lerp(knee, 0.58), foot.lerp(knee, 0.74), 0.14, warm, seg=8)
+		for a, b in zip(rear, front):
+			bar(a, b, 0.085, dark)
+		for a, b in zip(rear, front[1:]):
+			bar(a, b, 0.09, dark)
+		torn_arm(rear[-1], (-1.03, 0.82, 2.72), (-0.78, 0.65, 2.08))
+		torn_arm(front[-1], (-1.06, -0.46, 2.26), (-0.55, -0.67, 2.4))
+		torn_arm(joint(2, 0.68), (1.46, 0.78, 0.95), (1.19, 0.11, 0.52))
+		torn_arm(joint(1, 0.68), (1.66, -0.91, 1.11), (1.69, -0.24, 0.71))
+		cable([(-0.79, 0.67, 2.16), (-0.37, 0.51, 0.91), (0.34, 0.27, 0.49), (0.47, -0.52, 0.45)], 0.05, dark)
+		cable([(-0.56, -0.67, 2.4), (-0.25, -0.59, 1.76), (0.28, -0.66, 1.61), (0.52, -0.60, 0.92)], 0.046, warm)
+		torn_hoop((0.66, -0.13, 0.66), (0.28, 0.04, 0.07), -1.49, 2.54)
+		torn_hoop((-0.35, 0.01, 0.82), (-0.16, 0.60, 0.12), 2.74, 4.57)
+		k.beam("core", (0, 0, 0.36), (0.52, -0.53, 0.83), 0.33, hull, seg=12)
+		k.beam("cap", (0.49, -0.50, 0.80), (0.62, -0.63, 0.93), 0.34, dark, seg=12)
+		batch("stage_broken", k.objs[start:])
+
+	def receiver():
+		stage = k.empty("stage_base", (0, 0, 0))
+		start = len(k.objs)
+		k.cyl("core", 0.39, 0.72, (0, 0, 0.80), hull, seg=16, bevel=0.02)
+		k.cyl("foot", 0.48, 0.12, (0, 0, 0.43), hull, seg=16, r2=0.41, bevel=0)
+		k.cyl("band", 0.405, 0.09, (0, 0, 0.91), k.finish("emit_receiver", CYAN), seg=16, bevel=0)
+		k.box("door", (0.34, 0.10, 0.41), (0, -0.39, 0.65), k.mat("spire_door", WOOD, 0.6))
+		k.cyl("collar", 0.42, 0.13, (0, 0, 1.17), dark, seg=16)
+		k.cyl("socket", 0.34, 0.12, (0, 0, 1.26), warm, seg=16, bevel=0.01)
+		k.cyl("bore", 0.22, 0.06, (0, 0, 1.31), dark, seg=16, bevel=0)
+		for x in (-1, 1):
+			cable([(x * 0.32, 0, 0.70), (x * 0.65, 0.12, 0.37), (x * 1.17, 0.85, 0.39),
+				(x * 1.28, 1.28, 0.64)], 0.06, dark)
+		batch("receiver", k.objs[start:]).parent = stage
+		k.sphere("emit_lamp", 0.065, (0, -0.39, 1.02), lamp, seg=8, parent=stage)
+		k.empty("lamp_door", (0, -0.54, 1.02), parent=stage)
+
+	def post(number, i, tier):
+		lo, hi = levels[tier:tier + 2]
+		start = len(k.objs)
+		# Stagger the ends inside the orange couplings so adjoining tubes never share a cap.
+		k.beam("leg", joint(i, lo + 0.025), joint(i, hi - 0.015), 0.086, steel, seg=8)
+		if tier == 0:
+			bar(joint(i, 0.81), joint(i, 1.39), 0.22, hull, 0.012)
+		k.beam("coupling", joint(i, hi - 0.125), joint(i, hi + 0.09), 0.132, warm, seg=8)
+		batch("part_%02d" % number, k.objs[start:])
+
+	def frame(number, i, tier):
+		lo, hi = levels[tier:tier + 2]
+		batch("part_%02d" % number, [
+			k.beam("rail", joint(i, hi), joint(i + 1, hi), 0.056, steel, seg=8),
+			k.beam("brace", joint(i, lo), joint(i + 1, hi), 0.043, dark, seg=6)])
+
+	def tower():
 		for i in range(4):
-			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
-			k.beam("frame", (ax * h, ay * h, z), (bx * h, by * h, z), 0.045, steel)
-	for lo, hi in zip(levels[:-1], levels[1:]):  # cross braces on the four faces
-		hl, hh = half(lo), half(hi)
+			post(i + 1, i, 0)
+			frame(i + 5, i, 0)
+		k.cyl("part_09", 0.125, 1.02, (0, 0, 1.81), steel, seg=12, bevel=0)
+		k.cyl("part_10", 0.175, 0.20, (0, 0, 2.26), warm, seg=12, bevel=0)
+		# Raise the rear gantry first to leave an open face around the receiver at delivery 16.
+		for number, tier in ((11, 1), (14, 2)):
+			post(number, 2, tier)
+			post(number + 1, 3, tier)
+			frame(number + 2, 2, tier)
+		for number, tier in ((17, 1), (22, 2)):
+			post(number, 0, tier)
+			post(number + 1, 1, tier)
+			for offset, i in enumerate((3, 1, 0)):
+				frame(number + 2 + offset, i, tier)
+		k.cyl("part_27", 0.11, 1.68, (0, 0, 3.14), steel, seg=12, bevel=0)
+
+	def crown():
+		rotor = k.empty("part_28", (0, 0, 3.99))
+		start = len(k.objs)
+		k.torus("ring", 1.02, 0.088, (0, 0, 0), warm)
+		k.cyl("hub", 0.18, 0.21, (0, 0, 0), dark, seg=12, bevel=0)
 		for i in range(4):
-			(ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
-			k.beam("brace", (ax * hl, ay * hl, lo), (bx * hh, by * hh, hi), 0.03, dark)
-	k.cyl("mast", 0.1, 4.8, (0, 0, 2.6), steel, seg=16, bevel=0.0)
-	k.cyl("core", 0.28, 0.9, (0, 0, 0.75), hull, seg=24, bevel=0.02)
-	k.box("door", (0.34, 0.05, 0.5), (0, -0.28, 0.6), k.mat("spire_door", WOOD, 0.6), bevel=0.02)
-	k.sphere("core_lamp", 0.05, (0, -0.3, 0.98), k.mat("emit_lamp", (1.0, 0.85, 0.5), 0.3, emit=1.0), seg=10)
-	k.empty("lamp_door", (0, -0.5, 0.95))
-	ring = k.empty("anim_ring", (0, 0, 3.9))  # turns around its local Z
-	k.torus("ring", 0.95, 0.07, (0, 0, 0), warm, parent=ring)
-	for i in range(4):
-		a = i * math.pi / 2
-		k.box("ring_spoke", (0.8, 0.05, 0.05), (math.cos(a) * 0.5, math.sin(a) * 0.5, 0), dark, rot=(0, 0, a), bevel=0.0, parent=ring)
-		k.sphere("ring_node", 0.1, (math.cos(a) * 0.95, math.sin(a) * 0.95, 0), hull, parent=ring, seg=12)
-	k.cyl("platform", 0.45, 0.1, (0, 0, 5.0), dark, seg=24, bevel=0.015)
-	k.cyl("cradle", 0.3, 0.3, (0, 0, 5.18), steel, seg=8, r2=0.22, bevel=0.01)
-	k.cyl("lens_top", 0.3, 0.55, (0, 0, 5.62), lens, seg=6, r2=0.0, bevel=0.0)
-	k.cyl("lens_bottom", 0.3, 0.3, (0, 0, 5.2), lens, seg=6, r2=0.0, rot=(math.pi, 0, 0), bevel=0.0)
-	k.empty("lamp_lens", (0, 0, 5.5))
+			a = i * math.pi / 2
+			end = Vector((math.cos(a), math.sin(a), 0)) * 1.02
+			k.beam("spoke", end * 0.11, end, 0.045, dark, seg=8)
+			k.sphere("stud", 0.12, end, hull, seg=8)
+		batch("anim_ring", k.objs[start:]).parent = rotor
+		for number, pair in ((29, (2, 3)), (30, (0, 1))):
+			batch("part_%02d" % number, [k.beam("leg", joint(i, 3.84), joint(i, 4.93), 0.082, steel, seg=8) for i in pair])
+		batch("part_31", [k.beam("brace", joint(i, 3.8), joint(i + 1, 4.9), 0.045, dark, seg=6) for i in range(4)])
+		batch("part_32", [
+			k.cyl("platform", 0.54, 0.16, (0, 0, 4.95), dark, seg=20),
+			k.cyl("cradle", 0.35, 0.33, (0, 0, 5.15), steel, seg=8, r2=0.27)])
+		beacon = k.empty("part_33", (0, 0, 0))
+		k.cyl("emit_lens", 0.36, 0.72, (0, 0, 5.62), lens, seg=6, r2=0.0, bevel=0, parent=beacon)
+		k.empty("lamp_lens", (0, 0, 5.5), parent=beacon)
+
+	deck()
+	wreck()
+	receiver()
+	tower()
+	crown()
 
 
 def _vein_extractor(k):
@@ -1225,9 +1399,15 @@ def _prop(k, name):
 	bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 
+def _observatory(k):
+	import observatory_model  # it imports the finishes from this module
+	observatory_model.build(k)
+
+
 BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": _drone_hub, "solar": _solar,
 	"battery": _battery, "refinery": _refinery, "fabricator": _fabricator,
 	"crash_pod": _crash_pod, "drone": _drone,
+	"kitchen": _kitchen,
 	"vein_extractor": _vein_extractor, "grow_dome": _grow_dome,
 	"shore_pump": _shore_pump, "silo": _silo, "burner_gen": _burner_gen,
 	"habitat_cottage": _home, "habitat_lodge": lambda k: _home(k, lodge=True),
@@ -1235,7 +1415,7 @@ BUILDERS = {"crate": _crate, "smelter": _smelter, "drill": _drill, "drone_hub": 
 	"wind_turbine": _wind_turbine, "beacon": _beacon,
 	"power_pole": _power_pole, "power_cable": _power_cable, "power_unlinked": _power_unlinked,
 	"power_junction": _power_junction, "power_run": _power_run,
-	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring}
+	"geothermal_tap": _geothermal_tap, "hot_spring": _hot_spring, "observatory": _observatory}
 
 
 def build(name):

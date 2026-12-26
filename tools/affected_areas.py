@@ -31,26 +31,34 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "building_panel building drill drill_panel hub_panel hud labels machine_queue requests storage storage_panel upgrade_card",
+    "scripts/features/building_panel/*.gd": "beacon_panel buddy building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests rover storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
-        "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage upgrade_card"),
+        "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage"),
+    "scripts/features/build_removal/*.gd": (
+        "beacon_panel build_menu building building_panel burner_panel creative daily_tasks depots drill_panel garden_panel geothermal goals "
+        "habitat_panel hub_panel hud letters machine_queue machine_sparkle remove_confirm requests roads storage"),
     "scripts/features/build_undo/*.gd": (
         "blueprint build_menu building building_paint cables charter coop creative depots drill_deposit_label first_minutes gamepad "
         "geothermal goals machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage tutorial"),
+    "scripts/features/building_paint/*.gd": (
+        "alerts build_menu building building_paint coop first_minutes gamepad goal_marker hud pause paused_world requests tutorial"),
+    "scripts/features/cable_laying/*.gd": (
+        "blueprint build_menu building building_stream cables charter creative drill_deposit_label drone_restock first_minutes gamepad "
+        "hud machine_queue pause photo_mode place_stroke power remove_confirm requests roads rover storage tutorial"),
+    "scripts/features/ore_picker/*.gd": "gamepad hud requests scanner",
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
-    "scripts/features/upgrade_card/*.gd": "upgrade_card",
     "scripts/buildings/battery.gd": (
         "alerts build_menu building building_stream cables first_minutes hud models mover_stream palms place_stroke "
         "power save scenery script_errors spire validation weather"),
-    "scripts/buildings/beacon.gd": "building_paint hud labels power prediction save script_errors worldgen",
+    "scripts/buildings/beacon.gd": "beacon_panel building_paint hud labels power prediction save script_errors worldgen",
     "scripts/buildings/bonfire.gd": "power save script_errors settlers sit worldgen",
     "scripts/buildings/bulletin_board.gd": "daily_tasks requests",
     "scripts/buildings/burner_gen.gd": (
-        "blueprint building building_stream hud mover_stream palms place_stroke power save scenery script_errors "
-        "storage validation"),
+        "blueprint building building_stream burner_panel hud mover_stream palms place_stroke power requests save scenery "
+        "script_errors storage validation"),
     "scripts/buildings/cable.gd": "blueprint building_paint building_stream cables power save script_errors",
     "scripts/buildings/depot.gd": "alerts depots models mover_stream power save script_errors",
     "scripts/buildings/drone.gd": (
@@ -62,7 +70,7 @@ AREAS_BY_PATH = {
         "first_minutes goals hub_panel machine_queue mirror models mover_stream palms paused_world photo_mode place_stroke "
         "power requests save scenery script_errors settlers sim spire validation"),
     "scripts/buildings/fabricator.gd": "building building_stream gear mover_stream place_stroke rover scanner",
-    "scripts/buildings/garden_plot.gd": "creative garden models perks power save script_errors",
+    "scripts/buildings/garden_plot.gd": "building_panel creative garden garden_panel hud models perks power save script_errors",
     "scripts/buildings/geothermal_tap.gd": "geothermal models power save script_errors",
     "scripts/buildings/grow_dome.gd": "building mover_stream rain_fog settlers spire",
     "scripts/buildings/mailbox.gd": "letters pause requests",
@@ -78,7 +86,6 @@ AREAS_BY_PATH = {
     "scripts/buildings/shore_pump.gd": (
         "build_menu building building_stream mover_stream power rain_fog save script_errors"),
     "scripts/buildings/sign_post.gd": "labels power requests save script_errors worldgen",
-    "scripts/buildings/signal_spire.gd": "blueprint building colony power save script_errors storage trade",
     "scripts/buildings/silo.gd": (
         "build_menu building building_stream drone_restock drones labels machine_queue models mover_stream palms "
         "pause place_stroke power requests save scenery script_errors settlers shared_icons storage validation"),
@@ -97,7 +104,7 @@ AREAS_BY_PATH = {
     "scripts/core/colony_identity.gd": (
         "colony_identity coop gamepad labels menus pause paused_world perks requests sleep tips tutorial"),
     "scripts/core/control_hints.gd": "key_rebinding menus tutorial",
-    "scripts/core/crops.gd": "forage garden models perks seasons",
+    "scripts/core/crops.gd": "forage garden garden_panel models perks seasons",
     "scripts/core/daily_tasks.gd": "daily_tasks mirror net_session requests save section_stream",
     "scripts/core/festivals.gd": (
         "building_stream colony four_players garden mood mover_stream net_session paused_world requests settlers "
@@ -126,7 +133,7 @@ AREAS_BY_PATH = {
     "scripts/npc/buddy_bot.gd": "buddy mover_stream net_session section_stream storage",
     "scripts/npc/jobs.gd": (
         "building_stream colony four_players garden mover_stream net_session paused_world requests settlers sleep"),
-    "scripts/player/beacon_travel.gd": "buddy hud labels prediction",
+    "scripts/player/beacon_travel.gd": "beacon_panel buddy hud labels prediction",
     "scripts/player/click_walk.gd": "building mining_feel",
     "scripts/player/colonist_sprite.gd": "menus",
     "scripts/player/fishing.gd": "fishing hud paused_world",
@@ -143,7 +150,7 @@ AREAS_BY_PATH = {
     "scripts/ui/beacon_fade.gd": "hud",
     "scripts/ui/build_menu.gd": (
         "alerts build_menu building building_paint coop creative drill_deposit_label drone_restock first_minutes "
-        "gamepad hud pause paused_world requests shared_icons tutorial wishes"),
+        "gamepad goal_marker hud pause paused_world requests shared_icons tutorial wishes"),
     "scripts/ui/catch_card.gd": (
         "blueprint build_menu building coop creative event_dialog fishing four_players gamepad hud intro labels pause "
         "prediction remove_confirm requests settlers sit sleep storage tutorial"),
@@ -165,7 +172,7 @@ AREAS_BY_PATH = {
     "scripts/ui/quick_hotbar.gd": (
         "blueprint build_menu building cables creative depots drill_deposit_label first_minutes gamepad gear hud "
         "pause place_stroke requests roads rover script_errors section_stream shared_icons tutorial"),
-    "scripts/ui/recipe_book.gd": "hud labels pinned_recipes recipe_book",
+    "scripts/ui/recipe_book.gd": "dialog_style hud labels pinned_recipes recipe_book",
     "scripts/ui/remove_dialog.gd": "remove_confirm",
     "scripts/ui/reward_marker.gd": "daily_tasks letters requests",
     "scripts/ui/scanner_hud.gd": "perks scanner",
@@ -185,12 +192,12 @@ AREAS_BY_PATH = {
     "scripts/ui/status_block.gd": (
         "alerts building building_stream cables daily_tasks hud minimap mover_stream palms place_stroke power "
         "rain_fog save scenery script_errors seasons settlers stats trade validation weather world_events"),
-    "scripts/ui/trade_dialog.gd": "four_players trade trade_items",
+    "scripts/ui/trade_dialog.gd": "dialog_style four_players trade trade_items",
     "scripts/ui/tutorial_card.gd": "fishing tutorial",
     "scripts/ui/tutorial_panel.gd": "coop pause tips tutorial",
     "scripts/ui/vent_journal.gd": "geothermal",
     "scripts/ui/work_panel.gd": "menus requests settlers",
-    "scripts/ui/world_map.gd": "dev_chat gamepad hud labels minimap pause photo_mode storage worldgen",
+    "scripts/ui/world_map.gd": "dev_chat dialog_style gamepad hud labels minimap pause photo_mode storage worldgen",
     "scripts/world/build_ghost.gd": (
         "blueprint build_menu building cables drill_deposit_label first_minutes gamepad pause photo_mode place_stroke "
         "power remove_confirm requests roads shared_icons storage tutorial"),
@@ -257,6 +264,7 @@ AREAS_BY_PATH = {
     # Documents that a test reads.
     "README.md": "gamepad",
     "docs/art-direction/intro-cinematic.md": "audio",
+    "docs/art-direction/settler-animations.md": "models",
     "docs/audio-credits.md": "audio",
     "tools/audio/make_sounds.py": "audio",
 }
@@ -266,6 +274,8 @@ AREAS_BY_PATH = {
 SHARED_SCRIPTS = (
     "scripts/buildings/building.gd",
     "scripts/buildings/crash_pod.gd",
+    "scripts/buildings/signal_spire.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/crate.gd",
     "scripts/buildings/decor.gd",
     "scripts/buildings/drill.gd",
@@ -345,6 +355,7 @@ SHARED_SCRIPTS = (
     "scripts/world/meadow_detail.gd",
     "scripts/world/meadow_scatter.gd",
     "scripts/world/milestone_decor.gd",
+    "scripts/world/palm_framing.gd",
     "scripts/world/power_grid.gd",
     "scripts/world/shore_scatter.gd",
     "scripts/world/space.gd",
@@ -366,6 +377,7 @@ SWEEP_SCRIPTS = (
     "scripts/audio/sfx.gd",
     "scripts/buildings/beacon.gd",
     "scripts/buildings/building.gd",
+    "scripts/buildings/burner_gen.gd",
     "scripts/buildings/cable.gd",
     "scripts/buildings/crate.gd",
     "scripts/buildings/decor.gd",
@@ -382,10 +394,14 @@ SWEEP_SCRIPTS = (
     "scripts/buildings/road.gd",
     "scripts/buildings/rover.gd",
     "scripts/buildings/rover_model.gd",
+    "scripts/buildings/shore_pump.gd",
     "scripts/buildings/sign_post.gd",
+    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/smelter.gd",
+    "scripts/buildings/spire_model.gd",
     "scripts/buildings/trade_pad.gd",
     "scripts/buildings/truck.gd",
+    "scripts/buildings/vein_extractor.gd",
     "scripts/core/alerts.gd",
     "scripts/core/blueprint.gd",
     "scripts/core/boot_clock.gd",
@@ -426,31 +442,50 @@ SWEEP_SCRIPTS = (
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
     "scripts/features/build_payment/build_payment.gd",
+    "scripts/features/build_removal/build_removal.gd",
     "scripts/features/build_undo/build_undo.gd",
+    "scripts/features/building_paint/building_paint.gd",
+    "scripts/features/cable_laying/cable_laying.gd",
     "scripts/features/goal_marker/goal_marker.gd",
+    "scripts/features/building_panel/beacon_page.gd",
+    "scripts/features/building_panel/beacon_screen.gd",
+    "scripts/features/building_panel/buddy_page.gd",
+    "scripts/features/building_panel/buddy_screen.gd",
     "scripts/features/building_panel/building_page.gd",
     "scripts/features/building_panel/building_panel.gd",
     "scripts/features/building_panel/building_screen.gd",
+    "scripts/features/building_panel/burner_page.gd",
+    "scripts/features/building_panel/burner_screen.gd",
+    "scripts/features/building_panel/crop_card.gd",
     "scripts/features/building_panel/drill_page.gd",
     "scripts/features/building_panel/drill_screen.gd",
     "scripts/features/building_panel/flow_arrow.gd",
+    "scripts/features/building_panel/garden_page.gd",
+    "scripts/features/building_panel/garden_screen.gd",
+    "scripts/features/building_panel/habitat_page.gd",
+    "scripts/features/building_panel/habitat_screen.gd",
     "scripts/features/building_panel/hub_page.gd",
     "scripts/features/building_panel/hub_screen.gd",
     "scripts/features/building_panel/item_tile.gd",
     "scripts/features/building_panel/machine_page.gd",
+    "scripts/features/building_panel/machine_tag.gd",
     "scripts/features/building_panel/panel_button.gd",
     "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
     "scripts/features/building_panel/panel_switch.gd",
+    "scripts/features/building_panel/pod_contents.gd",
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",
+    "scripts/features/building_panel/rover_page.gd",
+    "scripts/features/building_panel/rover_screen.gd",
     "scripts/features/building_panel/storage_page.gd",
     "scripts/features/building_panel/storage_screen.gd",
     "scripts/features/building_panel/upgrade_block.gd",
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
     "scripts/features/layout_copy/layout_copy.gd",
+    "scripts/features/ore_picker/ore_screen.gd",
     "scripts/features/tuning/tuning.gd",
     "scripts/features/tuning/tuning_panel.gd",
     "scripts/net/building_stream.gd",
@@ -547,6 +582,7 @@ SWEEP_SCRIPTS = (
     "scripts/world/machine_sparkle.gd",
     "scripts/world/meadow_detail.gd",
     "scripts/world/meadow_scatter.gd",
+    "scripts/world/palm_framing.gd",
     "scripts/world/pickup.gd",
     "scripts/world/place_pulse.gd",
     "scripts/world/poi.gd",
@@ -692,7 +728,8 @@ def runs_sweeps(files, root=ROOT):
 def runs_art(files, root=ROOT):
     """Whether a full run for these changed files includes the art tier because of a test file that every area needs.
     Changed assets need that tier too; the workflow checks those itself."""
-    return not tests_in_the_runner(root).isdisjoint(path.removesuffix(".uid") for path in _paths(files))
+    art_tests = tests_in_the_runner(root) | {"tests/test_power_cable.py"}
+    return not art_tests.isdisjoint(path.removesuffix(".uid") for path in _paths(files))
 
 
 def changed_files(root=ROOT):

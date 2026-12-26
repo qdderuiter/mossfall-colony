@@ -14,11 +14,13 @@ const SIGN := 26.0
 var building: Building  # what it stands over
 var problem := Control.new()  # the item or the bolt with the warning sign
 var clock := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
-var time := _text()
+var time := outlined_text()
 var goods := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
-var action := _text()
+var action := outlined_text()
 var _sign_icon := MenuTheme.picture(SIGN_ICON)
 var _bolt := PanelGlyph.new(PanelGlyph.Shape.BOLT, SIGN_ICON, MenuTheme.TEXT, true)
+var _warning := PanelGlyph.new(PanelGlyph.Shape.WARNING, SIGN, MenuTheme.SUN, true)
+var _full := PanelGlyph.new(PanelGlyph.Shape.FULL, SIGN, StatusLamps.state_color(Building.State.OUTPUT_FULL), true)
 var _row := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
 var _action_row := MenuTheme.stack(HBoxContainer.new(), UiSpace.S)
 var _key := ""
@@ -32,9 +34,10 @@ func _init() -> void:
 	problem.custom_minimum_size = Vector2(SIGN_ICON, SIGN_ICON)
 	problem.size_flags_horizontal = SIZE_SHRINK_CENTER
 	problem.mouse_filter = MOUSE_FILTER_IGNORE
-	var warning := PanelGlyph.new(PanelGlyph.Shape.WARNING, SIGN, MenuTheme.SUN, true)
-	warning.position = Vector2(SIGN_ICON - SIGN, SIGN_ICON - SIGN)
-	for part: Control in [_sign_icon, _bolt, warning]:
+	for corner: PanelGlyph in [_warning, _full]:
+		corner.position = Vector2(SIGN_ICON - SIGN, SIGN_ICON - SIGN)
+	_full.visible = false
+	for part: Control in [_sign_icon, _bolt, _warning, _full]:
 		part.size = part.custom_minimum_size
 		problem.add_child(part)
 	clock.add_child(PanelGlyph.new(PanelGlyph.Shape.CLOCK, CLOCK, MenuTheme.TEAL, true))
@@ -46,6 +49,12 @@ func _init() -> void:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 	for part: Control in [problem, _row, _action_row]:
 		add_child(part)
+
+
+## In the bottleneck view a full output has its crate in the corner of the sign instead of the triangle.
+func mark_full(full: bool) -> void:
+	_full.visible = full
+	_warning.visible = not full
 
 
 ## `is_open`: its panel is open, which says the rest; only the sign stays.
@@ -60,7 +69,8 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 		_sign_icon.texture = icons.icon_for(warning)
 	var seconds := drill.seconds_left() if drill != null else m.seconds_left()
 	clock.visible = seconds > 0
-	time.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	time.text = clock_text(seconds)
+	goods.visible = true
 	_show_goods(b, drill.item_id() if drill != null else StatusLamps.output_item(m.recipe), icons)
 	_row.visible = not is_open and (clock.visible or not _drawn_goods.is_empty())
 	_action_row.visible = not is_open
@@ -68,15 +78,31 @@ func show_producer(b: Building, player: Player, icons: ModelIcons, is_open: bool
 	_show_key(ControlHints.fill("{use}"))
 
 
-## A drone hub: its crate sign while the drones have nowhere to deliver, and what the use key does.
-func show_hub(hub: DroneHub, icons: ModelIcons, is_open: bool) -> void:
+## A drone hub or a home: `warning`, its warning sign ("" for none), and what the use key does.
+func show_sign(warning: String, icons: ModelIcons, is_open: bool) -> void:
 	show_open(is_open)
-	var warning := hub.warning_sign()
 	problem.visible = warning != ""
-	_bolt.visible = false
-	_sign_icon.visible = true
-	if problem.visible:
+	_bolt.visible = warning == Building.BOLT_SIGN
+	_sign_icon.visible = not _bolt.visible
+	if problem.visible and _sign_icon.visible:
 		_sign_icon.texture = icons.icon_for(warning)
+
+
+## A burner: how long its fuel lasts, or coal with the warning sign, over the open action.
+func show_burner(burner: BurnerGen, icons: ModelIcons, is_open: bool) -> void:
+	show_sign(burner.warning_sign(), icons, is_open)
+	var seconds := burner.seconds_left()
+	clock.visible = seconds > 0
+	time.text = clock_text(seconds)
+	goods.visible = false
+	_row.visible = clock.visible and not is_open
+
+
+## A garden plot: harvest a ripe one, else open it; nothing while its panel is open.
+func show_garden(plot: GardenPlot, player: Player, is_open: bool) -> void:
+	show_open(is_open)
+	if plot.is_ripe() and not player.has_just_taken(plot):
+		action.text = "Harvest %s" % Crops.CROPS[plot.crop].name.to_lower()
 
 
 ## A crate or silo: only what the use key does, nothing while its panel is open.
@@ -106,7 +132,7 @@ func _show_goods(b: Building, product: String, icons: ModelIcons) -> void:
 		var pair := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
 		var picture := MenuTheme.picture(ICON)
 		picture.texture = icons.icon_for(item)
-		var count := _text()
+		var count := outlined_text()
 		count.text = str(counts[item])
 		pair.add_child(picture)
 		pair.add_child(count)
@@ -125,7 +151,12 @@ func _show_key(key: String) -> void:
 	_action_row.move_child(_cap, 0)
 
 
-static func _text() -> Label:
+## Minutes and seconds, such as 3:33.
+static func clock_text(seconds: int) -> String:
+	return "%d:%02d" % [seconds / 60, seconds % 60]
+
+
+static func outlined_text() -> Label:
 	var out := MenuTheme.label("", FONT, MenuTheme.TEXT, 0, 0.6)
 	out.add_theme_color_override("font_outline_color", StatusLamps.RIM_COLOR)
 	out.add_theme_constant_override("outline_size", RIM)

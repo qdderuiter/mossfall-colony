@@ -9,6 +9,7 @@ Buildings and the colonist keep plain Principled materials.
 
 Use --asset pods for the intro and the matching gameplay crash pod.
 Use --asset lods after exporting the near models.
+Use --asset poi_wreck,poi_survey_station for the colony points of interest.
 Use --asset garden for the garden plot and its crops (assets/models/crops/).
 Use --asset meadow to export the vertex-coloured ground cover to assets/models/meadow/.
 """
@@ -228,7 +229,7 @@ def export_colonist(species=None):
 	import colonist_motion
 
 	rig = colonist_model.build(species)
-	colonist_motion.animate(rig)
+	colonist_motion.animate(rig, has_backpack=species is None)
 	path = _out("characters", species or "colonist")
 	bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True,
 		export_animations=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True,
@@ -303,7 +304,7 @@ def _export_plain(objs, path):
 
 BUILDINGS = ["crate", "smelter", "drill", "drone_hub", "solar", "battery", "crash_pod", "drone",
 	"refinery", "fabricator", "shore_pump", "silo", "burner_gen", "vein_extractor", "grow_dome", "habitat", "habitat_cottage", "habitat_lodge", "signal_spire", "bulletin_board", "wind_turbine", "beacon", "power_pole", "power_unlinked", "power_junction", "power_run",
-	"geothermal_tap", "hot_spring",
+	"geothermal_tap", "hot_spring", "observatory", "kitchen",
 	"bed_small", "table", "shelf", "bench", "planter", "lamp_post"]
 for _b in BUILDINGS:
 	ASSETS[_b] = (lambda b=_b: _building(b))
@@ -325,6 +326,11 @@ import garden_models
 ASSETS["garden_plot"] = lambda: _export_plain(garden_models.build("garden_plot"), _out("buildings", "garden_plot"))
 for _crop_name in garden_models.CROP_MODELS:
 	ASSETS[_crop_name] = lambda n=_crop_name: _export_plain(garden_models.build(n), _out("crops", n))
+
+import poi_colony_models
+
+for _poi in poi_colony_models.BUILDERS:
+	ASSETS[_poi] = lambda n=_poi: poi_colony_models.export(n, _out("buildings", n), _export_plain)
 
 PODS = ["pod_pristine", "pod_reentry", "pod_crashed"]
 for _state in PODS:
@@ -352,12 +358,20 @@ for _k in SHORE:
 	ASSETS[_k] = (lambda k=_k: _export([SHORE[k]()], _out("meadow", k)))
 
 import model_lods
+import fauna_models
 import fishing_models
 import hand_scanner
 import vent_model
+import poi_ancient_models
+
+for _fauna in fauna_models.FAUNA:
+	ASSETS[_fauna] = lambda n=_fauna: fauna_models.export(n, _out("fauna", n))
 
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
 ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
+
+for _poi in poi_ancient_models.BUILDERS:
+	ASSETS[_poi] = lambda n=_poi: poi_ancient_models.export(n, _out("buildings", n), _export_plain)
 
 for _item in fishing_models.ITEMS:
 	ASSETS[_item] = lambda n=_item: fishing_models.export(n, _out("items", n))
@@ -367,6 +381,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"fauna": list(fauna_models.FAUNA),
 	"settlers": SETTLERS,
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,
@@ -377,6 +392,7 @@ GROUPS = {
 	"minerals": MINERALS,
 	"deposits": MINERALS + ["plant_0", "plant_1", "plant_2"],
 	"buildings": BUILDINGS,
+	"pois_ancient": list(poi_ancient_models.BUILDERS),
 	"vehicles": list(VEHICLES),
 	"garden": ["garden_plot"] + list(garden_models.CROP_MODELS),
 	"all": list(ASSETS),

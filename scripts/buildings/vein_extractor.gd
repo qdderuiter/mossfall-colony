@@ -29,6 +29,11 @@ func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
 
 
+## What the bottleneck view shows over it (#917): BOLT_SIGN without power, else the ore while full, else "".
+func bottleneck_sign() -> String:
+	return BOLT_SIGN if power_ratio() <= 0.0 else item_id() if is_full() else ""
+
+
 func hums() -> bool:
 	return not is_full() and power_ratio() > 0.0
 

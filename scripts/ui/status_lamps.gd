@@ -5,8 +5,10 @@ extends Node3D
 ## Colour and shape both differ per Building.State so states remain readable at zoom 1.25.
 ## A second batch (+1 draw call) badges every RUNNING machine with the item it is making (#517) and every
 ## labelled crate or silo with its label item (#611). Its atlas is also where the HUD gets item icons.
-## A stopped machine or drill, and a drone hub with nowhere to deliver, has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
+## A stopped machine or drill, a drone hub with nowhere to deliver, a home with hungry residents and a burner without fuel has a warning sign where its lamp would be (#1147): the lamp's instance, drawn with the
 ## item it waits for, or the bolt. A MachineTag shows the sign of the one a player faces.
+## The bottleneck view (#917) puts the signs over every stopped machine and drill, and every building with a
+## `bottleneck_sign`, however far. A full output gets a crate in the corner instead of the triangle.
 
 const MAX_RADIUS_CELLS := 18.0
 const MAX_RADIUS_PX := MAX_RADIUS_CELLS * float(World.TILE)
@@ -25,6 +27,7 @@ const ATLAS_TILE_PX := 64
 const ICON_SIZE_M := 0.86  # a touch larger than the lamp: glyphs need the room to read at zoom 1.25
 const SIGN_SIZE_M := 1.2  # the warning sign of a stopped machine, as large as the one on a MachineTag
 const SIGN_FLAG := 2.0  # INSTANCE_CUSTOM.a of a lamp instance that is drawn as a warning sign
+const FULL_FLAG := 3.0  # the same, for a sign with the full-output crate in its corner
 const ICON_GAP_M := 0.08  # clear space between the badge and whatever is below it (lamp or machine roof)
 const ICON_COLUMNS := 8
 const ICON_OUTLINE := 0.07  # dark rim round a glyph, in tile units (tile edge to edge is 2.0)
@@ -35,6 +38,9 @@ const ALL_THREADS := -1  # WorkerThreadPool's word for "as many threads as it ha
 const AHEAD_THREADS := 3  # threads that paint the tiles ahead of time: few, so the menu on screen keeps its frames
 ## Finished mineral icon tiles rendered from the deposit models by tests/deposit_icons.tscn (#830).
 const DEPOSIT_ICON_SHEET_PATH := "res://assets/resources/deposit_icons.png"
+## The same for the crops and their seeds, rendered from assets/models/crops/, one tile each in CROP_SHEET order.
+const CROP_ICON_SHEET_PATH := "res://assets/resources/crop_icons.png"
+const CROP_SHEET: Array[String] = ["moss_berry", "sun_bean", "glow_root", "moss_berry_seed", "sun_bean_seed", "glow_root_seed"]
 const SPARKLE := "sparkle"  # the atlas tile a machine waiting for a tap shows instead of its output (#878)
 const ENVELOPE := "envelope"  # the atlas tile the mailbox floats for unread mail (#969)
 const NO_ROOM := "no_room"  # the crate on a drone hub's warning sign: its drones have nowhere to deliver (#1123)
@@ -85,7 +91,9 @@ uniform vec4 ink : source_color;
 uniform vec4 bolt_color : source_color;
 uniform vec4 sun : source_color;
 uniform vec4 on_sun : source_color;
+uniform vec4 full_color : source_color;
 varying float v_sign;
+varying float v_full;
 varying float v_tile;
 varying float v_progress;
 varying float v_overdrive;
@@ -95,6 +103,7 @@ void vertex() {
 	v_progress = clamp(INSTANCE_CUSTOM.g, 0.0, 1.0);
 	v_overdrive = INSTANCE_CUSTOM.b;
 	v_sign = step(1.5, INSTANCE_CUSTOM.a);
+	v_full = step(2.5, INSTANCE_CUSTOM.a);
 	float sx = length(MODEL_MATRIX[0].xyz);
 	float sy = length(MODEL_MATRIX[1].xyz);
 	float sz = length(MODEL_MATRIX[2].xyz);
@@ -146,7 +155,8 @@ vec4 over(vec4 under, vec3 colour, float cover) {
 	return vec4(mix(under.rgb * under.a, colour, cover) / max(alpha, 0.001), alpha);
 }
 
-// MachineTag's sign: the item or the bolt over the whole square, the warning triangle in its lower right corner.
+// MachineTag's sign: the item or the bolt over the whole square, the warning triangle (or the full-output crate) in its
+// lower right corner.
 vec4 sign_pixel(vec2 uv) {
 	vec4 col = vec4(0.0);
 	if (v_tile < -0.5) {
@@ -161,6 +171,13 @@ vec4 sign_pixel(vec2 uv) {
 	float side = 26.0 / 60.0;  // of the square: MachineTag.SIGN over SIGN_ICON
 	vec2 q = (uv - vec2(1.0 - side)) / side * 24.0;
 	float aa = fwidth(q.x);
+	if (v_full > 0.5) {  // PanelGlyph's FULL: a crate with its lid down
+		float box = length(max(abs(q - vec2(12.0, 13.0)) - vec2(6.0), vec2(0.0))) - 2.5;
+		col = over(col, ink.rgb, 1.0 - smoothstep(1.9 - aa, 1.9 + aa, box));
+		col = over(col, full_color.rgb, 1.0 - smoothstep(-aa, aa, box));
+		float lid = segment_distance(q, vec2(6.5, 10.0), vec2(17.5, 10.0)) - 1.3;
+		return over(col, bolt_color.rgb, 1.0 - smoothstep(-aa, aa, lid));
+	}
 	float d = triangle_distance(q);
 	col = over(col, on_sun.rgb, 1.0 - smoothstep(1.9 - aa, 1.9 + aa, d));
 	col = over(col, sun.rgb, 1.0 - smoothstep(-aa, aa, d));
@@ -309,6 +326,11 @@ void fragment() {
 var world: World
 var terrain: TerrainView
 var camera: CameraRig
+## The bottleneck view, on this screen only and never saved (#917).
+var bottlenecks := false:
+	set(value):
+		bottlenecks = value
+		refresh()
 
 var _mmi: MultiMeshInstance3D
 var _mm: MultiMesh
@@ -320,6 +342,7 @@ var _last_icon_pos := {}  # machine instance_id -> world position of that badge'
 var _refresh_age := REFRESH_INTERVAL
 var _lamps_shown := true  # the machine lamps setting at the last refresh
 var _last_signs := {}  # building instance_id -> atlas tile on its warning sign, -1 for the bolt
+var _last_full := {}  # building instance_id -> true while its sign has the full-output crate
 var _last_states := {}  # machine instance_id -> Building.State
 var _last_progress := {}  # machine instance_id -> float (0..1)
 var _focus_fallback := Vector2.ZERO
@@ -426,6 +449,18 @@ func sign_tile_for(b: Building) -> int:
 	return int(_last_signs.get(b.get_instance_id(), -2))
 
 
+## Does the sign drawn for `b` have the full-output crate?
+func full_mark_for(b: Building) -> bool:
+	return b != null and _last_full.has(b.get_instance_id())
+
+
+## Is `b`, whose sign shows `warning`, stopped by its own full output?
+static func output_blocked(b: Building, warning: String) -> bool:
+	if b is Drill or b is VeinExtractor or b is ShorePump:
+		return warning != "" and warning != Building.BOLT_SIGN
+	return b is Machine and b.status_state() == Building.State.OUTPUT_FULL
+
+
 ## World position of the badge centre `b` shows, or Vector3.INF when it shows none.
 func icon_position_for(b: Building) -> Vector3:
 	if b == null:
@@ -460,6 +495,7 @@ func refresh() -> void:
 	var count := 0
 	var icon_count := 0
 	_last_signs.clear()
+	_last_full.clear()
 	_last_states.clear()
 	_last_progress.clear()
 	_last_icons.clear()
@@ -470,14 +506,15 @@ func refresh() -> void:
 		if not is_instance_valid(b):
 			continue
 		if b is Machine:
-			if not lamps_on:
+			var near := lamps_on and b.global_position.distance_squared_to(focus) <= MAX_RADIUS_SQ
+			if not near and not bottlenecks:
 				continue
 			var m := b as Machine
-			if m.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
-				continue
 			var warning := m.warning_sign()
 			if warning != "":
 				count = _add_sign(count, m, warning)
+				continue
+			if not near:
 				continue
 			if count >= _mm.instance_count:
 				_grow_pool(_mm, _mm.instance_count * 2)
@@ -499,15 +536,31 @@ func refresh() -> void:
 				_add_badge(icon_count, m, tile, icon_pos)
 				icon_count += 1
 		elif b is Drill:
-			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+			if not bottlenecks and (not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ):
 				continue
 			var warning := (b as Drill).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
+		elif bottlenecks and b.has_method("bottleneck_sign"):
+			var warning: String = b.call("bottleneck_sign")
 			if warning != "":
 				count = _add_sign(count, b, warning)
 		elif b is DroneHub:
 			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
 				continue
 			var warning := (b as DroneHub).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
+		elif b is Habitat:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as Habitat).warning_sign()
+			if warning != "":
+				count = _add_sign(count, b, warning)
+		elif b is BurnerGen:
+			if not lamps_on or b.global_position.distance_squared_to(focus) > MAX_RADIUS_SQ:
+				continue
+			var warning := (b as BurnerGen).warning_sign()
 			if warning != "":
 				count = _add_sign(count, b, warning)
 		elif b.is_storage():
@@ -552,7 +605,11 @@ func refresh() -> void:
 ## next free lamp number.
 func _add_sign(index: int, b: Building, warning: String) -> int:
 	var id := b.get_instance_id()
-	var stopped := b.status_state() if b is Machine else Building.State.OUTPUT_FULL  # a drill and a hub stop for want of room
+	var stopped := Building.State.OUTPUT_FULL  # a drill, extractor, pump and hub stop for want of room
+	if b is Machine:
+		stopped = b.status_state()
+	elif b is BurnerGen or b is SignalSpire:
+		stopped = Building.State.NO_INPUT
 	_last_states[id] = Building.State.NO_POWER if warning == Building.BOLT_SIGN else stopped
 	_last_progress[id] = 0.0
 	if b in _tagged:
@@ -563,7 +620,10 @@ func _add_sign(index: int, b: Building, warning: String) -> int:
 	var at := Space.to_3d(b.global_position, h + sign_base(b.id, b.rot) + SIGN_SIZE_M * 0.5)
 	var tile := -1 if warning == Building.BOLT_SIGN else icon_tile(warning)
 	_mm.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * (SIGN_SIZE_M / LAMP_SIZE_M)), at))
-	_mm.set_instance_custom_data(index, Color(float(tile), 0.0, 0.0, SIGN_FLAG))
+	var full := bottlenecks and output_blocked(b, warning)
+	if full:
+		_last_full[id] = true
+	_mm.set_instance_custom_data(index, Color(float(tile), 0.0, 0.0, FULL_FLAG if full else SIGN_FLAG))
 	_mm.set_instance_color(index, state_color(_last_states[id]))
 	_last_signs[id] = tile
 	_last_lamp_pos[id] = at
@@ -641,6 +701,7 @@ func _build_multimesh() -> void:
 	mat.set_shader_parameter("bolt_color", MenuTheme.TEXT)
 	mat.set_shader_parameter("sun", MenuTheme.SUN)
 	mat.set_shader_parameter("on_sun", MenuTheme.ON_SUN)
+	mat.set_shader_parameter("full_color", STATE_COLORS[Building.State.OUTPUT_FULL])
 
 	_mmi = MultiMeshInstance3D.new()
 	_mmi.name = "StatusLampBatch"
@@ -889,7 +950,7 @@ static func item_icon(item: String) -> Texture2D:
 
 
 ## RGBA8 atlas (ICON_COLUMNS tiles wide) with one tile per item: its hand-built glyph, else the picture
-## of the deposit or tree that drops it, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
+## of the crop, the seed, or the deposit or tree that drops it, else a plate in its colour. Mipmapped so badges stay smooth at about half their size.
 ## It is drawn before the first frame, so the tiles are painted in parallel (#689).
 static func icon_atlas_image() -> Image:
 	if _icon_atlas != null:
@@ -922,9 +983,10 @@ static func _start_tiles(threads: int) -> Dictionary:
 	# read here, once each: a sheet comes back from the GPU, and decompressing it per tile cost 0.3 s
 	var trees := _readable(World.TREE_SHEET)
 	var minerals := _readable(load(DEPOSIT_ICON_SHEET_PATH))  # not preloaded: its renderer uses this class
+	var crops := _readable(load(CROP_ICON_SHEET_PATH))
 	var tiles: Array[Image] = []
 	tiles.resize(items.size())
-	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals)
+	var paint := func(tile: int) -> void: tiles[tile] = _icon_tile_image(items[tile], trees, minerals, crops)
 	return {"tiles": tiles, "group": WorkerThreadPool.add_group_task(paint, items.size(), threads)}
 
 
@@ -937,7 +999,10 @@ static func _readable(texture: Texture2D) -> Image:
 
 
 ## `item`'s atlas tile. Runs on a worker thread, so it only reads the sheets.
-static func _icon_tile_image(item: String, trees: Image, minerals: Image) -> Image:
+static func _icon_tile_image(item: String, trees: Image, minerals: Image, crops: Image) -> Image:
+	var crop := CROP_SHEET.find(item)
+	if crop >= 0:
+		return crops.get_region(Rect2i(crop * ATLAS_TILE_PX, 0, ATLAS_TILE_PX, ATLAS_TILE_PX))
 	var layers := _glyph_layers(item)
 	if layers.is_empty():
 		var art := _deposit_art(item, trees, minerals)

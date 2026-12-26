@@ -35,6 +35,11 @@ func is_full() -> bool:
 	return storage.count("water") >= CAPACITY
 
 
+## What the bottleneck view shows over it (#917): BOLT_SIGN without power, else water while the tank is full, else "".
+func bottleneck_sign() -> String:
+	return BOLT_SIGN if power_ratio() <= 0.0 else "water" if is_full() else ""
+
+
 func rain_refill(amount: int) -> void:
 	storage.add("water", mini(amount, CAPACITY - storage.count("water")))
 

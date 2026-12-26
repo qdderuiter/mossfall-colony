@@ -120,7 +120,7 @@ Every one of the 12 minerals is used: regolith (glass, costs), iron_ore, copper_
 
 ## 8. Drone logistics
 - **Job system** (`scripts/world/logistics.gd`, `class_name Logistics`, RefCounted owned by World, like PowerGrid). Every `TICK` (0.5 game s) it collects **offers** (producer output via `take_output`, storage contents) and **requests** (`Building.wants() -> Dictionary` item -> count: machine inputs below their buffer target, burner fuel, habitat pantry, spire deliveries). Drones ask their hub for a job; the hub asks Logistics for the best job whose two ends are both inside that hub's radius.
-- **Priorities:** (1) producer output -> a request, (2) storage -> a request, (3) producer output -> a silo whose filter matches, (4) producer output -> nearest silo/crate, (5) hub's own storage. Never storage -> storage, never back to the source. Distance breaks ties.
+- **Priorities:** (1) producer output -> a request, (2) storage -> a request, (3) producer output -> a silo whose filter matches, (4) producer output -> nearest silo/crate. Never storage -> storage, never back to the source. Distance breaks ties.
 - **Reservations:** a job reserves its units at both ends so two drones never take the same units or overfill a machine; reservations clear when the drone delivers or the building is removed.
 - **Hub rework:** `RADIUS` 10, `DRONES` 3, drones keep `CARRY` 10 and `SPEED` 150; several hubs work side by side. Drones get a 3D view (`Buildings.DRONE_MODEL`) and show their cargo colour.
 - **Silo:** 24 slots; use with empty hands cycles its filter through the items it holds (or "any"); use with items stores them.

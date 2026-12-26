@@ -9,7 +9,8 @@ const NOT_SAVED := "The tutorial is not saved"
 const SEED := 42  # rocks beside the landing site and open ground to build on
 const WALK_CELLS := 2.0
 const ITEMS_TO_COLLECT := 3
-const PRACTICE_BUILDING := "crate"  # needs nothing but rock, and goes on any open ground
+const PRACTICE_BUILDING := "smelter"
+const ORE_TO_LOAD := 3  # iron ore on top of what the smelter costs, for the loading lesson
 
 ## In teaching order. Texts name controls as "{action}", see ControlHints.fill. `pad_text` replaces a text that
 ## names the mouse, or a key no pad button stands for.
@@ -19,14 +20,17 @@ const STEPS: Array[Dictionary] = [
 	{"id": "zones", "title": "Look at the zones",
 		"text": "Press {toggle_zones} to see the zones of the ground, such as veins and springs."},
 	{"id": "scan", "title": "Scan for deposits",
-		"text": "Press {scan} to scan around you. Finds stay marked on your map. Outside the tutorial, make a scanner at the fabricator."},
+		"text": "Press {scan} to scan around you. Finds stay marked on your map. Press {scan_ore} to choose one ore to find. Outside the tutorial, make a scanner at the fabricator."},
 	{"id": "collect", "title": "Mine some rock", "text": "Walk up to a rock, face it and hold {use} or the left mouse button.",
 		"pad_text": "Walk up to a rock, face it and hold {use}."},
 	{"id": "open_dock", "title": "Open the build dock", "text": "Press {build} to see what you can build."},
 	{"id": "place", "title": "Place a building", "text": "{prev} and {next} switch groups. In {group}, click the {building}, or pick it with {move} and {use}.",
 		"pad_text": "{prev} and {next} switch groups. In {group}, pick the {building} with {move} and press {use}."},
-	{"id": "power", "title": "Keep your machines powered",
-		"text": "Machines only run on power. The crash pod makes a little, solar panels make more by day. A power cable carries it to each machine. With too little they slow down, with no cable they stop. Press {use} to go on."},
+	{"id": "cable", "title": "Cable it to the pod",
+		"text": "A machine without a cable stops. Press {build} to pick a {cable} for the {building}."},
+	{"id": "load", "title": "Load the smelter", "text": "Walk up to the {building}, face it and press {load} to put iron ore in."},
+	{"id": "take", "title": "Collect your plate",
+		"text": "In a few seconds the ore is a plate. Face the {building} and press {use} to take it."},
 	{"id": "pause", "title": "Pause the world", "text": "Press {game_pause} to stop time whenever you want to think.",
 		"pad_text": "Press {cancel} to open the pause menu. Time stops while it is open."},
 ]
@@ -35,6 +39,12 @@ const TURN_BLOCKED_TEXT := "Step back into the open first. Then press {camera_ro
 const ZONES_OPEN_TEXT := "A vein zone is named after its ore. A vein extractor built there mines it forever. Press {toggle_zones} to go on."
 const PLACING := {"text": "Click an open spot near you, or face one and press {use}. {rotate} turns the building.",
 	"pad_text": "Face an open spot and press {use} to put it down. {rotate} turns the building."}
+const CABLE_MENU_TEXT := "A machine without a cable stops. {prev} and {next} switch groups. In {cable_group}, click the {cable}, or pick it with {move} and {use}."
+const CABLE_PAD_MENU_TEXT := "A machine without a cable stops. {prev} and {next} switch groups. In {cable_group}, pick the {cable} with {move} and press {use}."
+const CABLE_PUT_AWAY_TEXT := "A machine without a cable stops. First press {cancel} to put the {building} away."
+const CABLE_LAYING := {"text": "A machine without a cable stops. Click the crash pod, then the {building}, or face each and press {use}.",
+	"pad_text": "A machine without a cable stops. Face the crash pod and press {use}, then do the same at the {building}."}
+const REFUND_TEXT := "Face what you built and press {demolish} to get the materials back for the {building}."
 const PUT_AWAY_TEXT := "First press {cancel} to put the building away."
 const PAUSED_TEXT := "Nothing moves now. Press {game_pause} again to go on."
 
@@ -50,7 +60,6 @@ var _collected := 0
 var _has_built := false
 var _has_paused := false
 var _has_seen_zones := false
-var _has_read_power := false
 var _yaw_before := 0.0  # where the camera looked before the turning lesson
 var _is_leaving := false
 
@@ -72,9 +81,12 @@ func _exit_tree() -> void:
 func begin(player: Player) -> void:
 	_player = player
 	_last_position = player.global_position
-	var cost: Dictionary = Buildings.cost_of(PRACTICE_BUILDING)
-	for item: String in cost:
-		player.inventory.add(item, int(cost[item]))  # so the building lesson never waits for more mining
+	# Everything the building, cabling and loading lessons use up, so none of them waits for mining or chopping.
+	var gifts: Array[Dictionary] = [Buildings.cost_of(PRACTICE_BUILDING), Buildings.price({Buildings.CABLE: CableRoute.MAX_CELLS}),
+		{"iron_ore": ORE_TO_LOAD}]
+	for gift in gifts:
+		for item: String in gift:
+			player.inventory.add(item, int(gift[item]))
 	player.inventory.add(Scanner.ITEM, 1)
 	var world: World = main.world
 	world.item_picked_up.connect(_on_item_picked_up)
@@ -100,7 +112,9 @@ func instruction() -> String:
 		return ""
 	var text := _step_text()
 	var building: Dictionary = Buildings.def(PRACTICE_BUILDING)
-	text = text.format({"group": Buildings.CATEGORY_NAMES[building.category], "building": String(building.name).to_lower()})
+	var cable: Dictionary = Buildings.def(Buildings.CABLE)
+	text = text.format({"group": Buildings.CATEGORY_NAMES[building.category], "building": String(building.name).to_lower(),
+		"cable_group": Buildings.CATEGORY_NAMES[cable.category], "cable": String(cable.name).to_lower()})
 	return ControlHints.fill(text)
 
 
@@ -132,9 +146,6 @@ func leave() -> void:
 
 func _input(event: InputEvent) -> void:
 	ControlHints.note(event)
-	# A new press, so the one that placed the building does not skip the lesson.
-	if not is_finished() and STEPS[step].id == "power" and event.is_action_pressed("p1_use"):
-		_has_read_power = true
 
 
 func _process(_delta: float) -> void:
@@ -172,9 +183,13 @@ func _is_step_done() -> bool:
 		"open_dock":
 			return _player.build_state != Player.BuildState.NONE or _has_built
 		"place":
-			return _has_built
-		"power":
-			return _has_read_power
+			return not _smelters().is_empty()
+		"cable":
+			return _smelters().any(_is_on_pod_grid)
+		"load":
+			return _smelters().any(func(m: Machine) -> bool: return int(m.inputs.get("iron_ore", 0)) > 0)
+		"take":  # the smelter is the only place a plate can come from
+			return _player.inventory.count("iron_plate") > 0
 		"pause":  # done once time runs again, so going on is learned too
 			_has_paused = _has_paused or _is_paused_by_player()
 			return _has_paused and not GameClock.is_paused()
@@ -189,15 +204,45 @@ func _step_text() -> String:
 		return TURN_BLOCKED_TEXT
 	if row.id == "zones" and _are_zones_open():
 		return ZONES_OPEN_TEXT
+	if row.id == "place" and _smelters().is_empty() and not _can_pay_for_practice():
+		return REFUND_TEXT  # something else was built with the materials
+	if row.id == "place" and building == Player.BuildState.PLACING and _player.placing_id != PRACTICE_BUILDING:
+		return PUT_AWAY_TEXT
 	if row.id == "place" and building == Player.BuildState.NONE:
 		return _text_of("open_dock")
 	if row.id == "place" and building == Player.BuildState.PLACING:
 		return _wording(PLACING)
+	if row.id == "cable":
+		return _cable_text(row)
+	if row.id in ["load", "take"] and building != Player.BuildState.NONE:
+		return PUT_AWAY_TEXT
 	if row.id == "pause" and _is_paused_by_player():
 		return InputSetup.with_keys(PAUSED_TEXT)  # only a key pauses without the menu
 	if row.id == "pause" and building != Player.BuildState.NONE:
 		return PUT_AWAY_TEXT
 	return _wording(row)
+
+
+func _cable_text(row: Dictionary) -> String:
+	match _player.build_state:
+		Player.BuildState.MENU:
+			return CABLE_PAD_MENU_TEXT if ControlHints.names_pad() else CABLE_MENU_TEXT
+		Player.BuildState.PLACING:
+			return _wording(CABLE_LAYING) if _player.placing_id == Buildings.CABLE else CABLE_PUT_AWAY_TEXT
+	return _wording(row)
+
+
+func _can_pay_for_practice() -> bool:
+	return Buildings.can_afford(PRACTICE_BUILDING, _player.inventory, _player.count_sources())
+
+
+func _smelters() -> Array:
+	return main.world.buildings.values().filter(func(b: Building) -> bool: return b.id == PRACTICE_BUILDING)
+
+
+func _is_on_pod_grid(b: Building) -> bool:
+	var world: World = main.world
+	return world.power.net_of(b) == world.power.net_of(world.find_building("crash_pod"))
 
 
 func _text_of(id: String) -> String:

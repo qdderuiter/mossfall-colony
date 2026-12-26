@@ -7,6 +7,7 @@ func run() -> bool:
 	_test_models()
 	_test_vehicle_models()
 	_test_luminant_hart()
+	_test_glimmerstag()
 	_test_buddy_model()
 	_test_model_lods()
 	_test_refinery_vat()
@@ -320,6 +321,151 @@ func _test_geothermal_models() -> void:
 		model.free()
 
 
+## Split Gantry (#1201) switches whole meshes as deliveries arrive. The rotor and lens appear with their parts.
+func _test_spire_model() -> void:
+	const PARTS := 33
+	const HALF_FOOTPRINT := 1.5 * Space.CELL_M
+	var model := ModelLoader.instance(Buildings.DEFS[SignalSpire.ID].model)
+	add_child(model)
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	var stages := ["stage_broken", "stage_base"]
+	for i in range(1, PARTS + 1):
+		stages.append("part_%02d" % i)
+	var missing := stages.filter(func(id: String) -> bool: return model.find_child(id, true, false) == null)
+	check(missing.is_empty() and absf(bounds.position.y) < GROUND_TOLERANCE_M
+		and maxf(-bounds.position.x, bounds.end.x) <= HALF_FOOTPRINT and maxf(-bounds.position.z, bounds.end.z) <= HALF_FOOTPRINT,
+		"spire stands within 3x3 cells with both stages and all 33 parts: %s, missing %s" % [bounds, missing])
+	var ring := model.find_child("anim_ring", true, false)
+	var lens := model.find_child("emit_lens", true, false)
+	check(ring != null and ring.get_parent().name.begins_with("part_") and lens is MeshInstance3D
+		and lens.get_parent().name.begins_with("part_") and stats.features.has("emit_lens")
+		and stats.features.has("emit_lamp") and stats.features.has("lamp_door"),
+		"spire retains the turning ring, lens and door lamp hooks")
+	var overlaps := _coplanar_overlaps(model)
+	check(overlaps.is_empty(), "no two spire surfaces share a plane: %s" % [overlaps])
+	model.free()
+
+
+## The kitchen (#939): hooks, a fan that turns on the spot, footprint, draw cost and no surfaces that flicker.
+func _test_kitchen_model() -> void:
+	const PIVOTS := {"anim_fan": Vector3(-0.62, 1.765, -0.66), "emit_steam": Vector3(0.66, 2.37, -0.78),
+		"lamp_fire": Vector3(0, 1.12, -0.05)}  # Godot metres
+	const MOCKUP_TRIANGLES := 19100
+	const MOCKUP_MATERIALS := 20
+	const FAR_FEWER := 0.5  # share of the mockup
+	const DRAW_BUDGET := 1.5
+	for shot: String in ["b_game", "b_side", "scale"]:
+		check(FileAccess.file_exists("res://docs/art-direction/mockups/939-kitchen_%s.png" % shot), "approved kitchen mockup is present: " + shot)
+	var kitchen := ModelLoader.instance("res://assets/models/buildings/kitchen.glb")
+	add_child(kitchen)
+	for hook: String in PIVOTS:
+		var node := kitchen.find_child(hook, true, false) as Node3D
+		check(node != null and node.global_position.is_equal_approx(PIVOTS[hook]), "kitchen loads with %s at %s" % [hook, PIVOTS[hook]])
+	var fan := kitchen.find_child("anim_fan", true, false) as MeshInstance3D
+	var fan_centre := fan.get_aabb().get_center() if fan != null else Vector3.INF
+	check(kitchen.find_children("anim_*", "", true, false).size() == 1 and Vector2(fan_centre.x, fan_centre.z).length() < GROUND_TOLERANCE_M,
+		"kitchen fan is one node that turns round its own centre")
+	var stats := _lod_stats(kitchen)
+	var bounds: AABB = stats.bounds
+	var half := Space.CELL_M  # half of the two-cell footprint
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+		and maxf(-bounds.position.z, bounds.end.z) <= half, "kitchen stands on the ground within 2x2 cells: %s" % bounds)
+	var materials := {}
+	for mi in ModelLoader.mesh_instances(kitchen):
+		for surface in mi.mesh.get_surface_count():
+			materials[mi.mesh.surface_get_material(surface).resource_name] = true
+	check(stats.triangles <= FAR_FEWER * MOCKUP_TRIANGLES and materials.size() <= FAR_FEWER * MOCKUP_MATERIALS,
+		"kitchen has %d triangles and %d materials, at most half of the mockup" % [stats.triangles, materials.size()])
+	var overlaps := _coplanar_overlaps(kitchen)
+	check(overlaps.is_empty(), "no two kitchen surfaces share a plane: %s" % [overlaps])
+	var flush := MeshInstance3D.new()
+	flush.mesh = BoxMesh.new()
+	flush.position.y = 0.09 - 0.5  # the 1 m box ends at the top of the plinth, 0.09 m up
+	kitchen.add_child(flush)
+	check(not _coplanar_overlaps(kitchen).is_empty(), "the shared plane check notices a box laid flush with the kitchen's plinth")
+	kitchen.free()
+	var silo := ModelLoader.instance("res://assets/models/buildings/silo.glb")
+	add_child(silo)
+	var silo_stats := _lod_stats(silo)
+	silo.free()
+	check(stats.slots <= DRAW_BUDGET * silo_stats.slots and stats.triangles <= DRAW_BUDGET * silo_stats.triangles,
+		"kitchen costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, silo_stats.slots, silo_stats.triangles])
+
+
+## Places where two triangles of `model` lie in one plane (either side) and overlap, which flickers on screen. Hidden ones count too.
+func _coplanar_overlaps(model: Node3D) -> Array[Vector3]:
+	const PLANE_GAP_M := 0.0025  # surfaces closer than this count as one plane
+	const MIN_AREA_M2 := 0.0001  # a square centimetre
+	const NORMAL_STEP := 0.01
+	var by_normal := {}  # snapped normal -> [distance from the origin, corners] per triangle
+	for mi in ModelLoader.mesh_instances(model):
+		var points := mi.mesh.get_faces()
+		for i in range(0, points.size(), 3):
+			var corners := PackedVector3Array([mi.global_transform * points[i], mi.global_transform * points[i + 1], mi.global_transform * points[i + 2]])
+			var normal := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
+			if normal.snappedf(NORMAL_STEP) < -normal.snappedf(NORMAL_STEP):  # both sides of a plane share one key
+				normal = -normal
+			if normal != Vector3.ZERO:
+				by_normal.get_or_add(normal.snappedf(NORMAL_STEP), []).append([normal.dot(corners[0]), corners])
+	var found: Array[Vector3] = []
+	for normal: Vector3 in by_normal:
+		var triangles: Array = by_normal[normal]
+		triangles.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var flat := Basis(Quaternion(normal.normalized(), Vector3.BACK))  # turns the plane into x and y
+		for i in triangles.size():
+			for j in range(i + 1, triangles.size()):
+				if triangles[j][0] - triangles[i][0] > PLANE_GAP_M:
+					break
+				if _overlap_area(flat, triangles[i][1], triangles[j][1]) > MIN_AREA_M2:
+					found.append((triangles[i][1] as PackedVector3Array)[0])
+	return found
+
+
+func _overlap_area(flat: Basis, a: PackedVector3Array, b: PackedVector3Array) -> float:
+	var outlines: Array[PackedVector2Array] = []
+	for corners: PackedVector3Array in [a, b]:
+		var outline := PackedVector2Array()
+		for corner in corners:
+			var turned := flat * corner
+			outline.append(Vector2(turned.x, turned.y))
+		outlines.append(outline)
+	var area := 0.0
+	for piece in Geometry2D.intersect_polygons(outlines[0], outlines[1]):
+		for i in piece.size():
+			area += piece[i].cross(piece[(i + 1) % piece.size()]) / 2.0  # shoelace formula
+	return absf(area)
+
+## The observatory (#334): footprint, a dome that turns clear of the collar and draw cost.
+func _test_observatory_model() -> void:
+	const DRAW_BUDGET := 1.5
+	const FOOTPRINT := 3 * Space.CELL_M
+	const HEIGHT_M := 4.10
+	const HEIGHT_SLACK_M := 0.02
+	const PIVOT := Vector3(0, 2.18, 0)
+	const COLLAR_RADIUS_M := 1.80  # the still collar and ladder start here, so the turning dome stays inside it
+	var model := ModelLoader.instance("res://assets/models/buildings/observatory.glb")
+	add_child(model)
+	var stats := _lod_stats(model)
+	var bounds: AABB = stats.bounds
+	check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= FOOTPRINT / 2.0
+		and maxf(-bounds.position.z, bounds.end.z) <= FOOTPRINT / 2.0 and absf(bounds.end.y - HEIGHT_M) < HEIGHT_SLACK_M,
+		"observatory stands on the ground within 3x3 cells and is 4.1 m high: %s" % bounds)
+	var dome := model.find_child("anim_dome", true, false) as MeshInstance3D
+	check(dome != null and dome.global_position.is_equal_approx(PIVOT), "observatory loads with anim_dome turning about %s" % PIVOT)
+	var reach := 0.0
+	if dome != null:
+		for point in dome.mesh.get_faces():
+			reach = maxf(reach, Vector2(point.x, point.z).length())
+	check(reach > 0.0 and reach < COLLAR_RADIUS_M, "anim_dome turns inside the collar: %.3f m" % reach)
+	var sibling := _model_stats("buildings/grow_dome")
+	check(stats.slots <= DRAW_BUDGET * sibling.slots and stats.triangles <= DRAW_BUDGET * sibling.triangles,
+		"observatory costs at most 1.5x the grow dome: %d surfaces and %d triangles against %d and %d"
+		% [stats.slots, stats.triangles, sibling.slots, sibling.triangles])
+	model.free()
+
+
 ## The garden plot and its crops (#327): footprint, the nine crop models and draw cost.
 func _test_garden_models() -> void:
 	const DRAW_BUDGET := 1.5
@@ -383,13 +529,74 @@ func _test_vent_model() -> void:
 	vent.free()
 
 
+## The ruin ring and glowing grotto (#333): hooks, 3x3 footprint, height and draw cost.
+func _test_poi_models() -> void:
+	const DRAW_BUDGET := 1.5
+	const CELLS := 3
+	const HEIGHTS := {"poi_ruin_ring": 1.95, "poi_grotto": 2.1}  # docs/art-direction/mockups/333/spec.md
+	const HEIGHT_TOLERANCE_M := 0.05
+	var silo := _model_stats("buildings/silo")
+	for id: String in HEIGHTS:
+		var model := ModelLoader.instance(PerfReport.MODEL_PATH % ("buildings/" + id))
+		add_child(model)
+		var crystal := model.find_child("emit_crystal", true, false) as MeshInstance3D
+		var glows := crystal != null and range(crystal.mesh.get_surface_count()).all(func(i: int) -> bool:
+			var mat := crystal.mesh.surface_get_material(i) as StandardMaterial3D
+			return mat.resource_name == "emit_crystal" and mat.emission_enabled)
+		check(glows, id + " loads with a glowing emit_crystal")
+		if id == "poi_grotto":
+			check(model.find_child("lamp_grotto", true, false) is Node3D, id + " keeps its lamp_grotto anchor")
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var half := CELLS * Space.CELL_M / 2.0
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and maxf(-bounds.position.x, bounds.end.x) <= half
+			and maxf(-bounds.position.z, bounds.end.z) <= half and absf(bounds.end.y - HEIGHTS[id]) < HEIGHT_TOLERANCE_M,
+			"%s stands on the ground within 3x3 cells at its spec height: %s" % [id, bounds])
+		check(stats.slots <= DRAW_BUDGET * silo.slots and stats.triangles <= DRAW_BUDGET * silo.triangles,
+			"%s costs at most 1.5x the silo: %d surfaces and %d triangles against %d and %d"
+			% [id, stats.slots, stats.triangles, silo.slots, silo.triangles])
+		model.free()
+
+
+## The two colony points of interest (#332): 3x3 cells, on the ground, and no costlier to draw than the silo.
+func _test_colony_poi_models() -> void:
+	const HALF_M := 1.5 * Space.CELL_M
+	const HEIGHTS_M := {"poi_wreck": Vector2(1.5, 2.1), "poi_survey_station": Vector2(2.7, 3.0)}
+	var silo := _model_stats("buildings/silo")
+	for id: String in HEIGHTS_M:
+		var path := "res://assets/models/buildings/%s.glb" % id
+		check(ResourceLoader.exists(path), id + " loads")
+		if not ResourceLoader.exists(path):
+			continue
+		var stats := _model_stats("buildings/" + id)
+		var bounds: AABB = stats.bounds
+		var heights: Vector2 = HEIGHTS_M[id]
+		check(absf(bounds.position.y) < GROUND_TOLERANCE_M and bounds.end.y >= heights.x and bounds.end.y <= heights.y
+			and maxf(-bounds.position.x, bounds.end.x) <= HALF_M and maxf(-bounds.position.z, bounds.end.z) <= HALF_M,
+			"%s stands on the ground within 3x3 cells: %s" % [id, bounds])
+		check(stats.slots <= silo.slots and stats.triangles <= silo.triangles * 3 / 2,
+			"%s costs %d surfaces and %d triangles against the silo's %d and %d"
+			% [id, stats.slots, stats.triangles, silo.slots, silo.triangles])
+	var station := ModelLoader.instance("res://assets/models/buildings/poi_survey_station.glb")
+	var led := station.find_child("emit_console", true, false) as MeshInstance3D
+	check(led != null and (led.mesh.surface_get_material(0) as StandardMaterial3D).emission_enabled,
+		"poi_survey_station keeps its dim emit_console")
+	station.free()
+
+
 func _test_models() -> void:
+	_test_poi_models()
+	_test_colony_poi_models()
 	_test_garden_models()
 	_test_fishing_models()
 	_test_bulletin_board()
 	_test_wind_turbine_model()
 	_test_beacon_model()
 	_test_geothermal_models()
+	_test_spire_model()
+	_test_kitchen_model()
+
+	_test_observatory_model()
 	_test_vent_model()
 	check(FileAccess.file_exists("res://docs/art-direction/mockups/177.jpg"), "approved home tier mockup is present")
 	var habitat := ModelLoader.instance("res://assets/models/buildings/habitat.glb")
@@ -501,7 +708,7 @@ func _test_models() -> void:
 ## #116 budgets use the original GLB at full detail, before Godot generates its LODs.
 const COLONIST_FPS := 60
 const JOINT_TOLERANCE := 0.005  # metres, below one pixel at gameplay zoom
-const SETTLER_CLIPS: Array[String] = ["idle_a", "idle_b", "sit", "wave", "cheer"]
+const SETTLER_CLIPS: Array[String] = ["idle_a", "idle_b", "sleep", "eat", "garden", "carry", "sit", "wave", "cheer"]
 
 
 func _test_buddy_model() -> void:
@@ -595,6 +802,151 @@ func _check_hart_contacts(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 				var after := _joint_position(rig, joint) + travel
 				planted = planted and absf(foot.y - ANKLE_HEIGHT) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
 		check(planted, "Hart keeps all four planted hooves stable during " + clip)
+
+
+func _test_glimmerstag() -> void:
+	const CLIPS: Array[String] = ["idle_stand", "idle_graze", "walk", "flee", "special_glow"]
+	const DRAW_BUDGET := 1.5
+	const SPECS := {
+		"glimmerstag": {
+			"scale": 1.0,
+			"height": 1.50,
+			"height_tol": 0.06,
+			"max_width": 0.59,
+			"min_length": 1.15,
+			"max_length": 1.40,
+			"graze_drop": 0.50,
+		},
+		"glimmerstag_fawn": {
+			"scale": 0.60,
+			"height": 0.78,
+			"height_tol": 0.08,
+			"max_width": 0.36,
+			"min_length": 0.68,
+			"max_length": 0.86,
+			"graze_drop": 0.30,
+		},
+	}
+	var colonist := _model_stats("characters/colonist")
+	var colonist_tris: int = colonist.triangles
+	var lengths := {}
+	for id: String in SPECS:
+		var spec: Dictionary = SPECS[id]
+		var path := "res://assets/models/fauna/%s.glb" % id
+		check(ResourceLoader.exists(path), id + " model exists")
+		if not ResourceLoader.exists(path):
+			continue
+		var model := ModelLoader.instance(path)
+		add_child(model)
+		var ap := ModelLoader.find_animation_player(model)
+		var skeletons := model.find_children("*", "Skeleton3D", true, false)
+		var rig: Skeleton3D = skeletons.front() if skeletons.size() == 1 else null
+		var meshes := ModelLoader.mesh_instances(model)
+		var loaded := ap != null and rig != null and not meshes.is_empty() and meshes[0].skin != null
+		check(loaded, id + " loads with a skinned mesh, Skeleton3D and AnimationPlayer")
+		if not loaded:
+			model.free()
+			continue
+		var stats := _lod_stats(model)
+		var bounds: AABB = stats.bounds
+		var triangles: int = stats.triangles
+		var expected_height: float = spec["height"]
+		var height_tol: float = spec["height_tol"]
+		var max_width: float = spec["max_width"]
+		var min_length: float = spec["min_length"]
+		var max_length: float = spec["max_length"]
+		lengths[id] = bounds.size.z
+		check(absf(bounds.position.y) < 0.01 and absf(bounds.get_center().x) < 0.02 and absf(bounds.get_center().z) < 0.12,
+			"%s stands grounded and centred: %s" % [id, bounds])
+		check(absf(bounds.end.y - expected_height) < height_tol and bounds.size.x <= max_width
+			and bounds.size.z >= min_length and bounds.size.z <= max_length,
+			"%s matches spec dimensions (size=%s, top=%.3f)" % [id, bounds.size, bounds.end.y])
+		check(triangles > 0 and triangles <= colonist_tris * DRAW_BUDGET,
+			"%s triangle budget: %d <= 1.5x colonist (%d)" % [id, triangles, colonist_tris])
+		var emissive := {}
+		for mesh in meshes:
+			for surface in mesh.mesh.get_surface_count():
+				var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+				if material != null and material.emission_enabled:
+					emissive[material.resource_name] = true
+		check(emissive.size() == 1 and emissive.has("emit_antler"),
+			"%s enables emission only on emit_antler: %s" % [id, emissive.keys()])
+		var required_bones: Array[String] = ["anim_body", "anim_tail", "anim_neck", "anim_head", "anim_ear_l", "anim_ear_r"]
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				for part: String in ["upper", "middle", "lower", "hoof"]:
+					required_bones.append("anim_%s_%s_%s" % [part, pair, side])
+		var missing_bones := required_bones.filter(func(b: String) -> bool: return rig.find_bone(b) < 0)
+		check(missing_bones.is_empty(), "%s has all required joints (missing %s)" % [id, missing_bones])
+		var exported_clips: Array[String] = []
+		for clip_name in ap.get_animation_list():
+			exported_clips.append(String(clip_name))
+		var exact_clips := exported_clips.size() == CLIPS.size()
+		for clip in CLIPS:
+			exact_clips = exact_clips and ap.has_animation(clip)
+		check(exact_clips, "%s exposes the exact 5 clips: %s" % [id, exported_clips])
+		if exact_clips and missing_bones.is_empty():
+			for clip in CLIPS:
+				var anim := ap.get_animation(clip)
+				var closed := anim.loop_mode == Animation.LOOP_LINEAR and anim.get_track_count() > 0
+				for track in anim.get_track_count():
+					var last := anim.track_get_key_count(track) - 1
+					var first_val: Variant = anim.track_get_key_value(track, 0)
+					closed = closed and first_val.is_equal_approx(anim.track_get_key_value(track, last))
+				check(closed, "%s %s loops linearly with matching start/end poses" % [id, clip])
+			_check_glimmerstag_motion(id, rig, ap, float(spec["scale"]), float(spec["graze_drop"]))
+		model.free()
+	if lengths.has("glimmerstag") and lengths.has("glimmerstag_fawn"):
+		var ratio: float = float(lengths["glimmerstag_fawn"]) / float(lengths["glimmerstag"])
+		check(absf(ratio - 0.60) < 0.06, "fawn length is ~60%% of adult (ratio=%.3f)" % ratio)
+
+
+func _check_glimmerstag_motion(id: String, rig: Skeleton3D, ap: AnimationPlayer, scale_factor: float, min_graze_drop: float) -> void:
+	const ADULT_ANKLE := 0.08
+	const ADULT_STRIDES := {"walk": 0.68, "flee": 1.50}
+	const SAMPLE_PHASE := 0.05
+	var ankle_height := ADULT_ANKLE * scale_factor
+	for clip: String in ["idle_stand", "idle_graze", "special_glow", "walk", "flee"]:
+		ap.play(clip)
+		ap.advance(0)
+		var planted := true
+		for side: String in ["r", "l"]:
+			for pair: String in ["front", "rear"]:
+				var joint := "anim_hoof_%s_%s" % [pair, side]
+				var phase := 0.0
+				if clip == "walk":
+					phase = (0.25 if pair == "front" else 0.0) + (0.50 if side == "l" else 0.0)
+				elif clip == "flee":
+					phase = (0.42 if pair == "front" else 0.0) + (0.10 if side == "l" else 0.0)
+				ap.seek(phase * ap.current_animation_length, true)
+				var foot := _joint_position(rig, joint)
+				ap.seek((phase + SAMPLE_PHASE) * ap.current_animation_length, true)
+				var stride: float = float(ADULT_STRIDES.get(clip, 0.0)) * scale_factor
+				var travel := Vector3.BACK * stride * SAMPLE_PHASE
+				var after := _joint_position(rig, joint) + travel
+				planted = planted and absf(foot.y - ankle_height) < JOINT_TOLERANCE and after.distance_to(foot) < JOINT_TOLERANCE
+		check(planted, "%s keeps all four planted hooves stable during %s" % [id, clip])
+	ap.play("idle_graze")
+	ap.seek(0.0, true)
+	var head_start := _joint_position(rig, "anim_head")
+	ap.seek(ap.current_animation_length * 0.5, true)
+	var head_graze := _joint_position(rig, "anim_head")
+	check(head_start.y - head_graze.y > min_graze_drop,
+		"%s lowers head to graze (drop=%.3f m)" % [id, head_start.y - head_graze.y])
+	ap.play("idle_stand")
+	ap.seek(0.0, true)
+	var ear_l := rig.find_bone("anim_ear_l")
+	var ear_r := rig.find_bone("anim_ear_r")
+	var start_l := rig.get_bone_pose_rotation(ear_l)
+	var start_r := rig.get_bone_pose_rotation(ear_r)
+	var max_flick_l := 0.0
+	var max_flick_r := 0.0
+	for step in 40:
+		ap.seek(ap.current_animation_length * float(step) / 40.0, true)
+		max_flick_l = maxf(max_flick_l, start_l.angle_to(rig.get_bone_pose_rotation(ear_l)))
+		max_flick_r = maxf(max_flick_r, start_r.angle_to(rig.get_bone_pose_rotation(ear_r)))
+	check(max_flick_l > deg_to_rad(10.0) and max_flick_r > deg_to_rad(10.0),
+		"%s flicks both ears in idle_stand (L=%.1f deg, R=%.1f deg)" % [id, rad_to_deg(max_flick_l), rad_to_deg(max_flick_r)])
 
 
 func _check_species(reference: AnimationPlayer, habitat_slots: int) -> void:
@@ -744,12 +1096,26 @@ func _check_settler_clips(rig: Skeleton3D, ap: AnimationPlayer) -> void:
 		ap.advance(0)
 		check(head.distance_to(_joint_position(rig, "anim_head")) < JOINT_TOLERANCE, clip + " blends from idle without a pop")
 		ap.advance(BLEND_SECONDS)
+		check(ap.is_playing() and ap.current_animation == clip, clip + " plays after a 0.2 s blend")
 		var planted := absf(left.y) < JOINT_TOLERANCE and absf(right.y) < JOINT_TOLERANCE
 		for frame in roundi(ap.current_animation_length * COLONIST_FPS):
 			ap.seek(float(frame) / COLONIST_FPS, true)
 			planted = planted and left.distance_to(_joint_position(rig, "socket_boot_l")) < JOINT_TOLERANCE
 			planted = planted and right.distance_to(_joint_position(rig, "socket_boot_r")) < JOINT_TOLERANCE
 		check(planted, clip + " keeps both boots planted throughout the loop")
+		if clip == "carry":
+			_check_box_grip(rig, ap)
+
+
+func _check_box_grip(rig: Skeleton3D, ap: AnimationPlayer) -> void:
+	const GRIP_WIDTH := 0.60  # metres between the palms, before species scaling
+	var level := true
+	for frame in roundi(ap.current_animation_length * COLONIST_FPS):
+		ap.seek(float(frame) / COLONIST_FPS, true)
+		var left := rig.to_local(_joint_position(rig, "anim_glove_l"))
+		var right := rig.to_local(_joint_position(rig, "anim_glove_r"))
+		level = level and (left - right).distance_to(Vector3.RIGHT * GRIP_WIDTH) < JOINT_TOLERANCE
+	check(level, "carry keeps a level box between the palms")
 
 
 func _check_colonist_motion(model: Node3D, rig: Skeleton3D, ap: AnimationPlayer) -> void:

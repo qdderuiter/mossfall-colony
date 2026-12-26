@@ -131,7 +131,7 @@ func hover_text(at: Vector2) -> String:
 	var held := _item_at(at)
 	if held == "":
 		return ""
-	if player.panel_building != null:  # then a click loads it
+	if player.screen is BuildingScreen:  # then a click moves it
 		return Items.item_name(held)
 	var hint := ""
 	if Gear.slot_of(held) != "":

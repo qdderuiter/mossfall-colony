@@ -57,7 +57,7 @@ func _test_save_run() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	p.global_position = world.center_of(world.gen.spawn_cell + Vector2i(4, 2))
+	p.global_position = world.center_of(_free_cell_near(world, world.gen.spawn_cell + Vector2i(4, 2), []))
 	p.facing = Vector2.LEFT
 	p.inventory = Inventory.new(8)
 	p.inventory.add("iron_ore", 5)

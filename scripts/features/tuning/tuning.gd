@@ -18,7 +18,7 @@ const SETTINGS := {
 	"battery_capacity": {"name": "Battery capacity", "group": "Power", "default": 600.0, "min": 50.0, "max": 5000.0,
 		"step": 50.0},
 	"coal_burn": {"name": "Coal burn time (s)", "group": "Power", "default": 30.0, "min": 5.0, "max": 300.0, "step": 5.0},
-	"drill_interval": {"name": "Drill interval (s)", "group": "Production", "default": 2.5, "min": 0.1, "max": 10.0,
+	"drill_interval": {"name": "Drill interval (s)", "group": "Production", "default": 4.0, "min": 0.1, "max": 10.0,
 		"step": 0.1},
 	"pump_interval": {"name": "Shore pump interval (s)", "group": "Production", "default": 2.0, "min": 0.1, "max": 10.0,
 		"step": 0.1},

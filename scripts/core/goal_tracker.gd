@@ -17,7 +17,8 @@ const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
 const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
-const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock or mood (nothing signals when they change)
+const STORM_READY: Array[String] = ["build_solar", "build_battery", "night_power"]  # done: the first dust storm is called
+const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock, mood or the spire (nothing signals when they change)
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -130,7 +131,7 @@ func current_chapter() -> int:
 ## Unfinished goals of the open chapter in table order, then those left open by earlier chapters (see `left_over_goals`).
 func active_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for g in Goals.in_chapter(current_chapter()):
+	for g in goals_shown(current_chapter()):
 		if not done.has(g.id):
 			out.append(g)
 	out.append_array(left_over_goals())
@@ -141,10 +142,22 @@ func active_goals() -> Array[Dictionary]:
 func left_over_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for c in range(1, current_chapter()):
-		for g in Goals.in_chapter(c):
+		for g in goals_shown(c):
 			if not done.has(g.id):
 				out.append(g)
 	return out
+
+
+## The goals of chapter `chapter` the player sees: an optional one that waits for a called event appears with its warning.
+func goals_shown(chapter: int) -> Array[Dictionary]:
+	return Goals.in_chapter(chapter).filter(func(g: Dictionary) -> bool:
+		return done.has(g.id) or not g.has("called") or not Goals.is_optional(g) or Weather.is_announced(g.called, GameClock.absolute_hours()))
+
+
+## "Storm in 9 h" while the event that goal `g` waits for is called and still ahead, else "".
+func countdown_of(g: Dictionary) -> String:
+	var ahead := Weather.hours_to_called(g.get("called", ""), GameClock.absolute_hours())
+	return "Storm in %d h" % ceili(ahead) if ahead > 0.0 else ""
 
 
 ## The goal the HUD line shows, or {} when everything is done.
@@ -334,6 +347,9 @@ func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary)
 			return _stored(c.item)
 		"mood":
 			return 1 if world != null and Mood.average(world.colony) > float(c.above) else 0
+		"spire_base":
+			var spire := world.find_building(SignalSpire.ID) as SignalSpire if world != null else null
+			return 1 if spire != null and spire.repaired else 0
 		"fish_rare":
 			return _rare_fish_caught()
 		"fish_all":
@@ -409,6 +425,8 @@ func refresh() -> void:
 		if not medals_done.has(id) and _measure_medal(m) >= Medals.count_of(m):
 			_earn_medal(m)
 			any = true
+	if Weather.is_uncalled("dust_storm") and STORM_READY.all(is_done):
+		Weather.call_event("dust_storm", GameClock.absolute_hours())
 	if any:
 		changed.emit()
 

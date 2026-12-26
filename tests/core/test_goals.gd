@@ -15,6 +15,7 @@ class CountingTracker:
 func run() -> bool:
 	await _test_goals()
 	await _test_cable_goal()
+	_test_first_costs()
 	await _test_goals_checked_when_reached()
 	await _test_chapters_stay_finished()
 	await _test_waiting_goals_are_optional()
@@ -190,6 +191,22 @@ func _test_cable_goal() -> void:
 	await get_tree().process_frame
 
 
+## #1178: the first goals say what the ore and the wood are for, with the real costs.
+func _test_first_costs() -> void:
+	print("The first goals explain their costs")
+	var smelter_ore := int(Buildings.DEFS.smelter.cost.iron_ore)
+	var plate_ore := int(Recipes.RECIPES.iron_plate["in"].iron_ore)
+	var iron := Goals.row("mine_iron")
+	var iron_hint: String = iron.hint
+	check(iron_hint.contains("%d ore go into the smelter, %d into your first iron plate" % [smelter_ore, plate_ore])
+		and Goals.count_of(iron) == smelter_ore + plate_ore, "the iron goal's hint splits its ore over the smelter and the first plate (%s)" % iron_hint)
+	var wood := int(Recipes.RECIPES.cable["in"].wood)
+	var cables := int(Recipes.RECIPES.cable.out.cable)
+	var wire_hint: String = Goals.row("wire_smelter").hint
+	check(wire_hint.contains("%d wood pays for %d cables" % [wood, cables]) and Buildings.DEFS.cable.cost == {"cable": 1},
+		"the cable goal's hint says the wood pays for the cable (%s)" % wire_hint)
+
+
 ## #930: drones store plates while nobody works a drill or machine by hand. One check per acceptance bullet.
 func _test_hands_off() -> void:
 	print("Hands off")
@@ -361,7 +378,7 @@ func _test_goals() -> void:
 				ids_ok = ids_ok and Items.ITEMS.has(c.item)
 			"mood":
 				ids_ok = ids_ok and c.above < Mood.MAX
-			"event", "settlers":
+			"event", "settlers", "spire_base":
 				pass
 			"grid":
 				ids_ok = ids_ok and Buildings.DEFS.has(c.id)

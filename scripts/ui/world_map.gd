@@ -29,11 +29,6 @@ const PIN_HIT_PX := 12.0  # click tolerance around a drawn pin marker
 const MAX_PINS := SaveSystem.MAX_MAP_PINS
 const MAX_NAME_LENGTH := SaveSystem.MAX_MAP_PIN_NAME
 
-const BG_COLOR := Color(0.05, 0.08, 0.13, 0.94)
-const BORDER_COLOR := Color(0.32, 0.52, 0.72, 0.85)
-const PANEL_BG := Color(0.08, 0.12, 0.19, 0.92)
-const TEXT_COLOR := Color(0.92, 0.96, 0.99)
-const MUTED_COLOR := Color(0.66, 0.76, 0.86)
 const WARN_COLOR := Color(1.0, 0.74, 0.40)
 
 const PIN_ICONS: Array[Dictionary] = [
@@ -71,6 +66,7 @@ var _icon_buttons: Array[Button] = []
 var _name_edit: LineEdit = null
 var _rename_btn: Button = null
 var _delete_btn: Button = null
+var _close_btn: PanelButton = null
 
 
 static func icon_def(icon_id: String) -> Dictionary:
@@ -97,7 +93,24 @@ func _init() -> void:
 	custom_minimum_size = PANEL_SIZE
 	size = PANEL_SIZE
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = MenuTheme.make_dialog()
+	_build_frame()
 	_build_sidebar()
+
+
+## The glass behind the map drawing, and the title on it.
+func _build_frame() -> void:
+	var glass := GlassPanel.new()
+	glass.name = "Glass"
+	glass.size = PANEL_SIZE
+	glass.show_behind_parent = true  # this control draws the map on the glass
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(glass)
+	var title := MenuTheme.title_row("World map", MenuTheme.DIALOG_TITLE_SIZE)
+	title.name = "Title"
+	title.position = Vector2(MAP_ORIGIN.x, UiSpace.S)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(title)
 
 
 func _build_sidebar() -> void:
@@ -105,30 +118,21 @@ func _build_sidebar() -> void:
 	_sidebar.name = "PinSidebar"
 	_sidebar.position = SIDEBAR_ORIGIN
 	_sidebar.size = SIDEBAR_SIZE
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL_BG
-	style.border_color = BORDER_COLOR
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(UiSpace.RADIUS_PANEL)
-	style.content_margin_left = UiSpace.M
-	style.content_margin_right = UiSpace.M
-	style.content_margin_top = UiSpace.S
-	style.content_margin_bottom = UiSpace.S
-	_sidebar.add_theme_stylebox_override("panel", style)
+	_sidebar.add_theme_stylebox_override("panel", MenuTheme.flat_box(MenuTheme.BLOCK, UiSpace.RADIUS_PANEL, UiSpace.S, UiSpace.S))
 	add_child(_sidebar)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", UiSpace.M)
+	vbox.add_theme_constant_override("separation", UiSpace.S)
 	_sidebar.add_child(vbox)
 
 	_pin_header = Label.new()
 	_pin_header.add_theme_font_size_override("font_size", 15)
-	_pin_header.add_theme_color_override("font_color", TEXT_COLOR)
+	_pin_header.add_theme_color_override("font_color", MenuTheme.TEXT)
 	vbox.add_child(_pin_header)
 
 	_pin_hint = Label.new()
 	_pin_hint.add_theme_font_size_override("font_size", 11)
-	_pin_hint.add_theme_color_override("font_color", MUTED_COLOR)
+	_pin_hint.add_theme_color_override("font_color", MenuTheme.DIM)
 	vbox.add_child(_pin_hint)
 
 	_pin_list = VBoxContainer.new()
@@ -143,7 +147,7 @@ func _build_sidebar() -> void:
 	var icon_lbl := Label.new()
 	icon_lbl.text = "Icon"
 	icon_lbl.add_theme_font_size_override("font_size", 11)
-	icon_lbl.add_theme_color_override("font_color", MUTED_COLOR)
+	icon_lbl.add_theme_color_override("font_color", MenuTheme.DIM)
 	vbox.add_child(icon_lbl)
 
 	var icon_row := HBoxContainer.new()
@@ -184,14 +188,24 @@ func _build_sidebar() -> void:
 	_rename_btn.pressed.connect(_apply_rename)
 	name_row.add_child(_rename_btn)
 
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", UiSpace.S)
+	vbox.add_child(foot)
+
 	_delete_btn = Button.new()
-	_delete_btn.text = "Delete selected pin"
+	_delete_btn.text = "Delete pin"
 	_delete_btn.custom_minimum_size = Vector2(0.0, 28.0)
+	_delete_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_delete_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_delete_btn.pressed.connect(func() -> void:
 		if selected_pin >= 0:
 			remove_pin(selected_pin)
 	)
-	vbox.add_child(_delete_btn)
+	foot.add_child(_delete_btn)
+
+	_close_btn = PanelButton.new("Close")
+	_close_btn.chosen.connect(close)
+	foot.add_child(_close_btn)
 
 	_refresh_sidebar()
 
@@ -404,7 +418,7 @@ func _refresh_sidebar() -> void:
 		_pin_hint.add_theme_color_override("font_color", WARN_COLOR)
 	else:
 		_pin_hint.text = "Right-click map to add pin"
-		_pin_hint.add_theme_color_override("font_color", MUTED_COLOR)
+		_pin_hint.add_theme_color_override("font_color", MenuTheme.DIM)
 
 	for child: Node in _pin_list.get_children():
 		child.queue_free()
@@ -668,7 +682,7 @@ func _draw_place_name(at: Vector2, text: String) -> void:
 	var font := ThemeDB.fallback_font
 	var baseline := at + Vector2(10.0, 4.0)
 	draw_string(font, baseline + Vector2.ONE, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT, Color(0, 0, 0, 0.85))
-	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT, TEXT_COLOR)
+	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT, MenuTheme.TEXT)
 
 
 ## {cell, text} of every building a player named (beacons always are), beacons first so their names win the room.
@@ -703,14 +717,9 @@ func storage_marker_counts() -> Dictionary:
 
 
 func _draw() -> void:
-	var outer := Rect2(Vector2.ZERO, PANEL_SIZE)
-	draw_rect(outer, BG_COLOR, true)
-	draw_rect(outer.grow(-1.0), BORDER_COLOR, false, 2.0)
-
 	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(20.0, 32.0), "World map", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, TEXT_COLOR)
-	var status := "Zoom %.1fx  ·  Scroll zoom  ·  Drag / WASD pan  ·  Right-click pin  ·  %s close" % [zoom, InputSetup.with_keys("{toggle_world_map} / {cancel}")]
-	draw_string(font, Vector2(140.0, 31.0), status, HORIZONTAL_ALIGNMENT_RIGHT, PANEL_SIZE.x - 160.0, 12, MUTED_COLOR)
+	var status := "Zoom %.1fx  ·  Scroll zoom  ·  Drag / WASD pan  ·  Right-click pin" % zoom
+	draw_string(font, Vector2(140.0, 31.0), status, HORIZONTAL_ALIGNMENT_RIGHT, PANEL_SIZE.x - 160.0, 12, MenuTheme.DIM)
 
 	var clip := Rect2(MAP_ORIGIN, MAP_AREA)
 	draw_set_transform(Vector2.ZERO)
@@ -800,4 +809,4 @@ func _draw() -> void:
 			draw_circle(p_pt, 5.5, Minimap.PLAYER_RING)
 			draw_circle(p_pt, 3.8, Minimap.PLAYER_COLOR)
 
-	draw_rect(clip, BORDER_COLOR, false, 1.5)
+	draw_rect(clip, Color(MenuTheme.DIM, 0.6), false, 1.5)

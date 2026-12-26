@@ -23,6 +23,7 @@ extends Node
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
+## ore=<deposit type> (with scan=) picks that mineral before the pulse. picker=1 then opens the ore list with its key.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
@@ -35,10 +36,12 @@ extends Node
 ## marks=<n> (with settlers=<n>) has a prospector mark n deposits, for the HUD deposit list.
 ## work=1 (with settlers=<n>) opens the Work panel.
 ## home=cottage|lodge (with settlers=<n>) upgrades that habitat; bed=1 puts a bed upgrade in the lodge; face=1 stands
-## the player at its left wall so the upgrade hint shows.
+## the player at its left wall so the upgrade hint shows. pantry=<n> fills its pantry, hungry=1 leaves its settlers hungry,
+## home_bag=1 puts 6 biomass, 6 glass and 4 iron plate in the bag and home_panel=1 presses use on the home.
 ## vent=open|built stands the player below the geothermal vent nearest the crash pod and marks every vent seen (for the
 ## map pins; log=1 opens the journal on its Vents tab); built adds a tap on it and a hot spring beside it. It prints the cell, for an at= Before shot.
-## spire=<0..1> (with demo=1) adds the Signal spire, fully stocked and charged that far (1 = signal sent).
+## spire_parts=<n> stands the player by the Signal spire with n parts in; -1 leaves its base broken.
+## spire=<0..1> (with demo=1) stands the player by the Signal spire, fully stocked and charged that far (1 = signal sent).
 ## garden=1 (with demo=1) adds three garden plots at the seed, sprout and ripe stages. garden=all lays out nine on open ground
 ## instead (a row per crop, a column per stage) and stands the player between them.
 ## forestry=1 (with paused=1) puts a sprout, a young tree and a stump just below the player.
@@ -50,7 +53,13 @@ extends Node
 ## turbine=1 (with demo=1) adds a wind turbine beside the player; on a revision without the building it adds nothing.
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
+## beacons=1 (with demo=1) stands the player at the beacon "Home base" with 3 power cells and three others: "North mine"
+## 34 tiles away, "Lake camp" 60 and "Old crater" about 45 without power. beacon_panel=1 then presses use on it.
+## fuelled=1 (with demo=1) puts a burning burner with 3:30 of fuel beside the player and coal and wood in the bag;
+## burner_panel=1 then presses use on it. burner_empty=1 leaves it without fuel.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
+## buddy_bag=1 (with demo=1) puts the buddy bot, with ore and coal in its bag, beside the player and presses use on it;
+## buddy_bag=face only stands the player in front of it, for the tag over it.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
 ## drill_full=1 (with demo=1) fills the demo drill to capacity: the beacon lights and the "Output full" tag shows.
@@ -67,8 +76,12 @@ extends Node
 ## machine_tag=<running|stopped|full|done> (with demo=1) stands the player at the demo smelter in that state, for the tag over it.
 ## stopped_base=1 builds smelters that miss ore, one that is full, one that runs and a full drill round the nearest iron,
 ## all on one grid, with the player facing one that misses ore.
+## bottlenecks=1 presses the bottleneck view key; on a revision without the view it does nothing.
 ## crate_panel=<face|open> (with demo=1) stands the player at a fresh crate holding a few stacks, or a silo with
 ## crate_id=silo; open presses use on it.
+## pod=<face|open> puts a few stacks in the crash pod and stands the player beside it; open presses use on it.
+## plot=<empty|growing|ripe> stands the player at a garden plot in that state with seeds in the bag; plot_panel=1 presses
+## use on it (a ripe bed is opened, not harvested). A revision without the panel only shows the plot.
 ## goals=<n> marks the first n goals done; log=1 opens the colony log (L); toast=<n> shows the notice of goal n finishing,
 ## stored=<n> has drones store n iron plates for 'hands_off' just before the shot (goals=7 makes it current). away=<x>,<y> moves
 ## the player there first; chapter=0 keeps the chapter title off.
@@ -108,6 +121,8 @@ extends Node
 ## rock and ore a rare vein, the worst case for the glimmer's frame cost. No input is pressed.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
+## stand_in=<model> (with colony=1) shows that 2x2 model from assets/models/buildings beside the colony, for a model whose
+## building is not in the game yet (e.g. stand_in=kitchen).
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
 ## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
@@ -178,6 +193,8 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const STAND_IN_BUILDING := "depot"  # 2x2 with no far model; it clears the ground and lends its place
+const STAND_IN_ANCHOR := Vector2i(-9, 0)  # cells from the crash pod: left of the player, clear of the crate
 const STAGE_GOALS := 9  # colony log goals done with stage=<n>; the first stage asks for them
 const STAGE_HOMES: Array[Vector2i] = [Vector2i(4, -6), Vector2i(-2, -5), Vector2i(4, 3)]  # cells from the crash pod
 const STAGE_PLAYER := Vector2(2.6, -0.6)  # cells from the crash pod: the view is then centred on the homes
@@ -272,6 +289,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("stand_in"):
+			_demo_stand_in(main, str(args.stand_in))
 		if args.has("stage"):
 			_demo_stage(main, int(args.stage))
 		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
@@ -300,7 +319,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -310,10 +329,20 @@ func _ready() -> void:
 		main.world.terrain_view.zone_overlay_user = true
 	if args.get("drones", "0") == "1":  # drones=1: two overlapping drone hubs, a crate in range and one outside
 		_demo_drone_ranges(main)
+	if args.has("spire_parts"):
+		_demo_spire(main, int(args.spire_parts), 0.0)
 	if args.has("restock"):
 		_demo_restock(main, args.restock)
 	if args.has("hub"):
 		_demo_hub(main, args.hub, args.get("hub_panel", "0") == "1")
+	if args.get("beacons", "0") == "1":
+		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
+	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
+		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
+	if args.has("buddy_bag"):
+		await _demo_buddy_bag(main, args.buddy_bag != "face")
+	if args.has("trunk"):
+		_demo_trunk(main, args.trunk == "panel")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -339,8 +368,17 @@ func _ready() -> void:
 		_open_machine_panel(main, str(args.machine_panel), str(args.get("machine", "smelter")))
 	if args.get("stopped_base", "0") == "1":
 		_stopped_base(main)
+	if args.get("bottlenecks", "0") == "1":
+		var view := InputEventAction.new()
+		view.action = "toggle_bottlenecks"
+		view.pressed = true
+		Input.parse_input_event(view)
 	if args.has("crate_panel"):
 		_face_crate(main, str(args.crate_panel), str(args.get("crate_id", "crate")))
+	if args.has("pod"):
+		_face_pod(main, str(args.pod))
+	if args.has("plot"):
+		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
 		_face_machine(main, str(args.machine_tag))
 	if args.get("recipe_book", "0") == "1":
@@ -500,14 +538,24 @@ func _ready() -> void:
 		var raw := float(args.scan)
 		var frac := 0.17 if is_equal_approx(raw, 1.0) else clampf(raw, 0.02, 0.95)
 		GameClock.set_speed_index(0)
+		if args.has("ore"):
+			sp.scanner.choice = str(args.ore)
 		sp.trigger_scan()
 		var dt := frac * Scanner.RING_DURATION
 		sp.scanner.tick(dt, main.world)
 		main.world.terrain_view.step_scan_rings(dt)
 		main.hud._msg_time = TOAST_HOLD
 		main.hud._panel.queue_redraw()
+		main.hud.deposit_list.refresh()
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("picker"):
+		Input.action_press("p1_scan_ore")
+		for i in 2:
+			await get_tree().physics_frame
+		Input.action_release("p1_scan_ore")
+		for i in 3:
+			await get_tree().process_frame
 	if args.has("pause_banner"):  # pause_banner=<reason> triggers an event pause so the HUD pause banner shows (#386)
 		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
 		await get_tree().process_frame
@@ -805,6 +853,62 @@ func _face_empty_burner(main: Node) -> void:
 	p.target_cell = cell
 
 
+func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_spot(world, "burner_gen", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var burner := world.place_building("burner_gen", cell) as BurnerGen
+	if fuelled:
+		burner.deliver("coal", 7)
+	p.inventory.add("coal", 8)
+	p.inventory.add("wood", 20)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(burner, ["use"], false)
+
+
+## Player 1 faces the buddy bot, which carries two stacks, and with `press` presses use once.
+func _demo_buddy_bag(main: Node, press: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_spot(world, "crate", world.cell_of(p.global_position) + Vector2i(1, 0))
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.inventory.add("wood", 20)
+	var bot: BuddyBot = p.add_buddy()
+	bot.global_position = world.center_of(cell)
+	bot.bag.add("iron_ore", 12)
+	bot.bag.add("coal", 7)
+	for i in 10:
+		await get_tree().physics_frame
+	if not press:
+		return
+	Input.action_press("p1_use")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("p1_use")
+
+
+## trunk=1 faces player 1 to a rover with a few stacks in its trunk; trunk=panel also presses use.
+func _demo_trunk(main: Node, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.note_item("rover_kit")
+	var cell := _free_spot(world, "rover", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var rover := world.place_building("rover", cell) as Rover
+	for stack: Array in [["iron_ore", 50], ["iron_ore", 22], ["wood", 35], ["glass", 6]]:
+		rover.storage.add(stack[0], stack[1])
+	p.inventory.add("biomass", 12)
+	p.inventory.add("coal", 8)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(rover, ["use"], false)
+
+
 ## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
 func _face_loadable_smelter(main: Node) -> void:
 	var world: World = main.world
@@ -855,6 +959,26 @@ func _face_crate(main: Node, state: String, id: String) -> void:
 		p.use_building(crate, ["use"], false)
 
 
+func _face_pod(main: Node, state: String) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var pod := world.find_building("crash_pod")
+	for stack: Array in [["iron_ore", 12], ["iron_plate", 8], ["copper_wire", 4], ["wood", 24]]:
+		world.note_item(stack[0])
+		pod.storage.add(stack[0], stack[1])
+	p.inventory.clear()
+	p.inventory.add("regolith", 14)
+	var cells := pod.cells()
+	var left := cells[0]
+	for c in cells:
+		if c.x < left.x or (c.x == left.x and c.y > left.y):
+			left = c
+	p.global_position = world.center_of(left + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	if state == "open":
+		p.use_building(pod, ["use"], false)
+
+
 func _open_machine_panel(main: Node, state: String, id: String) -> void:
 	var world: World = main.world
 	var m := world.find_building(id) as Machine
@@ -872,6 +996,32 @@ func _open_machine_panel(main: Node, state: String, id: String) -> void:
 	p.open_panel(m)
 	if state == "recipes":
 		p.screen.view = MachineScreen.RECIPES
+
+
+## Player 1 left of a garden plot by the crash pod, facing it.
+func _face_plot(main: Node, state: String, open: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for y in range(3, 12):
+		for x in range(3, 12):
+			var c: Vector2i = world.find_building("crash_pod").cell + Vector2i(x, y)
+			if world.placement_error("garden_plot", c) != "" or not world.gen.is_walkable(c + Vector2i.LEFT) \
+					or world.building_at(c + Vector2i.LEFT) != null:
+				continue
+			var plot := world.place_building("garden_plot", c) as GardenPlot
+			if state != "empty":
+				plot.crop = "sun_bean"
+				plot.growth = plot.days_needed() * (1.0 if state == "ripe" else 0.5)
+			p.inventory.add("moss_berry_seed", 2)
+			p.inventory.add("sun_bean_seed", 1)
+			p.global_position = world.center_of(c + Vector2i.LEFT)
+			p.facing = Vector2.RIGHT
+			p.target_cell = c
+			if open:
+				const SCREEN := "res://scripts/features/building_panel/garden_screen.gd"
+				if ResourceLoader.exists(SCREEN):
+					(load(SCREEN) as GDScript).call("open", p, plot)
+			return
 
 
 ## Player 1 beside the demo smelter, facing it, while it runs, misses ore, is full or has finished its queue.
@@ -958,6 +1108,25 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 	return placed
 
 
+## Puts the 2x2 building model `model_name` on the free spot nearest STAND_IN_ANCHOR, in place of a real building's own model.
+func _demo_stand_in(main: Node, model_name: String) -> void:
+	var world: World = main.world
+	for r in range(0, UNLINKED_REACH):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var cell := world.gen.spawn_cell + STAND_IN_ANCHOR + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or world.placement_error(STAND_IN_BUILDING, cell) != "":
+					continue
+				world.place_building(STAND_IN_BUILDING, cell)
+				var own := main.find_child("Building_%s_%d_%d" % [STAND_IN_BUILDING, cell.x, cell.y], true, false) as Node3D
+				var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % model_name)
+				model.position = own.position
+				own.get_parent().add_child(model)
+				own.hide()
+				return
+	push_warning("screenshot: no room for the %s model" % model_name)
+
+
 ## `count` powered smelters on a grid beside the crash pod, each stocked for its recipe so the status lamp shows RUNNING (#517).
 static func place_running_machines(world: World, count: int) -> Array[Machine]:
 	var placed: Array[Machine] = []
@@ -1024,6 +1193,29 @@ func _demo_hub(main: Node, kind: String, open_panel: bool) -> void:
 	p.facing = Vector2.RIGHT
 	if open_panel:
 		p.use_building(hub, ["use"], false)
+
+
+func _demo_beacons(main: Node, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	for item: String in ["power_cell", "focus_lens"]:
+		world.note_item(item)
+	var home := _free_spot(world, "beacon", world.cell_of(p.global_position) + Vector2i(-7, 1))
+	var others := {"North mine": Vector2i(34, 0), "Lake camp": Vector2i(0, -60), "Old crater": Vector2i(-45, 0)}
+	var beacon := world.place_building("beacon", home) as Beacon
+	beacon.set_given_name("Home base")
+	for given: String in others:
+		var cell := _free_spot(world, "beacon", home + others[given])
+		(world.place_building("beacon", cell) as Beacon).set_given_name(given)
+		if given != "Old crater":
+			world.place_building("power_pole", cell + Vector2i.RIGHT)
+			world.place_building("solar", cell + Vector2i(2, 0))
+	p.inventory.add("power_cell", 3)
+	p.global_position = world.center_of(home + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	p.target_cell = home
+	if open_panel:
+		p.use_building(beacon, ["use"], false)
 
 
 ## A hub between a silo full of ore and RESTOCK_RECIPES smelters with empty buffers, all on one grid.
@@ -1474,7 +1666,7 @@ func _demo_base(main: Node) -> void:
 		if args.get("work", "0") == "1":
 			_demo_work(main)
 	if args.has("spire"):
-		_demo_spire(main, float(args.spire))
+		_demo_spire(main, _spire_of(main).parts_total(), float(args.spire))
 	if args.get("machines", "0") == "1":  # machines=1 adds a running refinery and fabricator; panel=1 opens the recipe panel
 		_demo_machines(main, iron)
 	if args.get("paint", "0") == "1":
@@ -1539,26 +1731,23 @@ func _demo_turbine(world: World, near: Vector2i) -> void:
 	push_warning("screenshot: no room for a wind turbine")
 
 
-## The Signal spire a few cells from the player, stocked with every part and charged to `fraction`.
-func _demo_spire(main: Node, fraction: float) -> void:
+func _spire_of(main: Node) -> SignalSpire:
+	return main.world.find_building(SignalSpire.ID) as SignalSpire
+
+
+## Stands the player by the Signal spire with `parts` parts in (-1: broken) and charged to `fraction`.
+func _demo_spire(main: Node, parts: int, fraction: float) -> void:
 	var world: World = main.world
-	world.note_item("circuit")
-	var p: Player = main.get_node("Logic/Objects/Player1")
-	var near := world.cell_of(p.global_position) + Vector2i(-4, -5)
-	var spot := Vector2i(-1, -1)
-	for r in range(0, 20):
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if spot.x < 0 and (absi(dx) == r or absi(dy) == r) and world.placement_error("signal_spire", near + Vector2i(dx, dy)) == "":
-					spot = near + Vector2i(dx, dy)
-	var spire := world.place_building("signal_spire", spot) as SignalSpire
+	var spire := _spire_of(main)
+	spire.repaired = parts >= 0
 	for item: String in SignalSpire.NEEDS:
-		spire.deliver(item, SignalSpire.NEEDS[item])
+		spire.deliver(item, parts - spire.parts_done())
 	spire.charge = fraction * spire.charge_seconds()
 	if fraction >= 1.0:
 		spire.signal_sent = true
 		world.colony.signal_sent = true
-	p.global_position = world.center_of(spot + Vector2i(4, 4))
+	spire.parts_changed.emit()
+	main.get_node("Logic/Objects/Player1").global_position = world.center_of(spire.cell + Vector2i(4, -1))  # the HUD hides nothing of the spire
 
 
 ## A habitat in front of the player with `count` settlers standing about its door.
@@ -1612,6 +1801,21 @@ func _demo_home(main: Node, args: Dictionary) -> void:
 		var p: Player = main.get_node("Logic/Objects/Player1")
 		p.global_position = world.center_of(hab.cell + Vector2i(-1, 0))
 		p.facing = Vector2.RIGHT
+	if args.has("pantry"):
+		hab.pantry = int(args.pantry)
+	if args.get("hungry", "0") == "1":
+		for s: Settler in hab.residents:
+			s.hungry = true
+	if args.get("home_bag", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		var carried := {"biomass": 6, "glass": 6, "iron_plate": 4}
+		for item: String in carried:
+			world.note_item(item)
+			player.inventory.add(item, carried[item])
+	if args.get("home_panel", "0") == "1":
+		var player: Player = main.get_node("Logic/Objects/Player1")
+		player.target_cell = hab.cell
+		player.use_building(hab, ["use"], false)
 
 
 ## Player 1 goes to bed in the demo habitat; `elapsed` picks the hour, and enough `frames` reach the dawn card.
@@ -2094,6 +2298,8 @@ func _go_to_region(main: Node, region_name: String) -> void:
 ## Marks the first `n` goals done without rewards or toasts, as if they were played.
 ## Jumps the clock into event `id` (first day it happens on this seed), `hours_in` after its start.
 func _set_weather(id: String, hours_in: float) -> void:
+	if Weather.is_uncalled(id):
+		Weather.call_event(id, GameClock.absolute_hours())
 	var day := Weather.first_day_of(Weather.world_seed, id)
 	var hours := Weather.start_hour(id, day) + hours_in
 	GameClock.elapsed = (hours / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
