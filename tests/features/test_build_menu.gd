@@ -9,6 +9,7 @@ func run() -> bool:
 	await _test_bar_placing()
 	await _test_bar_paint()
 	await _test_bar_reads_on_change()
+	await _test_bar_rows()
 	await _test_storage_costs()
 	await _test_hud_storage_costs()
 	await _test_quick_hotbar()
@@ -508,6 +509,45 @@ func _test_bar_reads_on_change() -> void:
 	var paid: bool = not BuildMenu.is_dimmed(crate.call()) and menu._now().card.costs[0].ok
 	check(short and paid, "picked-up rock shows on the crate's card and icon within 0.2 s (%s %s)" % [short, paid])
 	await _free_run(main)
+
+
+## The open group's slots stand on a row over the group buttons, in one panel, at full size where there is room.
+func _test_bar_rows() -> void:
+	var main := await _fresh_run()
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var menu: BuildMenu = p.menu
+	for item_id: String in Items.ITEMS:
+		main.world.note_item(item_id)
+	p.open_menu()
+	await get_tree().process_frame
+	var bad: Array[String] = []
+	for group: String in menu.tab_ids():
+		menu.set_group(group)
+		for wide: float in [1390.0, 640.0, 300.0]:
+			menu.room = Vector2(12.0, 12.0 + wide)
+			menu._place_dock(Vector2(1600, 900))
+			var lay := menu._layout()
+			var bar := Rect2(Vector2.ZERO, lay.size)
+			var tabs: Array[Rect2] = []
+			for t: Dictionary in lay.tabs:
+				tabs.append(t.rect)
+			var slots: Array[Rect2] = lay.slots
+			var at := "%s at %.0f px" % [group, wide]
+			if bar.size.x > wide:
+				bad.append("%s is %.0f px wide" % [at, bar.size.x])
+			for r: Rect2 in slots + tabs:
+				if not bar.encloses(r):
+					bad.append("%s has a button outside the bar" % at)
+			for slot in slots:
+				if slot.end.y >= lay.divider or tabs[0].position.y <= lay.divider or slot.size.x < BuildMenu.MIN_SLOT:
+					bad.append("%s has a slot of %s at %s" % [at, slot.size, slot.position])
+				if wide > 1000.0 and (slot.size != Vector2.ONE * BuildMenu.SLOT or slot.position.y != slots[0].position.y):
+					bad.append("%s is not one row of full slots" % at)
+			if slots[0].position.x != tabs[0].position.x:
+				bad.append("%s: the rows start at different x" % at)
+	check(bad.is_empty(), "every group's slots stand over the group buttons, full size with room and 40 px or more without (%s)" % [bad])
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _click_bar(menu: BuildMenu, slot: int) -> void:
