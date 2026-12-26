@@ -1,7 +1,8 @@
 class_name Weather
 extends RefCounted
-## Planet weather and sky events: rows in `EVENTS`, no state. Which day an event falls on is a pure function
-## of the world seed, so a save only needs the seed (and the small `seen` tally the world keeps).
+## Planet weather and sky events: rows in `EVENTS`. Which day an event falls on is a pure function of the world
+## seed, except for an event the story calls (`called`): that one waits, and falls on random days only after it.
+## A save needs the seed, `called` and the small `seen` tally the world keeps.
 ## Every `cycle` days one day is picked per event at random, never before `first_day`, so a storm is never
 ## more than 2 * cycle - 1 days away. The rules' storm frequency shortens or stretches the dust storm's cycle.
 ## Hours are absolute game hours: 0 is the first midnight, day N starts at
@@ -67,9 +68,18 @@ const SEASON_PICK_STEPS := 10000  # resolution of the seasonal weighted pick
 const WIND_LEVELS := 1000  # distinct wind values an hour can take before they are scaled to 0..1
 const SEARCH_DAYS := 40  # how far ahead a skip looks; at normal storm frequency most events come round in time
 const FREQUENCY_STEPS := 10  # storm frequency is counted in tenths, the step of its slider: 1.5x is 15
+const UNCALLED := -1.0  # in `called`: this event stays away until the story calls it
 
 ## The world seed, set when a world is built (World.build); the `_now` helpers read it and the game clock.
 static var world_seed := 0
+
+static var new_run_calls := {"dust_storm": UNCALLED}  # `called` at the start of a run
+## Event id -> absolute hour the story called it for, or UNCALLED. An event that is not in here only follows the seed.
+## Saved, and sent to co-op clients. Assign a new Dictionary to change it, so that remembered answers are dropped.
+static var called := {}:
+	set(value):
+		called = value
+		_strengths_hours = NAN
 
 # The schedule only depends on the seed and the seasons setting, but every frame asks for it dozens of times.
 static var _picks := {}  # event id -> {cycle window: day offset}, for the three values below
@@ -98,8 +108,51 @@ static func row_of(id: String) -> Dictionary:
 	return EVENTS[id]
 
 
+## Whether the story calls events in this run: not in Creative and not without storms.
+static func has_calls() -> bool:
+	return not GameRules.is_creative(GameSession.rules) and _storm_rate() > 0
+
+
+## True while event `id` stays away because the story has not called it yet.
+static func is_uncalled(id: String) -> bool:
+	return has_calls() and float(called.get(id, 0.0)) == UNCALLED
+
+
+## Calls event `id` for the first time its row's start hour comes round with the full warning still ahead.
+static func call_event(id: String, now: float) -> void:
+	var start: float = EVENTS[id].start
+	var days := ceilf((now + float(EVENTS[id].warn) - start) / HOURS_PER_DAY)
+	called = called.merged({id: days * HOURS_PER_DAY + start}, true)
+
+
+## Hours until the event `id` that the story called starts; 0 when it is not called or has started.
+static func hours_to_called(id: String, now: float) -> float:
+	return maxf(0.0, float(called.get(id, UNCALLED)) - now) if has_calls() else 0.0
+
+
+## False while event `id` waits to be called, or is called and its warning has not begun.
+static func is_announced(id: String, now: float) -> bool:
+	return not is_uncalled(id) and hours_to_called(id, now) <= float(EVENTS[id].warn)
+
+
+## The day (1-based) that holds absolute hour `hours`.
+static func _day_of(hours: float) -> int:
+	return int(floorf(hours / HOURS_PER_DAY)) + 1
+
+
 ## True when event `id` falls on day `day` (1-based) of a world with this seed.
 static func is_on_day(seed_value: int, id: String, day: int) -> bool:
+	if called.has(id) and has_calls():
+		if is_uncalled(id):
+			return false
+		var first_day := _day_of(called[id])
+		if day <= first_day:
+			return day == first_day
+	return _is_picked(seed_value, id, day)
+
+
+## True when the seed puts event `id` on day `day`.
+static func _is_picked(seed_value: int, id: String, day: int) -> bool:
 	var e: Dictionary = EVENTS[id]
 	var first: int = e.first_day
 	var rate := _storm_rate() if id == "dust_storm" else FREQUENCY_STEPS
@@ -164,6 +217,8 @@ static func _pick_offset(seed_value: int, id: String, window: int, window_start:
 
 ## Hours into the run the event of day `day` starts at (the event must be on that day).
 static func start_hour(id: String, day: int) -> float:
+	if called.has(id) and has_calls() and _day_of(called[id]) == day:
+		return called[id]
 	return (day - 1) * HOURS_PER_DAY + float(EVENTS[id].start)
 
 
@@ -351,7 +406,7 @@ static func forecast_for(seed_value: int, day: int, n := 3) -> Array[Dictionary]
 				events.append({
 					"id": id,
 					"name": str(e.name),
-					"start": float(e.start),
+					"start": fposmod(start_hour(id, d), HOURS_PER_DAY),
 					"hours": float(e.hours),
 					"solar": float(e.solar),
 					"grow": float(e.get("grow", 1.0)),

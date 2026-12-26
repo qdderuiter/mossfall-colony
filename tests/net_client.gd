@@ -96,7 +96,7 @@ class Map:
 ## The records of a run; the test asks the host's and the client's the same way.
 class Sections:
 	## {players: index -> bag, gear, hotbar and bot, goals, daily, letters, colony: to_save() with the settlers by name,
-	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity}.
+	## activities: name -> what a settler card says, chapter: the open one, seen, fish, prospected, stats, identity, called}.
 	static func of(main: Node) -> Dictionary:
 		var world: World = main.world
 		var players := {}
@@ -118,7 +118,8 @@ class Sections:
 		fish.sort()
 		return {"players": players, "goals": main.goals.to_save(), "chapter": main.goals.current_chapter(), "daily": world.daily.to_save(),
 			"letters": world.letters.to_save(), "colony": colony, "activities": activities, "seen": seen, "fish": fish,
-			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity()}
+			"prospected": world.prospected.duplicate(), "stats": main.stats.to_save(), "identity": world.colony_identity(),
+			"called": Weather.called.duplicate()}
 
 	## Everything that puts a toast on the screen of the run of `main`, appended to `log` as it happens.
 	static func note_toasts(main: Node, log: Array) -> void:

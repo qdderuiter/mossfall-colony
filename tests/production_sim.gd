@@ -144,6 +144,7 @@ func _sum(d: Dictionary) -> int:
 func _new_main(world_seed := SEED) -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.world_seed = world_seed
+	Weather.new_run_calls = {}  # its storm checks read the seed's days, not the called first storm
 	add_child(main)
 	await get_tree().process_frame
 	for item: String in Items.ITEMS:
