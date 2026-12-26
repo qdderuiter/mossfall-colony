@@ -466,6 +466,16 @@ func _test_burner_panel(main: Node) -> void:
 	var after_map := _clock_on((await _ask("screen")).get("panel_texts", []))
 	if not (after_map > 0 and first - after_map >= 5):
 		missing.append("time counts down behind the map (%d s, then %d s)" % [first, after_map])
+	# A unit lights and another goes in between two updates: only the timer of the burning one differs.
+	burner.fuel = {"coal": 0}
+	burner._left = 4.0
+	await _second()
+	await _second()
+	burner._left = 30.0
+	for i in 4:
+		await _second()
+	if not await _panel_shows("Burner generator", "Generates 10 power"):
+		missing.append("a restarted unit reaches the client")
 	await _ask("do panel_button Close")
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use and fuel button on a burner reach the host, and its panel shows the host's fuel and counts down (missing: %s)" % [missing])
