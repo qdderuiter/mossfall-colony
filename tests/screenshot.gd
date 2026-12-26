@@ -315,7 +315,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("stopped_base") or args.has("hub") or args.has("trunk"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -333,6 +333,8 @@ func _ready() -> void:
 		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
 	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
 		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
+	if args.has("trunk"):
+		_demo_trunk(main, args.trunk == "panel")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -847,6 +849,24 @@ func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
 	p.target_cell = cell
 	if open_panel:
 		p.use_building(burner, ["use"], false)
+
+
+## trunk=1 faces player 1 to a rover with a few stacks in its trunk; trunk=panel also presses use.
+func _demo_trunk(main: Node, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.note_item("rover_kit")
+	var cell := _free_spot(world, "rover", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var rover := world.place_building("rover", cell) as Rover
+	for stack: Array in [["iron_ore", 50], ["iron_ore", 22], ["wood", 35], ["glass", 6]]:
+		rover.storage.add(stack[0], stack[1])
+	p.inventory.add("biomass", 12)
+	p.inventory.add("coal", 8)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(rover, ["use"], false)
 
 
 ## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.

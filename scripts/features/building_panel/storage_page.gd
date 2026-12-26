@@ -18,9 +18,9 @@ var slot_tiles: Array[ItemTile] = []
 var priority_buttons: Array[PanelChoice] = []
 var filter_tiles: Array[ItemTile] = []
 var label_tiles: Array[ItemTile] = []
-var _filter_grid := _grid()
+var _filter_grid := grid()
 var _filter_line := _wrapping()
-var _label_grid := _grid()
+var _label_grid := grid()
 var _filters: Array[String] = []  # what the filter tiles show, in order
 var _labels: Array[String] = []  # and the label tiles
 
@@ -30,7 +30,7 @@ func _init(p_screen: StorageScreen) -> void:
 	crate = p_screen.crate
 	var inside := add_section()
 	inside.add_child(_heading("Inside (press a stack to take it)"))
-	var slots := _grid()
+	var slots := grid()
 	for i in crate.storage.slots.size():
 		var tile := ItemTile.new()
 		bind(tile, StorageScreen.move_stack.bind(player, crate, i, true))
@@ -71,7 +71,7 @@ func footer() -> Array[PanelButton]:
 	return out
 
 
-static func _grid() -> GridContainer:
+static func grid() -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", UiSpace.TIGHT)

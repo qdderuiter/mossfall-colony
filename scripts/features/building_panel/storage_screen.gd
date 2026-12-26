@@ -33,8 +33,8 @@ static func store_matching(player: Player, b: CRATE) -> void:
 	player.message.emit("Stored %d matching items" % moved if moved > 0 else "Nothing in your bag matches what fits here")
 
 
-## Moves the whole stack in slot `slot` from the storage to the bag (`is_take`) or back. What does not fit stays.
-static func move_stack(player: Player, b: CRATE, slot: int, is_take: bool) -> void:
+## Moves the whole stack in slot `slot` from the storage (also a rover's trunk) to the bag (`is_take`) or back. What does not fit stays.
+static func move_stack(player: Player, b: Building, slot: int, is_take: bool) -> void:
 	var from := b.storage if is_take else player.inventory
 	var stack: Variant = from.slots[slot]
 	if stack == null:

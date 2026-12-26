@@ -65,6 +65,7 @@ func _test_requests() -> void:
 	await _test_habitat_panel(main)
 	await _test_beacon_panel(main)
 	await _test_burner_panel(main)
+	await _test_rover_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -480,6 +481,47 @@ func _test_burner_panel(main: Node) -> void:
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use and fuel button on a burner reach the host, and its panel shows the host's fuel and counts down (missing: %s)" % [missing])
 	world.remove_building(burner.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use on a parked rover and each button of its panel, pressed by the client; then use to get out again.
+func _test_rover_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var rover := world.place_building(Rover.ID, _spot_near(world, Rover.ID, near)) as Rover
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add("wood", 4)
+	rover.storage.add("salt", 2)
+	await _place_guest(main, rover.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(rover.cell))
+	if not await _panel_shows("Rover", "1 / 16"):
+		missing.append("use opens")
+	var presses := [  # what the client presses -> how the host's run shows it
+		["panel_button slot_tiles:0", func() -> bool: return guest.inventory.count("salt") == 2 and rover.storage.count("salt") == 0],
+		["panel_button store_button", func() -> bool: return rover.storage.count("wood") == 4 and rover.storage.count("salt") == 2],
+		["panel_button take_button", func() -> bool: return rover.storage.slots.count(null) == 16 and guest.inventory.count("wood") == 4],
+		["bag_slot 0", func() -> bool: return rover.storage.slots.count(null) == 15],
+		["panel_button drive_button", func() -> bool: return guest.rover.is_driving()],
+	]
+	for press: Array in presses:
+		await _second()  # the client shows the last one before the next
+		await _ask("do " + press[0])
+		if not await _soon(press[1]):
+			missing.append(press[0])
+	await _second()
+	await _ask("do tap p1_use")  # the key itself: there is no building to name while driving
+	if not await _soon(func() -> bool: return not guest.rover.is_driving()):
+		missing.append("get out")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's presses on a rover's panel reach the host, Drive and getting out included (missing: %s)" % [missing])
+	var parked := world.find_building(Rover.ID)
+	if parked != null:
+		world.remove_building(parked.cell)
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
