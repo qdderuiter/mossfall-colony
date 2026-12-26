@@ -31,7 +31,7 @@ JOB_BUDGET_SECONDS = 900
 AREAS_BY_PATH = {
     "scripts/audio/*.gd": "audio building intro juice mining_feel pause",
     "scripts/features/goal_marker/*.gd": "goal_marker goals hud photo_mode tutorial",
-    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests storage storage_panel",
+    "scripts/features/building_panel/*.gd": "beacon_panel building_panel building burner_panel drill drill_panel garden garden_panel habitat_panel hub_panel hud labels machine_queue requests rover storage storage_panel",
     "scripts/features/charter/*.gd": "charter",
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
@@ -458,6 +458,8 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",
+    "scripts/features/building_panel/rover_page.gd",
+    "scripts/features/building_panel/rover_screen.gd",
     "scripts/features/building_panel/storage_page.gd",
     "scripts/features/building_panel/storage_screen.gd",
     "scripts/features/building_panel/upgrade_block.gd",

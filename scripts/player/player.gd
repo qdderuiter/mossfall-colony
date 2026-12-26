@@ -1097,6 +1097,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 			if b is BurnerGen:
 				BurnerScreen.open(self, b as BurnerGen)
 				return
+			if b is Rover:
+				RoverScreen.open(self, b as Rover)
+				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)
 				return
