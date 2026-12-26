@@ -358,6 +358,7 @@ for _k in SHORE:
 	ASSETS[_k] = (lambda k=_k: _export([SHORE[k]()], _out("meadow", k)))
 
 import model_lods
+import fauna_models
 import fishing_models
 import hand_scanner
 import vent_model
@@ -365,6 +366,9 @@ import poi_ancient_models
 import survey_case_model
 
 ASSETS["survey_case"] = lambda: survey_case_model.export(_out("props", "survey_case"), _export_plain)
+for _fauna in fauna_models.FAUNA:
+	ASSETS[_fauna] = lambda n=_fauna: fauna_models.export(n, _out("fauna", n))
+
 ASSETS["hand_scanner"] = lambda: hand_scanner.export(_out("items", "hand_scanner"))
 ASSETS["geothermal_vent"] = lambda: vent_model.export(_out("deposits", "geothermal_vent"), _export_plain)
 
@@ -379,6 +383,7 @@ for _category, _models in model_lods.RATIOS.items():
 		ASSETS[_name + "_lod"] = lambda c=_category, n=_name: model_lods.export_lod(OUT, c, n)
 
 GROUPS = {
+	"fauna": list(fauna_models.FAUNA),
 	"settlers": SETTLERS,
 	"pods": PODS,
 	"fishing": fishing_models.ITEMS,

@@ -60,6 +60,7 @@ const SLOT_GEM_R := 2.8  # radius (px) of the upgraded lens gem
 const SLOT_BAR_Y := 14.0  # vertical offset (px) of the cooldown progress bar
 const SLOT_BAR_H := 2.5  # height (px) of the cooldown progress bar
 const MIN_COOLDOWN_SHOW := 0.001  # minimum cooldown ratio that draws the recharge bar
+const SLOT_CHOICE := 0.55  # size of the chosen mineral's icon, as a share of the slot icon
 
 const CRYSTAL_TYPES: Array[String] = ["crystal", "uranium", "lithium"]
 const SEAM_TYPES: Array[String] = ["coal", "salt", "sulfur"]
@@ -206,6 +207,12 @@ static func _draw_mineral_arrow(canvas: Control, cam: Camera3D, world: World, p:
 	])
 	canvas.draw_colored_polygon(head, Color(tint, fade))
 	canvas.draw_polyline(PackedVector2Array([head[1], tip, head[3]]), Color(1.0, 1.0, 1.0, fade * ARROW_EDGE_ALPHA), ARROW_EDGE_W, true)
+
+
+## Where the chosen mineral's icon sits on the scanner slot `slot`: its top right corner.
+static func slot_choice_rect(slot: Rect2) -> Rect2:
+	var side := slot.size.x * SLOT_CHOICE
+	return Rect2(Vector2(slot.end.x - side, slot.position.y), Vector2(side, side))
 
 
 ## Draws the upgraded lens gem and the cooldown bar over the scanner's inventory icon, centred on `c`.

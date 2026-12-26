@@ -9,7 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE, BUDDY }
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL, LOAD_FUEL, DRIVE, BUDDY,
+	SCAN_FOR, UPGRADE }
 enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON, BURNER, ROVER, BUDDY }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
@@ -70,6 +71,8 @@ var _handlers := {
 	Act.LOAD_FUEL: [_load_fuel, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.DRIVE: [_drive, [TYPE_VECTOR2I]],
 	Act.BUDDY: [_buddy, [TYPE_INT, TYPE_INT, TYPE_STRING]],
+	Act.SCAN_FOR: [_scan_for, [TYPE_STRING]],
+	Act.UPGRADE: [_upgrade, [TYPE_VECTOR2I, TYPE_STRING]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -486,6 +489,23 @@ func _press(player: Player, cell: Vector2i, bits: int, shift: bool) -> void:
 	var b := _building_in_reach(player, cell)
 	if b != null:
 		player.use_building(b, PlayerInput.from_bits(bits, Player.BUILDING_KEYS), shift)
+
+
+## The mineral the client's player picked, for the pulses the host fires for it (#1009).
+func _scan_for(player: Player, ore: String) -> void:
+	if ore == "" or Scanner.is_mineral(ore):
+		player.scanner.choice = ore
+
+
+## `seen`: the upgrade the client's screen offered for the building on `cell`. A paused or seated player buys nothing.
+func _upgrade(player: Player, cell: Vector2i, seen: String) -> void:
+	if GameClock.is_paused() or player.is_sitting():
+		return
+	var b := _building_in_reach(player, cell)
+	if b != null:
+		var said := player.buy_upgrade(b, seen)
+		if said != "":
+			player.message.emit(said)
 
 
 ## Keys pressed at whatever the host has in front of the player.

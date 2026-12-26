@@ -48,6 +48,7 @@ AREAS_BY_PATH = {
     "scripts/features/cable_laying/*.gd": (
         "blueprint build_menu building building_stream cables charter creative drill_deposit_label drone_restock first_minutes gamepad "
         "hud machine_queue pause photo_mode place_stroke power remove_confirm requests roads rover storage tutorial"),
+    "scripts/features/ore_picker/*.gd": "gamepad hud requests scanner",
     "scripts/features/layout_copy/*.gd": "blueprint build_menu building cables depots mining_feel place_stroke roads",
     "scripts/features/tuning/*_panel.gd": "tuning",
     "scripts/buildings/battery.gd": (
@@ -485,6 +486,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/charter/charter.gd",
     "scripts/features/charter/charter_dialog.gd",
     "scripts/features/layout_copy/layout_copy.gd",
+    "scripts/features/ore_picker/ore_screen.gd",
     "scripts/features/survey_map/survey_map.gd",
     "scripts/features/tuning/tuning.gd",
     "scripts/features/tuning/tuning_panel.gd",
@@ -728,7 +730,8 @@ def runs_sweeps(files, root=ROOT):
 def runs_art(files, root=ROOT):
     """Whether a full run for these changed files includes the art tier because of a test file that every area needs.
     Changed assets need that tier too; the workflow checks those itself."""
-    return not tests_in_the_runner(root).isdisjoint(path.removesuffix(".uid") for path in _paths(files))
+    art_tests = tests_in_the_runner(root) | {"tests/test_power_cable.py"}
+    return not art_tests.isdisjoint(path.removesuffix(".uid") for path in _paths(files))
 
 
 def changed_files(root=ROOT):

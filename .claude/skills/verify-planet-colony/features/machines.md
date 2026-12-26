@@ -28,7 +28,7 @@ Powered, stocked machines run. A smelter shows the material it makes as a world-
 - **Hub panel.** `-ShotArgs "seed=42 hub=full hub_panel=1"`. `Nothing to do, storage nearby is full`, Upgrade to Drone hub Mk2, and a crate sign over the hub.
 - **Crate or silo panel.** `-ShotArgs "seed=42 demo=1 crate_panel=open"` (`crate_panel=face` for its tag, `crate_id=silo ui_scale=1.25` for the 24 slots at 1280x720). Stacks, Store matching, Store all, Take all, priority, filters, icon, Rename.
 - **Crash pod (#1179).** `-ShotArgs "seed=42 zoom=2.0 pod=face"` for its contents and tag, `pod=open` for its panel.
-- **Logic.** `verify.ps1 -Cmd tests -Areas power,drill,output_icons,drones,drone_restock,building_panel,drill_panel,hub_panel,storage_panel,upgrade_card`.
+- **Logic.** `verify.ps1 -Cmd tests -Areas power,drill,output_icons,drones,drone_restock,building_panel,drill_panel,hub_panel,storage_panel`.
 
 ## Gotchas
 

@@ -3,12 +3,12 @@ extends BuildingPage
 ## The page of a drone hub's panel: its upgrade, while there is one. The line under the name says what the drones do.
 
 var hub: DroneHub
-var upgrade := UpgradeBlock.new()
 var _section: Control
 
 
 func _init(p_screen: HubScreen) -> void:
 	super(p_screen)
+	upgrade = UpgradeBlock.new()
 	hub = p_screen.building as DroneHub
 	var rows := add_section()
 	rows.add_child(upgrade)

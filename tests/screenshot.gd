@@ -23,6 +23,7 @@ extends Node
 ## charge=<0..1> (with fish=1) holds the cast power bar that full instead; catch=<fish item> opens its catch card.
 ## cast=0 (with fish=1) leaves the line in: the player only stands at the shore with the rod.
 ## scan=<0..1> (or scan=1 for 0.17) equips a scanner, fires a pulse and steps the 1.2 s ring decal to that fraction.
+## ore=<deposit type> (with scan=) picks that mineral before the pulse. picker=1 then opens the ore list with its key.
 ## drag=<n> (with ghost) drag-places a row of n buildings to the right, then leaves the ghost after the row.
 ## settlers=<n> (with demo=1) adds a habitat with n settlers; at night they are indoors and the windows glow.
 ## sleep=1 (with settlers=1, which leaves a bed free) puts player 1 to bed; elapsed=432 is 22:00, elapsed=605 is 04:00.
@@ -543,14 +544,24 @@ func _ready() -> void:
 		var raw := float(args.scan)
 		var frac := 0.17 if is_equal_approx(raw, 1.0) else clampf(raw, 0.02, 0.95)
 		GameClock.set_speed_index(0)
+		if args.has("ore"):
+			sp.scanner.choice = str(args.ore)
 		sp.trigger_scan()
 		var dt := frac * Scanner.RING_DURATION
 		sp.scanner.tick(dt, main.world)
 		main.world.terrain_view.step_scan_rings(dt)
 		main.hud._msg_time = TOAST_HOLD
 		main.hud._panel.queue_redraw()
+		main.hud.deposit_list.refresh()
 		await get_tree().process_frame
 		await get_tree().process_frame
+	if args.has("picker"):
+		Input.action_press("p1_scan_ore")
+		for i in 2:
+			await get_tree().physics_frame
+		Input.action_release("p1_scan_ore")
+		for i in 3:
+			await get_tree().process_frame
 	if args.has("pause_banner"):  # pause_banner=<reason> triggers an event pause so the HUD pause banner shows (#386)
 		GameClock.pause_for_event(str(args.pause_banner).replace("_", " "))
 		await get_tree().process_frame

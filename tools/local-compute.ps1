@@ -1,9 +1,10 @@
 # Runs local Blender/Godot jobs on the owner's PC with multi-lane scheduling, live logs, and resource limits.
 # All jobs share one CPU pool of 80% of the logical processors; the RAM cap follows free memory.
+# At most 6 jobs run at once on 12 logical processors, all lanes together (lane-slots.ps1); more wait.
 # Lanes (auto-detected unless -Lane is passed):
-#   fast      (1 slot)  - Blender exports and standalone Godot --import (never blocked by soak/tests)
+#   fast      (1 slot)  - Blender exports and standalone Godot --import; a full suite leaves room for one
 #   general   (2 slots, 4 from 32 GB) - Focused Godot tests, screenshots, and batched -ImportFirst runs
-#   suite     (3 slots, 6 from 32 GB) - Shards of a whole-suite run (verify.ps1 -Cmd suite); a shard waits for free RAM
+#   suite     (3 slots, 5 from 32 GB) - Shards of a whole-suite run (verify.ps1 -Cmd suite); a shard waits for free RAM
 #   soak      (1 slot)  - Long multi-day sims (e.g. playtest_sim mode=spire), isolated + low priority
 #   exclusive (all)     - Benchmarks / perf_report.tscn; drains all lanes so FPS timings stay clean
 # Usage:
@@ -13,6 +14,7 @@
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#N capture" -ImportFirst -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42"
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusive -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/perf_report.tscn -- seed=42"
 # -Exe accepts blender, godot or a full path. Set BLENDER_EXE / GODOT_EXE to override discovery.
+# -Quiet starts the job once at most 2 others run, and holds back new suite shards until it is done.
 # -UserDir gives a Godot job a user:// folder of its own, so test runs at the same time don't share saves.
 [CmdletBinding()]
 param(
@@ -21,6 +23,7 @@ param(
     [ValidateSet('auto', 'fast', 'general', 'suite', 'soak', 'exclusive')]
     [string]$Lane = 'auto',
     [switch]$Exclusive,
+    [switch]$Quiet,
     [switch]$ImportFirst,
     [int]$WaitMinutes = 60,
     [int]$MaxMinutes = 30,              # run-time limit per step; raise it for a long render/sim
@@ -40,6 +43,8 @@ $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops belo
 $MinRamCapBytes = [int64](2.0GB)
 $SuiteStartGapSeconds = 5               # a new shard has claimed most of its RAM by then, so the next one sees it
 $SuitePollMs = 1000                     # a waiting shard reads the free RAM, which costs more than trying a mutex
+$MaxOthersOfQuietJob = 2
+$AdmissionWaitMs = 1000                 # the check it guards takes well under a second
 $MaxLogFiles = 100
 
 $Logical = [Environment]::ProcessorCount
@@ -63,10 +68,12 @@ New-Item -ItemType Directory -Force -Path $StateDir, $SlotsDir, $LogsDir | Out-N
 $GateMutexName = 'Global\PlanetColonySurvivorLocalCompute_ExclusiveGate'
 $LogMutexName = 'Global\PlanetColonySurvivorLocalCompute_Log'
 $LegacyMutexName = 'Global\PlanetColonySurvivorLocalCompute'
-$SuiteAdmissionMutexName = 'Global\PlanetColonySurvivorLocalCompute_SuiteAdmission'
+$AdmissionMutexName = 'Global\PlanetColonySurvivorLocalCompute_SuiteAdmission'  # older worktrees use this name too
+$QuietMutexName = 'Global\PlanetColonySurvivorLocalCompute_Quiet'  # held by a -Quiet job while it waits and runs
 $SuiteStartFile = Join-Path $StateDir 'suite-last-start.txt'  # UTC ticks of the last suite shard's start
 
 # The `general` and `suite` lanes get as many slots as the RAM carries, e.g. "general=2" and "suite=3" on 16 GB.
+# "total" is not a lane: it caps the jobs of all lanes together.
 $LaneSlots = @{}
 foreach ($line in (& (Join-Path $PSScriptRoot 'lane-slots.ps1') -TotalRamBytes $TotalRamBytes -JobThreads $JobThreads)) {
     $laneName, $count = $line -split '='
@@ -257,26 +264,39 @@ function Try-AcquireMutex([System.Threading.Mutex]$m, [int]$timeoutMs) {
 # True when one more suite shard may start. The first needs a whole job's worth of RAM above the point where the
 # RAM guard stops jobs, or it is stopped at once. One beside another needs that above the reserve, and waits until
 # the shard before it has claimed its RAM. Call it inside the admission mutex.
-function Test-SuiteRoom {
-    $running = @($AllSlotSpecs | Where-Object { $_.Lane -eq 'suite' -and (Test-MutexBusy $_.Mutex) }).Count
-    if ($running -eq 0) { return (Get-FreeRamBytes) -ge ($EmergencyFreeRamBytes + $MinRamCapBytes) }
+function Test-SuiteRoom([int]$runningShards) {
+    if ($runningShards -eq 0) { return (Get-FreeRamBytes) -ge ($EmergencyFreeRamBytes + $MinRamCapBytes) }
     $lastStart = [int64]0
     try { $lastStart = [int64](Get-Content -Raw -LiteralPath $SuiteStartFile -ErrorAction Stop) } catch { }
     if (([DateTime]::UtcNow.Ticks - $lastStart) -lt [TimeSpan]::FromSeconds($SuiteStartGapSeconds).Ticks) { return $false }
     return (Get-FreeRamBytes) -ge ($ReserveRamBytes + $MinRamCapBytes)
 }
 
-# Takes a free slot of the lane and returns its name, or $null when there is none. A suite shard also needs
-# Test-SuiteRoom; the admission mutex makes its check and its start one step, so two shards never take the same room.
+function Get-BusySlots {
+    return @($AllSlotSpecs | Where-Object { Test-MutexBusy $_.Mutex })
+}
+
+# True when one more job may start in this lane. Call it inside the admission mutex.
+function Test-JobRoom([string]$lane) {
+    $busy = @(Get-BusySlots)
+    if ($busy.Count -ge $LaneSlots['total']) { return $false }
+    if ($Quiet -and $busy.Count -gt $MaxOthersOfQuietJob) { return $false }
+    if ($lane -ne 'suite') { return $true }
+    # A mutex this process holds itself does not count as busy, so a quiet shard does not hold itself back.
+    if (Test-MutexBusy $QuietMutexName) { return $false }
+    $shards = @($busy | Where-Object { $_.Lane -eq 'suite' })
+    return Test-SuiteRoom $shards.Count
+}
+
+# Takes a free slot of the lane and returns its name, or $null when there is none or no room for one more job. The
+# admission mutex makes the check and the start one step, so two jobs never take the same room.
 function Get-FreeSlot([object[]]$candidates, [string]$lane) {
     $admission = $null
     $admitted = $false
     try {
-        if ($lane -eq 'suite') {
-            $admission = New-Object System.Threading.Mutex($false, $SuiteAdmissionMutexName)
-            $admitted = Try-AcquireMutex $admission 0
-            if (-not $admitted -or -not (Test-SuiteRoom)) { return $null }
-        }
+        $admission = New-Object System.Threading.Mutex($false, $AdmissionMutexName)
+        $admitted = Try-AcquireMutex $admission $AdmissionWaitMs
+        if (-not $admitted -or -not (Test-JobRoom $lane)) { return $null }
         foreach ($c in $candidates) {
             if (Try-AcquireMutex $c.Mutex 0) {
                 $heldMutexes.Add($c.Mutex)
@@ -323,6 +343,9 @@ if ($Status) {
             Write-Host ("  [{0,-9}] FREE" -f $spec.Name)
         }
     }
+
+    # An exclusive job holds every slot, so counting them says nothing then.
+    if (-not $gateBusy) { Write-Host ("`nJobs at once: {0} of {1}" -f @(Get-BusySlots).Count, $LaneSlots['total']) }
 
     if ($legacyBusy) {
         Write-Host "`nLegacy single-slot mutex: BUSY (pre-lanes caller still running)"
@@ -560,6 +583,7 @@ try {
                 Mutex = New-Object System.Threading.Mutex($false, $spec.Mutex)
             }
         }
+        $quietMutex = if ($Quiet) { New-Object System.Threading.Mutex($false, $QuietMutexName) }
         try {
             while ($true) {
                 $remainingMs = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
@@ -571,11 +595,16 @@ try {
                 $gateFree = Try-AcquireMutex $gateMutex ([Math]::Min(250, $remainingMs))
                 if ($gateFree) {
                     try { $gateMutex.ReleaseMutex() } catch { }
-                    $slotName = Get-FreeSlot $candidateMutexes $resolvedLane
-                    if ($slotName) { break }
+                    if ($Quiet -and -not $heldMutexes.Contains($quietMutex) -and (Try-AcquireMutex $quietMutex 0)) {
+                        $heldMutexes.Add($quietMutex)
+                    }
+                    if (-not $Quiet -or $heldMutexes.Contains($quietMutex)) {
+                        $slotName = Get-FreeSlot $candidateMutexes $resolvedLane
+                        if ($slotName) { break }
+                    }
                 }
                 if (-not $reportedWait) {
-                    $why = if ($resolvedLane -eq 'suite') { 'busy or short of free RAM' } else { 'busy' }
+                    $why = if ($resolvedLane -eq 'suite') { 'has no room (jobs or free RAM)' } else { 'has no room' }
                     Write-WaitingState $resolvedLane
                     Write-Host "Lane '$resolvedLane' $why for '$Label' (waiting up to $WaitMinutes min). Active: $(Format-ActiveSummary)"
                     $reportedWait = $true

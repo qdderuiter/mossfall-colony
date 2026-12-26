@@ -21,16 +21,16 @@ class LaneSlotsTests(unittest.TestCase):
 
     def test_16_gb_keeps_two_general_slots(self):
         # A PC with 16 GB reports 15.9.
-        self.assertEqual({"general": 2, "suite": 3}, self.slots(15.9))
+        self.assertEqual({"general": 2, "suite": 3, "total": 6}, self.slots(15.9))
 
-    def test_32_gb_doubles_both_lanes(self):
-        self.assertEqual({"general": 4, "suite": 6}, self.slots(31.9))
+    def test_32_gb_gives_both_lanes_more_slots(self):
+        self.assertEqual({"general": 4, "suite": 5, "total": 6}, self.slots(31.9))
 
     def test_48_gb_stops_at_what_the_threads_carry(self):
-        self.assertEqual({"general": 4, "suite": 6}, self.slots(47.9))
+        self.assertEqual({"general": 4, "suite": 5, "total": 6}, self.slots(47.9))
 
     def test_a_small_pc_still_gets_a_suite_slot(self):
-        self.assertEqual({"general": 2, "suite": 1}, self.slots(7.9, threads=3))
+        self.assertEqual({"general": 2, "suite": 1, "total": 2}, self.slots(7.9, threads=3))
 
 
 if __name__ == "__main__":

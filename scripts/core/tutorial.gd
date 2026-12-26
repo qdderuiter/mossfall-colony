@@ -20,7 +20,7 @@ const STEPS: Array[Dictionary] = [
 	{"id": "zones", "title": "Look at the zones",
 		"text": "Press {toggle_zones} to see the zones of the ground, such as veins and springs."},
 	{"id": "scan", "title": "Scan for deposits",
-		"text": "Press {scan} to scan around you. Finds stay marked on your map. Outside the tutorial, make a scanner at the fabricator."},
+		"text": "Press {scan} to scan around you. Finds stay marked on your map. Press {scan_ore} to choose one ore to find. Outside the tutorial, make a scanner at the fabricator."},
 	{"id": "collect", "title": "Mine some rock", "text": "Walk up to a rock, face it and hold {use} or the left mouse button.",
 		"pad_text": "Walk up to a rock, face it and hold {use}."},
 	{"id": "open_dock", "title": "Open the build dock", "text": "Press {build} to see what you can build."},
