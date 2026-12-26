@@ -61,6 +61,16 @@ func power_use() -> float:
 	return CHARGE_POWER if is_charging() else 0.0
 
 
+## What the bottleneck view shows over it (#917): the first part it misses, BOLT_SIGN while it cannot charge,
+## else "".
+func bottleneck_sign() -> String:
+	if signal_sent:
+		return ""
+	if not is_full():
+		return str(remaining().keys()[0])
+	return BOLT_SIGN if power_ratio() <= 0.0 else ""
+
+
 ## Charge seconds gained per game second. Spare power equal to CHARGE_POWER doubles it, e.g. 10 spare -> 1.5.
 func charge_speed() -> float:
 	return power_ratio() * (1.0 + minf(world.power.spare_of(self) / CHARGE_POWER, MAX_BOOST))

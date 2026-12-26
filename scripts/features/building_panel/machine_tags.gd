@@ -31,7 +31,8 @@ static func building_of(p: Player) -> Building:
 	return b if has_panel(b) else null
 
 
-func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
+## `bottlenecks`: the bottleneck view is on, so a full output is marked as StatusLamps marks it.
+func update(cam: Camera3D, players: Array[Player], icons: ModelIcons, bottlenecks := false) -> void:
 	while _tags.size() < players.size():
 		var tag := MachineTag.new()
 		add_child(tag)
@@ -43,8 +44,11 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 		if not tag.visible:
 			continue
 		tag.building = m
+		tag.mark_full(false)
 		var top := _tag_height(m)
 		var warning: String = m.call("warning_sign") if m.has_method("warning_sign") else ""
+		if bottlenecks and m is DroneHub:
+			warning = (m as DroneHub).bottleneck_sign()
 		if warning != "":
 			top = StatusLamps.sign_base(m.id, m.rot)  # no lamp under it, so the sign stands where the others do
 		var anchor := _anchor(m, top)
@@ -53,6 +57,7 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 			continue
 		if m is Machine or m is Drill:
 			tag.show_producer(m, players[i], icons, players[i].panel_building == m)
+			tag.mark_full(bottlenecks and StatusLamps.output_blocked(m, warning))
 		elif m is DroneHub or m is Habitat:
 			tag.show_sign(warning, icons, players[i].panel_building == m)
 		elif m is GardenPlot:
