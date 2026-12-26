@@ -463,6 +463,19 @@ func _test_beacon_panel(main: Node) -> void:
 			and first.get_slice(" ", 1).to_int() > later.get_slice(" ", 1).to_int()):
 		missing.append("recharge shown and counting down (%s, then %s)" % [first, later])
 	await _ask("do panel_button Close")
+	await _panel_is("")
+	await _ask("do tap toggle_world_map")
+	for i in 5:
+		await _second()
+	await _ask("do tap toggle_world_map")
+	await _second()
+	await _ask("do press use" + _on(to.cell))
+	await _panel_is(to.beacon_name)
+	var after_map := str((await _ask("screen")).get("panel_state", ""))
+	if not (after_map.begins_with("Recharging, ") \
+			and later.get_slice(" ", 1).to_int() - after_map.get_slice(" ", 1).to_int() >= 5):
+		missing.append("recharge counts down behind the map (%s, then %s)" % [later, after_map])
+	await _ask("do panel_button Close")
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's use and Travel on a beacon reach the host, and its panel shows the host's power, cells and recharge (missing: %s)" % [missing])
 	guest.travel.cooldown_left = 0.0

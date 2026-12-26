@@ -52,7 +52,7 @@ extends Node
 ## buddy=1 gives the player the buddy bot; on a revision without it this adds nothing.
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
 ## beacons=1 (with demo=1) stands the player at the beacon "Home base" with 3 power cells and three others: "North mine"
-## 34 tiles away, "Lake camp" 60 and "Old crater" 45 without power. beacon_panel=1 then presses use on it.
+## 34 tiles away, "Lake camp" 60 and "Old crater" about 45 without power. beacon_panel=1 then presses use on it.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
