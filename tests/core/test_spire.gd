@@ -174,6 +174,14 @@ func _test_spire_old_saves() -> void:
 		"a sent signal is still sent")
 	await _leave(main)
 
+	var demolished := _with_spire(data, {})
+	demolished.world.colony.signal_sent = true
+	main = await _loaded_run(demolished)
+	spire = _spire(main)
+	check(spire != null and spire.repaired and spire.is_full() and spire.signal_sent and main.hud.goal_overlay.spire_text() == "",
+		"a sent signal whose spire was demolished loads with a sent spire (\"%s\")" % main.hud.goal_overlay.spire_text())
+	await _leave(main)
+
 
 ## `data` as an older version wrote it: its spire holds only `fields`, or is missing when there are none.
 func _with_spire(data: Dictionary, fields: Dictionary) -> Dictionary:

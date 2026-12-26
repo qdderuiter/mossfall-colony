@@ -51,6 +51,17 @@ func _test_spire_shared() -> void:
 	check(joined and same and lines == ["Signal: 0/33 parts", "Signal: 4/33 parts"], "the client's HUD says %s" % [lines])
 	await _end_run(main)
 
+	main = await _fresh_run()  # an old save: the signal was sent and the spire demolished
+	main.world.remove_building(main.world.find_building(SignalSpire.ID).cell)
+	main.world.colony.signal_sent = true
+	SignalSpire.stand_broken(main.world)
+	spire = main.world.find_building(SignalSpire.ID) as SignalSpire
+	joined = NetSession.of(get_tree()).host_run(main, 0, LOOPBACK) == OK and not (await _client([])).is_empty()
+	theirs = await _ask("built")
+	same = spire != null and theirs.get("buildings", {}).get(spire.cell) == NET_CLIENT.Built.of(main.world).get(spire.cell)
+	check(joined and same and spire.signal_sent and theirs.get("spire_line") == "", "the client sees the sent spire of an old save")
+	await _end_run(main)
+
 
 func _test_building_stream() -> void:
 	var main := await _typical_run()

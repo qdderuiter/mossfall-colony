@@ -392,7 +392,6 @@ SWEEP_SCRIPTS = (
     "scripts/buildings/rover.gd",
     "scripts/buildings/rover_model.gd",
     "scripts/buildings/shore_pump.gd",
-    "scripts/buildings/signal_spire.gd",
     "scripts/buildings/sign_post.gd",
     "scripts/buildings/signal_spire.gd",
     "scripts/buildings/smelter.gd",

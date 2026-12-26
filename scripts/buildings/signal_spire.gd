@@ -26,7 +26,8 @@ var charge := 0.0  # game seconds charged
 var signal_sent := false
 
 
-## Stands the broken spire near the crash pod unless one is there already (new runs and saves from before #854).
+## Stands the spire near the crash pod unless one is there already (new runs and saves from before #854): broken, or
+## finished when the colony already sent the signal from a spire that was demolished since.
 ## `keep_free` are cells it must not cover: the players of a save, who are not in the world yet.
 static func stand_broken(world: World, keep_free: Array[Vector2i] = []) -> void:
 	var pod := world.find_building("crash_pod")
@@ -40,6 +41,9 @@ static func stand_broken(world: World, keep_free: Array[Vector2i] = []) -> void:
 				if maxi(absi(dx), absi(dy)) == ring and _has_room(world, anchor, keep_free):
 					world.place_building(ID, anchor)
 					world.first_built.erase(ID)  # settlers talk about it once it is repaired
+					if world.colony.signal_sent:
+						var spire := world.find_building(ID) as SignalSpire
+						spire._load_fields({"delivered": NEEDS, "charge": spire.charge_seconds(), "signal_sent": true})
 					return
 
 
