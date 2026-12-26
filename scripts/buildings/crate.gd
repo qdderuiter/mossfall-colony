@@ -1,5 +1,5 @@
 extends Building
-## Storage crate. Use opens its panel (StorageScreen), but takes everything out of the crash pod and the truck stop;
+## Storage crate. Use opens its panel (StorageScreen), but takes everything out of the truck stop;
 ## the load key puts everything carried in.
 ## Drone settings: up to MAX_FILTERS items drones may bring here (none = anything), a delivery
 ## priority and an optional request slot. The player can always put anything in by hand.
@@ -19,6 +19,11 @@ var label := ""  # "" follows the first filter item, else an item id or NO_LABEL
 
 func _on_setup() -> void:
 	storage = Inventory.new(16)
+
+
+## What its panel calls it.
+func noun() -> String:
+	return id
 
 
 func can_name() -> bool:

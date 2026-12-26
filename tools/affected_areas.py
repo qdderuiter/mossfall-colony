@@ -447,6 +447,7 @@ SWEEP_SCRIPTS = (
     "scripts/features/building_panel/panel_choice.gd",
     "scripts/features/building_panel/panel_glyph.gd",
     "scripts/features/building_panel/panel_switch.gd",
+    "scripts/features/building_panel/pod_contents.gd",
     "scripts/features/building_panel/recipe_card.gd",
     "scripts/features/building_panel/recipe_chip.gd",
     "scripts/features/building_panel/recipe_page.gd",

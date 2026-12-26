@@ -47,6 +47,7 @@ Rules:
 - `seed=42` for comparison shots. `frames=N` is the number of frames the harness waits; 60 fps, so mining a deposit needs about 240.
 - For logic changes also run the matching test area: `-Cmd tests -Areas <area>`; areas are `tests/{core,features,art,sweeps}/test_<area>.gd`. Smoke always runs.
 - While writing a test, `-Cmd tests -Tests <name>` runs only `_test_<name>`, without smoke. Run the area before reporting done.
+- `colony=1`, `unlinked=1`, `paused=1`, `charge=` and `cables=` shots stage a paused game, so a `GAME PAUSED` card sits over the middle. That is expected.
 - Open the PNG and describe what you see. A PASS only means the PNG exists and no `SCRIPT ERROR` was logged.
 
 ## Evidence

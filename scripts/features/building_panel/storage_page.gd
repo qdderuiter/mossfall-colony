@@ -1,6 +1,6 @@
 class_name StoragePage
 extends BuildingPage
-## The page of a crate or silo: what is inside, then what drones do with it.
+## The page of a crate, silo or the crash pod: what is inside, then what drones do with it.
 
 const COLUMNS := 8
 const PRIORITIES: Array[String] = ["Last", "Normal", "First"]  # by Building.PRIORITY_*
@@ -13,7 +13,7 @@ var crate: StorageScreen.CRATE
 var match_button := PanelButton.new("Store matching")
 var store_button := PanelButton.new("Store all")
 var take_button := PanelButton.new("Take all")
-var rename_button := PanelButton.new("Rename", PanelButton.Kind.QUIET)
+var rename_button: PanelButton  # null for the crash pod, which has no name
 var slot_tiles: Array[ItemTile] = []
 var priority_buttons: Array[PanelChoice] = []
 var filter_tiles: Array[ItemTile] = []
@@ -45,7 +45,7 @@ func _init(p_screen: StorageScreen) -> void:
 	inside.add_child(buttons)
 
 	var drones := add_section()
-	drones.add_child(_heading("Drones fill this %s" % crate.id))
+	drones.add_child(_heading("Drones fill this %s" % crate.noun()))
 	var segments := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
 	for priority in PRIORITIES.size():
 		var button := PanelChoice.new(PRIORITIES[priority])
@@ -56,14 +56,18 @@ func _init(p_screen: StorageScreen) -> void:
 	drones.add_child(segments)
 	drones.add_child(_filter_line)
 	drones.add_child(_filter_grid)
-	drones.add_child(_heading("Icon on the %s" % crate.id))
+	drones.add_child(_heading("Icon on the %s" % crate.noun()))
 	drones.add_child(_label_grid)
-	bind(rename_button, player.open_name_editor.bind(crate))
 
 
+## A fixed building stays, so it has no Remove.
 func footer() -> Array[PanelButton]:
-	var out := super()
-	out.append(rename_button)
+	var out: Array[PanelButton] = []
+	if not Buildings.is_fixed(crate.id):
+		out = super()
+	if crate.can_name():
+		rename_button = bind(PanelButton.new("Rename", PanelButton.Kind.QUIET), player.open_name_editor.bind(crate))
+		out.append(rename_button)
 	return out
 
 

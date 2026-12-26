@@ -14,9 +14,9 @@ const SIGN := 26.0
 var building: Building  # what it stands over
 var problem := Control.new()  # the item or the bolt with the warning sign
 var clock := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
-var time := _text()
+var time := outlined_text()
 var goods := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
-var action := _text()
+var action := outlined_text()
 var _sign_icon := MenuTheme.picture(SIGN_ICON)
 var _bolt := PanelGlyph.new(PanelGlyph.Shape.BOLT, SIGN_ICON, MenuTheme.TEXT, true)
 var _row := MenuTheme.stack(HBoxContainer.new(), UiSpace.M)
@@ -112,7 +112,7 @@ func _show_goods(b: Building, product: String, icons: ModelIcons) -> void:
 		var pair := MenuTheme.stack(HBoxContainer.new(), UiSpace.TIGHT)
 		var picture := MenuTheme.picture(ICON)
 		picture.texture = icons.icon_for(item)
-		var count := _text()
+		var count := outlined_text()
 		count.text = str(counts[item])
 		pair.add_child(picture)
 		pair.add_child(count)
@@ -131,7 +131,7 @@ func _show_key(key: String) -> void:
 	_action_row.move_child(_cap, 0)
 
 
-static func _text() -> Label:
+static func outlined_text() -> Label:
 	var out := MenuTheme.label("", FONT, MenuTheme.TEXT, 0, 0.6)
 	out.add_theme_color_override("font_outline_color", StatusLamps.RIM_COLOR)
 	out.add_theme_constant_override("outline_size", RIM)

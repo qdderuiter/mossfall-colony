@@ -4,6 +4,10 @@ extends "res://scripts/buildings/crate.gd"
 const POWER := 6.0
 
 
+func noun() -> String:
+	return "pod"
+
+
 func can_name() -> bool:
 	return false  # the pod is home, not one of the crates a player tells apart
 
