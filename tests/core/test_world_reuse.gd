@@ -29,6 +29,7 @@ func run() -> bool:
 	_test_copy_is_complete()
 	_test_same_map()
 	_test_other_inputs()
+	_test_take_cells_framing_palms()
 	_test_least_recent_dropped()
 	_test_off()
 	await _test_boots()
@@ -102,6 +103,17 @@ func _test_other_inputs() -> void:
 		var runs := WorldReuse.runs("map")
 		var other: WorldGen = others[input].call()
 		check(WorldReuse.runs("map") == runs + 1 and _fields(other) != _fields(_made()), "another %s generates a new world" % input)
+
+
+func _test_take_cells_framing_palms() -> void:
+	var gen := _made()
+	var make := func() -> Dictionary: return {"count": gen.framing_palms.size()}
+	var first: Dictionary = WorldReuse.take_cells("test framing palms", gen, {}, make)
+	var runs := WorldReuse.runs("test framing palms")
+	gen.framing_palms[Vector2i(1, 1)] = "palm_tall"
+	var second: Dictionary = WorldReuse.take_cells("test framing palms", gen, {}, make)
+	check(WorldReuse.runs("test framing palms") == runs + 1 and second.count == first.count + 1,
+		"changing framing_palms invalidates WorldReuse.take_cells (%d -> %d)" % [first.count, second.count])
 
 
 func _test_least_recent_dropped() -> void:

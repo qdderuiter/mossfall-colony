@@ -43,6 +43,7 @@ var sparkle_left := 0.0  # game seconds a sparkle still waits, 0 without one; Ma
 var burst_left := 0.0  # game seconds of double speed left
 var _frame := 0  # counts up to TURN_FRAMES, then it is this machine's turn
 var _waited := 0.0  # real seconds since its last turn
+var _waited_dt := 0.0  # game seconds since its last turn
 var _rng := RandomNumberGenerator.new()  # rolls the violet crystal's bonus; tests pin it with seed_rng
 
 
@@ -360,12 +361,14 @@ func status() -> String:
 ## A big colony runs hundreds of machines, so they take turns instead of all working in every frame.
 func _process(delta: float) -> void:
 	_waited += delta
+	_waited_dt += GameClock.scaled(delta)
 	_frame = (_frame + 1) % TURN_FRAMES
 	if _frame != 0 and _waited < WAIT_MAX:
 		return
-	var since_last_turn := _waited
+	var since_last_turn := _waited_dt
 	_waited = 0.0
-	super(since_last_turn)
+	_waited_dt = 0.0
+	_step(since_last_turn)
 
 
 func _tick(dt: float) -> void:
