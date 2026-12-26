@@ -108,6 +108,8 @@ extends Node
 ## rock and ore a rare vein, the worst case for the glimmer's frame cost. No input is pressed.
 ## zooms=1.25,2.0 captures each zoom in one launch (out=a.png -> a_z1.25.png, a_z2.0.png); clean=both saves the
 ## HUD shot and a "_clean" one. Together they replace four launches with one: Godot boot and world setup run once.
+## stand_in=<model> (with colony=1) shows that 2x2 model from assets/models/buildings beside the colony, for a model whose
+## building is not in the game yet (e.g. stand_in=kitchen).
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
 ## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
@@ -178,6 +180,8 @@ const HOME_SPACING := 3  # cells, wide enough for the Lodge
 const NOON_ELAPSED := 144.9  # game seconds: (0.5 - GameClock.START_TIME) * DAY_LENGTH
 const ZOOM_SETTLE_FRAMES := 3  # frames after a zoom change before capturing (shadows and LODs catch up)
 
+const STAND_IN_BUILDING := "depot"  # 2x2 with no far model; it clears the ground and lends its place
+const STAND_IN_ANCHOR := Vector2i(-9, 0)  # cells from the crash pod: left of the player, clear of the crate
 const STAGE_GOALS := 9  # colony log goals done with stage=<n>; the first stage asks for them
 const STAGE_HOMES: Array[Vector2i] = [Vector2i(4, -6), Vector2i(-2, -5), Vector2i(4, 3)]  # cells from the crash pod
 const STAGE_PLAYER := Vector2(2.6, -0.6)  # cells from the crash pod: the view is then centred on the homes
@@ -272,6 +276,8 @@ func _ready() -> void:
 		var placed := place_colony(main.world, main.get_node("Logic/Objects/Player1"))
 		if args.get("behind", "0") == "1":  # behind=1: the player stands right behind (screen-above) the silo
 			_stand_behind(main.world, main.get_node("Logic/Objects/Player1"), placed, "silo")
+		if args.has("stand_in"):
+			_demo_stand_in(main, str(args.stand_in))
 		if args.has("stage"):
 			_demo_stage(main, int(args.stage))
 		if args.has("running"):  # running=N: N powered, stocked smelters in a grid left of the pod, each badged with its output (#517)
@@ -956,6 +962,25 @@ static func place_colony(world: World, player: Player) -> Array[Building]:
 	player.global_position = world.center_of(spawn) + COLONY_PLAYER * World.TILE
 	player.facing = Vector2.DOWN
 	return placed
+
+
+## Puts the 2x2 building model `model_name` on the free spot nearest STAND_IN_ANCHOR, in place of a real building's own model.
+func _demo_stand_in(main: Node, model_name: String) -> void:
+	var world: World = main.world
+	for r in range(0, UNLINKED_REACH):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var cell := world.gen.spawn_cell + STAND_IN_ANCHOR + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) < r or world.placement_error(STAND_IN_BUILDING, cell) != "":
+					continue
+				world.place_building(STAND_IN_BUILDING, cell)
+				var own := main.find_child("Building_%s_%d_%d" % [STAND_IN_BUILDING, cell.x, cell.y], true, false) as Node3D
+				var model := ModelLoader.instance("res://assets/models/buildings/%s.glb" % model_name)
+				model.position = own.position
+				own.get_parent().add_child(model)
+				own.hide()
+				return
+	push_warning("screenshot: no room for the %s model" % model_name)
 
 
 ## `count` powered smelters on a grid beside the crash pod, each stocked for its recipe so the status lamp shows RUNNING (#517).
