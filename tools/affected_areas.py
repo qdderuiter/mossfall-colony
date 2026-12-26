@@ -36,6 +36,9 @@ AREAS_BY_PATH = {
     "scripts/features/build_payment/*.gd": (
         "blueprint build_menu building building_panel cables colony coop creative depots drill drill_deposit_label drone_restock "
         "first_minutes gamepad goals hud machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage"),
+    "scripts/features/build_removal/*.gd": (
+        "beacon_panel build_menu building building_panel burner_panel creative daily_tasks depots drill_panel garden_panel geothermal goals "
+        "habitat_panel hub_panel hud letters machine_queue machine_sparkle remove_confirm requests roads storage"),
     "scripts/features/build_undo/*.gd": (
         "blueprint build_menu building building_paint cables charter coop creative depots drill_deposit_label first_minutes gamepad "
         "geothermal goals machine_queue machine_sparkle place_stroke remove_confirm requests roads rover storage tutorial"),
@@ -431,6 +434,7 @@ SWEEP_SCRIPTS = (
     "scripts/core/weather.gd",
     "scripts/core/window_icon.gd",
     "scripts/features/build_payment/build_payment.gd",
+    "scripts/features/build_removal/build_removal.gd",
     "scripts/features/build_undo/build_undo.gd",
     "scripts/features/goal_marker/goal_marker.gd",
     "scripts/features/building_panel/beacon_page.gd",
