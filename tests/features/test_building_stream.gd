@@ -28,7 +28,27 @@ class CountingStream extends BuildingStream:
 
 func _run_tests() -> bool:
 	await _test_building_stream()
+	await _test_spire_shared()
 	return true
+
+
+## #854: a co-op client sees the Signal spire as far as the host has it, on joining and after a delivery.
+func _test_spire_shared() -> void:
+	print("Signal spire online (#854)")
+	var main := await _fresh_run()
+	var spire := main.world.find_building(SignalSpire.ID) as SignalSpire
+	var joined := NetSession.of(get_tree()).host_run(main, 0, LOOPBACK) == OK and not (await _client([])).is_empty()
+	var lines: Array[String] = [(await _ask("built")).get("spire_line", "")]
+	spire.repaired = true
+	spire.deliver("frame", 4)
+	GameClock.set_speed_index(1)
+	await _paced(WITHIN)
+	GameClock.set_speed_index(0)
+	var theirs := await _ask("built")
+	lines.append(theirs.get("spire_line", ""))
+	var same: bool = theirs.get("buildings", {}).get(spire.cell) == NET_CLIENT.Built.of(main.world).get(spire.cell)
+	check(joined and same and lines == ["Signal: 0/33 parts", "Signal: 4/33 parts"], "the client's HUD says %s" % [lines])
+	await _end_run(main)
 
 
 func _test_building_stream() -> void:

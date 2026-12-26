@@ -16,7 +16,7 @@ const NIGHT_START := 20.0  # hour the night check starts
 const NIGHT_END := 5.0  # hour it ends and the check is made
 const NIGHT_MIN_POWER := 0.5  # grid ratio that must hold in between
 const STORM_STOCK_MIN := 0.33  # share of battery capacity left when a storm ends, for "storm_stocked"
-const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock or mood (nothing signals when they change)
+const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch stock, mood or the spire (nothing signals when they change)
 
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
@@ -287,6 +287,9 @@ func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary)
 			return _stored(c.item)
 		"mood":
 			return 1 if world != null and Mood.average(world.colony) > float(c.above) else 0
+		"spire_base":
+			var spire := world.find_building(SignalSpire.ID) as SignalSpire if world != null else null
+			return 1 if spire != null and spire.repaired else 0
 		"fish_rare":
 			return _rare_fish_caught()
 		"fish_all":

@@ -1,8 +1,8 @@
 class_name GoalOverlay
 extends Control
-## The HUD's goal chip under the top bar (the next goal and `2 / 5` when it counts) and the
-## amber toast that replaces it when a goal is finished. Sunrise-orbit style, see MenuTheme. Real-time, so it
-## keeps running while the game is paused.
+## The HUD's goal chip under the top bar (the next goal and `2 / 5` when it counts), the amber toast that replaces it
+## when a goal is finished, and under those the line that says how far the Signal spire is (#854). Sunrise-orbit style,
+## see MenuTheme. Real-time, so it keeps running while the game is paused.
 
 const LINE_GAP := 6.0  # px under the top bar's clusters, or under its status chip
 const PILL_RADIUS := 10
@@ -26,6 +26,9 @@ const TOAST_FONT := 19
 const TOAST_H := 34.0
 const TOAST_PAD := 22.0  # px each side of the text
 const TOAST_RISE := 6.0  # px it drops while fading in
+const SPIRE_FONT := 14
+const SPIRE_H := 24.0
+const SPIRE_GAP := 4.0  # px between the goal chip and the spire line
 const COL_LINE_BG := Color(0.06, 0.07, 0.16, 0.82)
 const COL_TOAST_TEXT := Color(0.14, 0.08, 0.04)
 const COL_TOAST_END := Color(1.0, 0.83, 0.5)
@@ -118,6 +121,28 @@ func _draw() -> void:
 		_draw_line(goal)
 	else:
 		_bottom = top_y()
+	_draw_spire_line()
+
+
+## "Signal: 12/33 parts" until the signal is out, then "".
+func spire_text() -> String:
+	var spire := tracker.world.find_building(SignalSpire.ID) as SignalSpire
+	return spire.goal_text() if spire != null else ""
+
+
+## The line under whatever the chip's place holds now. It moves `_bottom` down, so the HUD keeps clear of it.
+func _draw_spire_line() -> void:
+	var text := spire_text()
+	if text == "":
+		return
+	var font := MenuTheme.font(1, 0.2)
+	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SPIRE_FONT).x
+	var r := pill_rect(text_w + LINE_PAD * 2.0, SPIRE_H)
+	r.position.y = _bottom + SPIRE_GAP
+	_bottom = r.end.y
+	_draw_pill(r, COL_LINE_BG, Color(MenuTheme.TEAL, 0.4))
+	draw_string(font, Vector2(r.position.x, r.position.y + SPIRE_H * 0.5 + SPIRE_FONT * 0.35), text,
+		HORIZONTAL_ALIGNMENT_CENTER, r.size.x, SPIRE_FONT, MenuTheme.TEAL)
 
 
 ## The chip's box at rest for a content width of `w`, centred under the top bar and kept inside the view.
@@ -191,7 +216,7 @@ func _draw_line(goal: Dictionary) -> void:
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
 static func waiting_note(t: GoalTracker) -> String:
 	for g in Goals.in_chapter(t.current_chapter() + 1):
-		if g.check.kind in ["build", "build_any"] and not t.is_done(g.id) and t.progress_of(g) > 0:
+		if g.check.kind in ["build", "build_any", "spire_base"] and not t.is_done(g.id) and t.progress_of(g) > 0:
 			return "Already done, waiting on this chapter: %s" % InputSetup.with_keys(g.title)
 	return ""
 

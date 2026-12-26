@@ -6,7 +6,7 @@ class_name Goals
 ## A goal with "optional" never holds its chapter back and stays open after the chapter is done.
 ## Checks: {kind: collect|make, item}, {kind: build, id}, {kind: build_any, ids}, {kind: settlers},
 ## {kind: event, name}, {kind: daily, item} (made within the last game day), {kind: stock, item} (held in storage now),
-## {kind: mood, above} (the residents' average mood is higher than this).
+## {kind: mood, above} (the residents' average mood is higher than this), {kind: spire_base} (the spire's base is repaired).
 ## `count` is how many are needed (default 1). Chapters 7 and 8 open after the signal is sent and end the log.
 
 const CHAPTERS: Array[String] = ["Landfall", "Hands off", "Lights on", "Industry", "Neighbours", "The signal", "Beyond the signal", "Open skies"]
@@ -110,9 +110,9 @@ const GOALS: Array[Dictionary] = [
 		"hint": "Mine a meteor or crystal deposit for a tuning crystal, then open a machine and press {fish} to slot it.",
 		"check": {"kind": "event", "name": "machine_tuned"}},
 
-	{"id": "build_spire", "chapter": 6, "title": "Build the Signal spire",
-		"hint": "Needs a circuit. Press {build}, Base, Signal spire.",
-		"check": {"kind": "build", "id": "signal_spire"}},
+	{"id": "build_spire", "chapter": 6, "title": "Repair the base of the Signal spire",
+		"hint": "Go to the broken spire near the crash pod and press {use}. Its base takes 6 frames and 6 titanium bars.",
+		"check": {"kind": "spire_base"}},
 	{"id": "send_signal", "chapter": 6, "title": "Send the signal",
 		"hint": "Deliver every part to the spire, then keep the power on while it charges.",
 		"check": {"kind": "event", "name": "signal_sent"}},

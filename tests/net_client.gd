@@ -503,7 +503,7 @@ class Driver extends Node:
 			_:
 				reply = {"buildings": Built.of(main.world), "updates": updates, "times": times,
 					"clock": [GameClock.speed_index, GameClock.speed(), GameClock.pause_reason],
-					"banner": main.hud.pause_banner_text()}
+					"banner": main.hud.pause_banner_text(), "spire_line": main.hud.goal_overlay.spire_text()}
 		_write(reply, str(args.out) + ".reply")
 
 	## What the player sees after being sent out of a run; `scene` is "" while the screen is changing.

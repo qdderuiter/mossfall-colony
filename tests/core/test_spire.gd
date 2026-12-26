@@ -1,10 +1,203 @@
 extends "res://tests/test_base.gd"
-## Play after the Signal spire.
+## The Signal spire from its broken state on (#854) and play after it. What a co-op client sees of it is in the
+## building_stream area.
+
+const HALF_FILLED := {"frame": 10, "circuit": 4}  # 14 of the 33 parts
 
 
 func run() -> bool:
+	await _test_spire_from_the_start()
+	await _test_spire_base_repair()
+	await _test_spire_hud_line()
+	await _test_spire_looks()
+	await _test_spire_charges_and_sends()
+	await _test_spire_save_load()
+	await _test_spire_old_saves()
 	await _test_after_spire()
 	return true
+
+
+func _test_spire_from_the_start() -> void:
+	print("Broken spire from the start (#854)")
+	var main := await _fresh_run()
+	var spire := _spire(main)
+	var pod: Building = main.world.find_building("crash_pod")
+	var middle := spire.cell + Vector2i.ONE  # of its 3x3 cells
+	var cells_off := (middle - pod.cell).abs()
+	check(not spire.repaired and spire.parts_done() == 0 and maxi(cells_off.x, cells_off.y) == SignalSpire.NEAREST_RING,
+		"a new run starts with a broken spire near the crash pod (%d, %d cells off)" % [cells_off.x, cells_off.y])
+	await _leave(main)
+
+
+## The step that used to build the spire repairs its base, for the same price.
+func _test_spire_base_repair() -> void:
+	print("Repairing the spire's base (#854)")
+	var main := await _fresh_run()
+	var spire := _spire(main)
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var goal := Goals.row("build_spire")
+	p.inventory = Inventory.new(8)
+	p.inventory.add("frame", 1)
+	var refused := spire.interact(p)
+	check(refused.ends_with("to repair the spire's base") and not spire.repaired and spire.wants().is_empty() and p.inventory.count("frame") == 1
+		and main.goals.progress_of(goal) == 0, "without the materials the base stays broken and takes no parts (\"%s\")" % refused)
+	var cost := Buildings.price(Buildings.cost_of(SignalSpire.ID))
+	p.inventory = Inventory.new(8)
+	for item: String in cost:
+		p.inventory.add(item, cost[item])
+	spire.interact(p)
+	check(spire.repaired and cost.keys().all(func(item: String) -> bool: return p.inventory.count(item) == 0) and spire.wants() == SignalSpire.NEEDS
+		and main.goals.progress_of(goal) == 1, "the build cost repairs it, which ticks the goal, and then it asks for all its parts")
+	await _leave(main)
+
+
+func _test_spire_hud_line() -> void:
+	print("Spire progress on the HUD (#854)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var spire := _spire(main)
+	var overlay: GoalOverlay = main.hud.goal_overlay
+	check(overlay.spire_text() == "Signal: 0/33 parts" and overlay.is_visible_in_tree(), "the HUD starts at \"%s\"" % overlay.spire_text())
+
+	spire.repaired = true
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	p.inventory = Inventory.new(8)
+	p.inventory.add("frame", 2)
+	spire.interact(p)
+	check(overlay.spire_text() == "Signal: 2/33 parts" and p.inventory.count("frame") == 0, "2 frames by hand: \"%s\"" % overlay.spire_text())
+
+	var hub := world.place_building("drone_hub", _spot_near(world, "drone_hub", spire.cell + Vector2i(6, 6))) as DroneHub
+	var drone: Drone = hub.drones[0]
+	drone.cargo_id = "circuit"
+	drone.cargo = 3
+	drone.dest = hub.find_destination("circuit", spire.global_position)
+	drone.global_position = spire.global_position + Vector2(0, -30)  # where it hovers to unload
+	drone._deliver(0.1)
+	check(overlay.spire_text() == "Signal: 5/33 parts" and drone.cargo == 0, "3 circuits by drone: \"%s\"" % overlay.spire_text())
+	await _leave(main)
+
+
+func _test_spire_looks() -> void:
+	print("Spire looks (#854)")
+	var main := await _fresh_run()
+	var spire := _spire(main)
+	var model: Node3D = main.views.buildings._buildings[spire]
+	var broken := _shown_pieces(model)
+	spire.repaired = true
+	spire.parts_changed.emit()
+	var looks: Array[Array] = [_shown_pieces(model)]
+	for item: String in SignalSpire.NEEDS:
+		for i: int in SignalSpire.NEEDS[item]:
+			spire.deliver(item, 1)
+			looks.append(_shown_pieces(model))
+	var grows := range(1, looks.size()).all(func(i: int) -> bool: return looks[i].size() > looks[i - 1].size())
+	check(not broken.is_empty() and broken != looks[0] and looks.size() == 34 and grows,
+		"the spire looks broken at first, whole at the base once repaired, and bigger with each of the 33 parts (%d to %d pieces)"
+		% [looks[0].size(), looks[-1].size()])
+	await _leave(main)
+
+
+func _test_spire_charges_and_sends() -> void:
+	print("Spire charging and sending (#854)")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var spire := _spire(main)
+	spire.from_save({"delivered": SignalSpire.NEEDS})
+	spire.delivered["frame"] -= 1
+	spire._tick(1.0)
+	check(spire.power_use() == 0.0 and spire.charge == 0.0, "with a part missing it draws no power and does not charge")
+	spire.deliver("frame", 1)
+	check(spire.power_use() == SignalSpire.CHARGE_POWER, "with all parts in it draws %d power" % roundi(spire.power_use()))
+	world.power.ratio = 1.0
+	spire._tick(spire.charge_seconds() / 2.0)
+	var half: String = main.hud.goal_overlay.spire_text()
+	spire._tick(spire.charge_seconds() / 2.0)
+	check(half == "Signal: 33/33 parts, charging 50%" and spire.signal_sent and world.colony.signal_sent and main.hud.goal_overlay.spire_text() == "",
+		"two days of charging send the signal (halfway: \"%s\")" % half)
+	await _leave(main)
+
+
+func _test_spire_save_load() -> void:
+	print("Spire save and load (#854)")
+	var main := await _fresh_run()
+	var fresh: Dictionary = main.save_data()
+	var spire := _spire(main)
+	spire.repaired = true
+	for item: String in HALF_FILLED:
+		spire.deliver(item, HALF_FILLED[item])
+	var cell := spire.cell
+	var filled: Dictionary = main.save_data()
+	await _leave(main)
+
+	main = await _loaded_run(fresh)
+	check(not _spire(main).repaired and _spire(main).cell == cell, "a broken spire is still broken after loading")
+	await _leave(main)
+	main = await _loaded_run(filled)
+	spire = _spire(main)
+	check(spire.repaired and spire.delivered == HALF_FILLED and spire.cell == cell and main.hud.goal_overlay.spire_text() == "Signal: 14/33 parts",
+		"14 parts are still in after loading (\"%s\")" % main.hud.goal_overlay.spire_text())
+	await _leave(main)
+
+
+## Saves from before #854: their spire record has no `repaired`, or there is no spire at all.
+func _test_spire_old_saves() -> void:
+	print("Spire in old saves (#854)")
+	var main := await _fresh_run()
+	var data: Dictionary = main.save_data()
+	var count: int = main.world.buildings.size()
+	await _leave(main)
+
+	main = await _loaded_run(_with_spire(data, {}))
+	var spire := _spire(main)
+	check(spire != null and not spire.repaired and main.world.buildings.size() == count and main.hud.goal_overlay.spire_text() == "Signal: 0/33 parts",
+		"a save with no spire gets the broken one")
+	await _leave(main)
+
+	main = await _loaded_run(_with_spire(data, {"delivered": HALF_FILLED, "charge": 0.0, "signal_sent": false}))
+	spire = _spire(main)
+	check(spire.repaired and spire.delivered == HALF_FILLED and main.hud.goal_overlay.spire_text() == "Signal: 14/33 parts",
+		"a half-filled spire keeps its 14 parts")
+	await _leave(main)
+
+	var sent := {"delivered": SignalSpire.NEEDS, "charge": SignalSpire.CHARGE_DAYS * GameClock.DAY_LENGTH, "signal_sent": true}
+	var sent_data := _with_spire(data, sent)
+	sent_data.world.colony.signal_sent = true
+	main = await _loaded_run(sent_data)
+	spire = _spire(main)
+	check(spire.signal_sent and spire.is_full() and main.world.colony.signal_sent and main.hud.goal_overlay.spire_text() == "",
+		"a sent signal is still sent")
+	await _leave(main)
+
+
+## `data` as an older version wrote it: its spire holds only `fields`, or is missing when there are none.
+func _with_spire(data: Dictionary, fields: Dictionary) -> Dictionary:
+	var old := data.duplicate(true)
+	var records: Array = old.world.buildings
+	var record: Dictionary = records.filter(func(b: Dictionary) -> bool: return b.id == SignalSpire.ID)[0]
+	records.erase(record)
+	if not fields.is_empty():
+		records.append({"id": record.id, "cell": record.cell, "rot": record.rot}.merged(fields))
+	return old
+
+
+func _spire(main: Node) -> SignalSpire:
+	return main.world.find_building(SignalSpire.ID) as SignalSpire
+
+
+## A run that continues from `data`, which goes through JSON like a save file.
+func _loaded_run(data: Dictionary) -> Node:
+	GameSession.pending_load = JSON.parse_string(JSON.stringify(data))
+	return await _fresh_run()
+
+
+func _leave(main: Node) -> void:
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## The meshes of `model` that show.
+func _shown_pieces(model: Node3D) -> Array:
+	return ModelLoader.mesh_instances(model).filter(func(mesh: MeshInstance3D) -> bool: return mesh.is_visible_in_tree())
 
 
 ## Issue #153: the chapters after the spire, the meteor shower and jungle bloom, and the drone-delivery goal fix.

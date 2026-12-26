@@ -271,7 +271,7 @@ func _test_sums_count_every_building() -> void:
 		elif world.find_building(id) == null:
 			unplaced.append(id)
 	world.find_building("burner_gen").deliver("coal", 1)
-	(world.find_building("signal_spire") as SignalSpire).delivered = SignalSpire.NEEDS.duplicate()  # full: it charges
+	(world.find_building("signal_spire") as SignalSpire).from_save({"delivered": SignalSpire.NEEDS})  # full: it charges
 	(world.find_building("smelter") as Machine).crystal = Items.CRYSTAL_AZURE  # draws less than its definition says
 	world.power.legacy_shared_grid = true  # the pole ended it; one network makes every sum count
 	world.power.rebuild(world.buildings.values())

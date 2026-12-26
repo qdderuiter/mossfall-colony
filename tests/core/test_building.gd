@@ -371,7 +371,7 @@ func _test_faced_footprint(main: Node) -> void:
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	var here := world.cell_of(world.center_of(world.gen.spawn_cell + Vector2i(0, 8)))
 	p.global_position = world.center_of(here)
-	for id: String in ["signal_spire", "silo"]:
+	for id: String in ["trade_pad", "silo"]:
 		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			p.facing = dir
 			p.start_placing(id)

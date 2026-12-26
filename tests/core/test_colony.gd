@@ -255,12 +255,11 @@ func _test_colony() -> void:
 	check(far3.need_tag() == "" and lone.need_tag() == "" and lone.can_work() and lone.status_text().ends_with("fed"), "a habitat far from the pod has no air need (%s)" % lone.status_text())
 
 	print("Signal spire")
-	world.note_item("circuit")
-	var sp_spot := _spot_near(world, "signal_spire", world.gen.spawn_cell + Vector2i(-8, -6))
-	check(Buildings.size_of("signal_spire", 0) == Vector2i(3, 3) and sp_spot.x >= 0, "the spire is a 3x3 colony building with a free spot")
-	var spire := world.place_building("signal_spire", sp_spot) as SignalSpire
-	check(world.placement_error("signal_spire", _spot_near(world, "crate", sp_spot + Vector2i(6, 0))) == "Only one spire", "a second spire is refused")
-	check(spire.wants() == SignalSpire.NEEDS and spire.power_use() == 0.0 and not spire.is_charging(), "a new spire wants every part and draws no power")
+	var spire := world.find_building("signal_spire") as SignalSpire
+	check(spire != null and spire.size == Vector2i(3, 3), "the spire is a 3x3 building that stands from the start")
+	check(world.placement_error("signal_spire", _spot_near(world, "crate", spire.cell + Vector2i(6, 0))) == "Only one spire", "a second spire is refused")
+	spire.repaired = true
+	check(spire.wants() == SignalSpire.NEEDS and spire.power_use() == 0.0 and not spire.is_charging(), "a repaired spire wants every part and draws no power")
 	check(spire.accepts_delivery("frame") and not spire.accepts_delivery("iron_plate"), "it accepts spire parts only")
 	check(spire.deliver("frame", 12) == 2 and not spire.wants().has("frame"), "frames fill up to 10 and the rest comes back")
 	for item: String in SignalSpire.NEEDS:

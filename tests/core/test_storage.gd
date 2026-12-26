@@ -173,7 +173,8 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_SPACE)
 	check(load_key_idle and home.pantry == STOCK and p.inventory.count(Habitat.FOOD) == 0,
 		tag + "Space still stocks a Habitat's pantry, as the README says")
-	var spire := world.place_building("signal_spire", _spot_near(world, "signal_spire", pod.cell + Vector2i(8, -8))) as SignalSpire
+	var spire := world.find_building("signal_spire") as SignalSpire
+	spire.repaired = true
 	p.inventory.add("frame", STOCK)
 	await _face_building(p, world, spire)
 	await _tap_key(KEY_SPACE)

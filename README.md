@@ -29,7 +29,7 @@ Design doc: https://claude.ai/artifact/M5513nLdChUeEf4Zft76mi
 | Walk slowly (so a wild animal does not bolt) | Hold Shift while moving, or tilt the stick lightly | Hold Numpad . while moving, or tilt the stick lightly |
 | Greet a calm Luminant Hart you face; with biomass you offer 1 (once a day per Hart) | Space or E, or gamepad A | Enter, or gamepad A |
 | Mine a rock or tree next to you with the mouse | hold the left button on it | the same mouse |
-| Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
+| Mine / collect water / use building (takes output, never loads, except that use on a Habitat stocks its pantry with your biomass and use on the Signal spire repairs its base, then loads the parts you carry) | Space or E, or gamepad A (hold) | Enter, or gamepad A (hold) |
 | Load the machine, crate, burner or buddy bot you face from your inventory (takes nothing) | F, or gamepad d-pad down | Insert, or gamepad d-pad down |
 | Quick-stack matching item types from your bag into crates and silos within 3 cells | T | Numpad 2 |
 | Pick a wild plant (moss berry, sun herb, glow petal; grows back after 3 days; also gives a garden seed): face a twinkling one | Hold Space or E, or gamepad A | Hold Enter, or gamepad A |
@@ -151,7 +151,7 @@ Check autoloads, dynamic script paths, signals and Blender entry points before r
 - **Wishes:** up to 3 settlers at a time ask for one small thing, shown as a pink heart over them and "Wish:" on their card: a bench, lamp post, planter or small fountain by their home, or a crate anywhere in the colony. Build it and they say thank you (a bubble and a toast) and get a +1 or +2 mood thought for 2 days. A wish nobody grants lapses after 3 days with no penalty, and each wish is asked for once per settler.
 - **Luminant Harts:** 2 to 4 two-headed deer live alone in the jungle, far from the crash site. They graze by day and rest at night. Walk up slowly and one turns curious; run at it (within 4 cells) and it gallops off, then walks home. Use it while calm to greet it; if you carry biomass you offer 1, once a day. After 3 offerings it no longer runs from your colony. Trust is saved.
 - **Bulletin board:** the wooden board beside the crash pod posts 3 tasks every morning (easy, medium, stretch), picked from what the colony can do already. Progress counts from the moment a task is posted. Claim rewards at the board; an unclaimed task stays for 2 days (its own day and the next). Claiming on 3 days in a row adds a bonus crystal (again on day 6, 9 and so on). Missing a day only resets the streak.
-- **Signal spire:** the goal building (Colony tab, unlocks with your first circuit; only one). Feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
+- **Signal spire:** the goal. It stands broken near the crash pod from the start, and the HUD line "Signal: 0/33 parts" shows how far it is. Repair its base with 6 frames and 6 titanium bars (use), then feed it frames, circuits, hull panels, power cells, lenses and isotope pellets; it then charges for 2 game days at 20 power and sends the signal, which makes a visitor arrive every day. Play continues.
 - **Trade pad:** once the signal is sent, a 4x4 pad (Base group; 4 frames, 6 hull panels, 4 circuits; only one) brings a trade ship every second day from 08:00 to 20:00 with 3 or 4 offers. Use the pad, move with up and down, accept with use. One offer fits faster drones for good.
 - **Balance check:** `godot --headless --path . res://tests/production_sim.tscn --fixed-fps 60` runs the production simulation (see `docs/plan-production.md`, section 10).
 
@@ -187,7 +187,7 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install bpy pillow numpy
   `tint_suit__*`, `tint_visor__*`, `tint_accent__*` that `ModelLoader.tint_colonist` multiplies per preset.
 - Model paths: `Items.model_path()`, `Buildings.DEFS[id].model`, `Buildings.DRONE_MODEL`, `Characters.MODEL`.
   Load with `ModelLoader.instance(path)` (fixes leaf alpha). Contact sheets:
-  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows; add `home=cottage|lodge`, `bed=1`, `face=1` for the home tiers), `demo=1 settlers=4 work=1` (the Work panel) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent).
+  `xvfb-run -a godot --rendering-driver opengl3 --path . res://tests/model_sheet.tscn -- out=/tmp/s.png group=deposits|trees|buildings|colonist`. Screenshot args for the colony: `demo=1 settlers=2` (a habitat with two settlers; `elapsed=330` for the evening with lit windows; add `home=cottage|lodge`, `bed=1`, `face=1` for the home tiers), `demo=1 settlers=4 work=1` (the Work panel) and `demo=1 spire=0.6` (the Signal spire charged 60%, `spire=1` for signal sent) and `paused=1 spire_parts=16` (16 of its 33 parts in, `-1` for the broken spire).
 
 ## Colonist art
 
