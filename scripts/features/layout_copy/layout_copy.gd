@@ -67,7 +67,7 @@ func start_paste() -> void:
 		return
 	player.close_build()
 	pieces = layout
-	player.cable_from = Player.NO_CELL
+	player.cable.start = Player.NO_CELL
 	player.build_state = Player.BuildState.PASTING
 	player.mine_progress = 0.0
 
