@@ -10,7 +10,7 @@ The game is a desktop Godot app. A user touches the main menu, then a top-down 3
 - `tests/test_runner.tscn`: headless logic checks, `ok` lines per check, ends with `ALL PASSED`.
 - `tests/screenshot.tscn`: boots the real `scenes/main.tscn`, presses the real `p1_*` input actions, then writes a PNG. The `key=value` args are listed in the header of `tests/screenshot.gd`.
 
-Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (80% CPU/RAM cap; lanes shared with other agents, at most 6 jobs at once on the owner's PC, with more slots on a PC with more RAM). Never start Godot directly.
+Everything goes through `tools/local-compute.ps1`, the repo's compute-slot wrapper (95% CPU and 80% RAM cap; lanes shared with other agents, at most 6 jobs at once on the owner's PC, with more slots on a PC with more RAM). Never start Godot directly.
 
 ## Launch
 

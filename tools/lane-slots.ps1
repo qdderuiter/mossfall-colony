@@ -1,7 +1,7 @@
 # Writes how many jobs local-compute.ps1 may run at once, as "<lane>=<count>" lines for the `general` and `suite` lanes
 # and "total=<count>" for all lanes together.
 # RAM sets the counts, up to what the job threads carry: every job shares those threads, and a test run with its
-# co-op clients holds up to 2 GB. E.g. 16 GB on 9 threads: general=2, suite=3, total=6; from 32 GB: general=4, suite=5.
+# co-op clients holds up to 2 GB. E.g. 16 GB on 11 threads: general=2, suite=3, total=6; from 32 GB: general=4, suite=5.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][int64]$TotalRamBytes,
@@ -13,7 +13,7 @@ $GeneralRamPerSlotBytes = [int64]8GB
 $MinGeneralSlots = 2                    # what a 16 GB PC ran before the lanes followed the RAM
 $MaxGeneralSlots = 4
 $SuiteRamPerSlotBytes = [int64]5GB
-$SpareThreads = 3                       # a test run uses more than one thread; with 7 jobs on 9 threads, timing checks fail
+$SpareThreads = 5                       # a test run uses more than one thread; with 7 jobs, frame-time spikes got far worse
 $MinTotalJobs = 2
 
 # Rounded, because a PC reports a little less than it holds: 15.9 GB at 8 GB a slot is 2 slots, not 1.
