@@ -4,7 +4,6 @@ extends CharacterBody2D
 ## supply that player's movement and actions.
 
 signal message(text: String)
-signal machine_panel_changed
 signal settler_card_requested(s: Settler)  # a settler was used: the HUD opens its card
 signal name_requested(b: Building)  # the HUD opens the naming field for `b`
 signal buddy_bag_requested(bot: BuddyBot)  # the buddy bot was used: hook for a bag panel
@@ -17,7 +16,9 @@ signal screen_requested(view: Requests.View, cell: Vector2i)  # host: what a co-
 enum BuildState { NONE, MENU, PLACING, PAINTING, PASTING }
 
 const CRATE := preload("res://scripts/buildings/crate.gd")
-const SPEED := 240.0
+static var SPEED: float:
+	get:
+		return Tuning.num("walk_speed")
 const ACCEL := 1800.0
 const SLOW_SPEED := 96.0  # px/s while the slow-walk key is held: under Fauna.FAST_SPEED, so animals stay
 const REACH := 56.0  # how far in front of the feet the target cell is picked
@@ -39,11 +40,11 @@ const SIT_SOCIAL_RADIUS_CELLS := 4.0  # cells from the seat within which settler
 const SIT_DUSK_HOUR_START := 17.0  # evening start, matching Barks.time_band
 const SIT_DUSK_HOUR_END := 21.0
 const TAP_CAST_SECONDS := 0.25  # a use press this short casts; a longer hold fills water (Items.WATER_COLLECT_TIME)
-const QUEUE_MANY := 10  # batches that Shift adds to a machine's queue at once
 const BUILDING_KEYS: Array[String] = ["use", "next", "prev", "load", "name"]  # first pressed wins: E is both use and next
 ## What a co-op client's player presses and holds while walking; the host does what it means there.
 const PRESS_KEYS: Array[String] = ["use", "next", "prev", "load", "fish", "scan", "name"]
 const HELD_KEYS: Array[String] = ["use", "fish", "slow"]
+const AFTER_TAKE := 3.0  # real seconds after a take in which use on the same building opens its panel
 const REMOTE_TIMEOUT := 0.5  # seconds without a word from the client after which its held keys count as let go
 
 ## What one try at placing a building came to.
@@ -61,26 +62,44 @@ var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
 var placing_id := ""
+var placing_from_menu := false  # picked in the build bar: cancel goes back to it
 var placing_rot := 0  # quarter turns of the building being placed
 var paint_color := ""  # active paint swatch hex without '#', or "" to reset to default (#244)
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
-var paste_pieces: Array[Dictionary] = []  # the copied layout being pasted, turned as the player turned it (see Blueprint)
-var select_from := NO_CELL  # where the Shift-drag selection started, NO_CELL when none is going on
-var select_to := NO_CELL
+var payment := BuildPayment.new(self)
+var undo := BuildUndo.new(self)
+var layouts := LayoutCopy.new(self)
+var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
+	get:
+		return layouts.pieces
 var _pointer_at := NO_POINTER  # where the mouse last moved on screen; Q then means the building under it
 var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
-var panel_machine: Machine = null  # the machine whose recipe panel is open (blocks movement)
-var panel_index := 0
+var _taken_from: Building  # what this player last took output from...
+var _taken_ago := INF  # ...and how many real seconds ago
 var _card_turn := -1  # which resident of a habitat the next E shows
-var log_open := false  # the colony log is open (the screen's own colonist only): blocks movement and mining
 var owns_screen := false  # set by main: the colonist L and Esc act for at this screen (player 1, or a joined client's seat)
-var board_open := false  # the colony log panel shows the bulletin board instead of the goals
-var board_index := 0  # the task picked on the board
-var mailbox_open := false  # the paper postcard reader is open (player 1 only)
-var mailbox_index := 0  # index into world.letters.delivered
-var trade_open := false  # the trade ship's offers are up (blocks movement)
-var trade_index := 0  # the highlighted offer
+var screen: Screen = null  # the one open screen that has the keys, null when none
+var building_panel: BuildingPanel  # set by the HUD; it shows the open BuildingScreen and holds its focus
+var panel_building: Building:  # the building whose panel is open, null when none is or the building is gone
+	get:
+		var panel := screen as BuildingScreen
+		return panel.building if panel != null and is_instance_valid(panel.building) else null
+var log_open: bool:  # the colony log panel is open, on the log or on the bulletin board (the screen's own colonist only)
+	get:
+		return screen is LogScreen
+	set(open):
+		if open != log_open:
+			_toggle_log()
+var board_open: bool:  # the colony log panel shows the bulletin board
+	get:
+		return screen is LogScreen and (screen as LogScreen).is_board
+var mailbox_open: bool:  # the paper postcard reader is open
+	get:
+		return screen is MailboxScreen
+var trade_open: bool:  # the trade ship's offers are up
+	get:
+		return screen is TradeScreen
 var fishing := Fishing.new()
 var _water_tap := -1.0  # seconds use has been held since a press at the shore, -1 when not timing one
 var buddy: BuddyBot  # null until this player crafts its kit
@@ -97,11 +116,11 @@ var _remote_age := 0.0  # seconds since that client was last heard
 var _input_frame := PlayerInput.new()
 var _injected_frame: PlayerInput
 var _mine_click := false  # the left button went down on the world (not on the HUD) and is still held
+var _click_walk := ClickWalk.new()
 var colonist_name := ""  # custom display name from character select (#478)
 var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
 var _scan_ping: ScannerPing
-var _undo: Dictionary = {}  # the last build or removal: {kind, epoch, entries}; one step deep, per player
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
 var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CELL until one is picked
 var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
@@ -109,6 +128,22 @@ var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 var removal_cell := NO_CELL  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
 var _removal_target := ""  # what stood there when asked, so an answer never removes something else
+
+
+## A screen that has the colonist's keys while it is open. The player holds at most one, in `screen`.
+class Screen extends RefCounted:
+	var player: Player
+	var walks := false  # the colonist may walk while it is open
+
+	func _init(owner: Player) -> void:
+		player = owner
+
+	## What this frame's keys do.
+	func process(_frame: PlayerInput) -> void:
+		pass
+
+	func close() -> void:
+		player.screen = null
 
 
 func _ready() -> void:
@@ -242,6 +277,7 @@ func _next_remote_frame(delta: float) -> PlayerInput:
 
 
 func _physics_process(delta: float) -> void:
+	_taken_ago += delta
 	# A co-op client: only its own colonist takes keys, and only while it is connected.
 	if world != null and world.mirror_mode and (world.requests == null or not world.requests.is_own(self)):
 		return
@@ -267,21 +303,15 @@ func _physics_process(delta: float) -> void:
 				use_hotbar(i)
 				return
 		if _input_frame.pressed.has("paste_layout"):
-			start_paste()
+			layouts.start_paste()
 			return
 	if _input_frame.direction.length() > 0.1:
 		_pointer_at = NO_POINTER
-	if _input_frame.pressed.has("cancel"):
-		if mailbox_open:
-			close_mailbox()
-			return
-		if trade_open:
-			close_trade()
-			return
-		if log_open:
-			close_board()
-			return
+	if _input_frame.pressed.has("cancel") and screen != null:
+		screen.close()
+		return
 	if world != null and world.requests != null:
+		_walk_to_click(click_target)
 		scanner.tick(GameClock.scaled(delta), world)
 		_walk_ahead(_process_in_place(delta), delta)
 		return
@@ -315,19 +345,13 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		mine_progress = 0.0
 		return
-	var panel_open := panel_machine != null  # a panel opened or closed this frame does not also trigger use
-	var blocked := panel_open or log_open or mailbox_open or trade_open
-	if mailbox_open:  # checked before use can open it, so the opening press does not also claim
-		_process_mailbox()
-	elif board_open:  # checked before use can open it, so the opening press does not also claim
-		_process_board()
-	elif trade_open:  # likewise, so the opening press does not also trade
-		_process_trade()
+	_walk_to_click(click_target)
+	var blocked := screen != null and not screen.walks  # a screen opened or closed this frame does not also trigger use
+	if screen != null:  # checked before use can open one, so the press that opens a screen does not also act in it
+		screen.process(_input_frame)
 	var dir := Vector2.ZERO
 	if build_state != BuildState.MENU and not blocked:  # in the menu the movement keys move the focus instead
 		dir = _input_frame.direction
-	if panel_open:
-		_process_panel()
 	if world:
 		for slot in inventory.slots:
 			if slot != null:
@@ -353,7 +377,7 @@ func _aim_click_mining() -> Vector2i:
 	if not _mine_click or world == null:
 		return PlayerInput.NO_CELL
 	var here := world.cell_of(global_position)
-	for cell in _clicked_cells():
+	for cell in _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer):
 		var offset := cell - here
 		# The host of a joined player only gets the keys and mines the cell its colonist faces, so skip any other.
 		if world.requests != null and world.cell_of(global_position + _snap_facing(Vector2(offset)) * REACH) != cell:
@@ -365,6 +389,16 @@ func _aim_click_mining() -> Vector2i:
 	return PlayerInput.NO_CELL
 
 
+## Holding the left button on a deposit out of reach walks there, as if the movement keys were held (#828).
+func _walk_to_click(click_target: Vector2i) -> void:
+	if not _mine_click or world == null:
+		_click_walk.reset()
+		return
+	var held_on := _click_walk.held_on(world, _clicked_cells(), _input_frame.pointer)
+	_input_frame.direction = _click_walk.steer(world, global_position, held_on, _input_frame.direction,
+		click_target != PlayerInput.NO_CELL, _input_frame.pointer)
+
+
 func _clicked_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var cam := get_viewport().get_camera_3d()
@@ -372,24 +406,17 @@ func _clicked_cells() -> Array[Vector2i]:
 		if lift == 0.0:
 			cells.append(_input_frame.cursor_cell)
 		elif cam != null:
-			cells.append(CameraRig.mouse_cell(cam, world, get_viewport().get_mouse_position(), global_position, lift))
+			cells.append(CameraRig.mouse_cell(cam, world, _input_frame.pointer, global_position, lift))
 	return cells
 
 
-## What the keys do without moving the colonist: the open panel, else building. False while a panel has them.
+## What the keys do without moving the colonist: the open screen, else building. False while a screen has them.
 func _process_in_place(delta: float) -> bool:
-	if panel_machine != null:
-		_process_panel()
-	elif mailbox_open:
-		_process_mailbox()
-	elif board_open:
-		_process_board()
-	elif trade_open:
-		_process_trade()
-	elif not log_open:
-		_process_build_input(delta)
-		return true
-	return false
+	if screen != null:
+		screen.process(_input_frame)
+		return screen != null and screen.walks
+	_process_build_input(delta)
+	return true
 
 
 func _face(dir: Vector2, aim: Vector2) -> void:
@@ -403,7 +430,7 @@ func _face(dir: Vector2, aim: Vector2) -> void:
 func _walk(dir: Vector2, delta: float) -> void:
 	var speed := SLOW_SPEED if _input_frame.held.has("slow") else walk_speed()
 	if rover.is_driving():
-		speed *= RoverDrive.SPEED_MULT
+		speed *= RoverDrive.SPEED_MULT * perk("hotshot", 1.0)
 	if world:
 		speed *= world.roads.speed_mult(world.cell_of(global_position))
 	velocity = velocity.move_toward(dir * speed, ACCEL * delta)
@@ -451,6 +478,14 @@ func is_sleeping() -> bool:
 	return world != null and world.sleep != null and world.sleep.sleeper == self
 
 
+## True while a cancel ends something of this player's own. They read that press from `Input` in the physics step, so
+## they act on it even when a panel has marked its event as handled.
+func has_own_cancel() -> bool:
+	return build_state != BuildState.NONE or screen != null \
+		or removal_cell != NO_CELL or layouts.select_from != NO_CELL \
+		or ((is_sitting() or is_sleeping()) and not GameClock.is_paused())  # paused, they cannot get up
+
+
 ## True while a dust storm warning is active (or a storm is blowing).
 static func is_storm_warning() -> bool:
 	var w := Weather.warning(Weather.world_seed, GameClock.absolute_hours())
@@ -490,10 +525,9 @@ func try_sit(target: Building) -> String:
 	return "Sitting by the %s%s" % [target.display_name().to_lower(), suffix]
 
 
-## Keyboard label for this player's `action` (e.g. "E" for P1 `next`, "PageDown" for P2 `next`).
+## Keyboard label for `action` (e.g. "E" for `next`).
 func _action_key_label(action: String) -> String:
-	var layout := controls_index() if InputSetup.KEYBOARD.has(controls_index()) else 1
-	return InputSetup.key_name("p%d_%s" % [layout, action])
+	return InputSetup.key_name("p1_" + action)
 
 
 ## Enables or disables 4x time while sitting.
@@ -559,16 +593,32 @@ func wear(slot: String, tier: int) -> void:
 
 
 func walk_speed() -> float:
-	return SPEED * Gear.value("boots", gear.boots)
+	var on_foot := 1.0 if rover.is_driving() else perk("light_step", 1.0)  # the rover has its own perk
+	return SPEED * Gear.value("boots", gear.boots) * on_foot * Charter.rate_in(world, Charter.SURVEY)
+
+
+## What this player's colonist adds with `perk_id` (see Characters.PRESETS), `fallback` without it.
+func perk(perk_id: String, fallback: float) -> float:
+	return Characters.perk(GameSession.character_for(player_index).id, perk_id, fallback)
+
+
+## Cells from the colonist within which the mouse can place.
+func build_range() -> float:
+	return perk("long_reach", BUILD_RANGE)
 
 
 ## Seconds of game time one hit on `deposit_type` takes with the tool worn.
 func hit_time(deposit_type: String) -> float:
-	return Items.DEPOSITS[deposit_type].hit_time / Gear.value("tool", gear.tool)
+	var mineral := not Items.is_tree(deposit_type) and deposit_type != "plant"
+	var sense := perk("ore_sense", 1.0) if mineral else 1.0
+	var seconds: float = Items.DEPOSITS[deposit_type].hit_time
+	if Items.DEPOSITS[deposit_type].get("tree", false):
+		seconds = Tuning.num("chop_time")
+	return seconds / (Gear.value("tool", gear.tool) * sense)
 
 
 ## On a co-op client: asks the host to do `act` for this player, and returns true. The host then runs the same method.
-func _ask_host(act: Requests.Act, args: Array = []) -> bool:
+func ask_host(act: Requests.Act, args: Array = []) -> bool:
 	if world == null or world.requests == null:
 		return false
 	world.requests.ask(act, args, self)
@@ -576,7 +626,7 @@ func _ask_host(act: Requests.Act, args: Array = []) -> bool:
 
 
 ## On the host, for a co-op client's player: has `view` opened on that client's screen, and returns true.
-func _show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
+func show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
 	if not remote:
 		return false
 	screen_requested.emit(view, cell)
@@ -584,22 +634,71 @@ func _show_on_client(view: Requests.View, cell := NO_CELL) -> bool:
 
 
 func sort_bag() -> void:
-	if not _ask_host(Requests.Act.SORT_BAG):
+	if not ask_host(Requests.Act.SORT_BAG):
 		inventory.sort()
 
 
 ## Moves the whole stack in bag slot `from` to slot `to`, trading places with another item there.
 func drag_stack(from: int, to: int) -> void:
 	var stack = inventory.slots[from]
-	if stack != null and not _ask_host(Requests.Act.DRAG_STACK, [from, stack.id, to]):
+	if stack != null and not ask_host(Requests.Act.DRAG_STACK, [from, stack.id, to]):
 		inventory.move_stack(from, int(stack.count), inventory, to)
+
+
+## Bag slot `index` was pressed: the open panel of a building takes the stack, else it is used.
+func press_slot(index: int) -> void:
+	if screen is BuildingScreen:
+		(screen as BuildingScreen).use_stack(index)
+	else:
+		use_slot(index)
+
+
+## A click on inventory slot `index`: uses a chart or flare up, else wears a piece of gear.
+func use_slot(index: int) -> void:
+	var stack = inventory.slots[index]
+	if stack == null or not stack.id in Items.USABLE:
+		equip(index)
+		return
+	if ask_host(Requests.Act.EQUIP, [index, stack.id]):
+		return
+	message.emit(_read_chart() if stack.id == Items.ORBITAL_CHART else _fire_flare())
+
+
+## Marks the nearest site that is not on the map yet. The chart stays in the bag when there is none.
+func _read_chart() -> String:
+	var site := world.poi.nearest_unmapped(world.cell_of(global_position))
+	if site == NO_CELL:
+		return "Every site left is already on your map"
+	inventory.remove(Items.ORBITAL_CHART, 1)
+	world.poi.reveal(site)
+	return "The chart shows a site, it is on your map now"
+
+
+## Brings the colonist back beside the crash pod.
+func _fire_flare() -> String:
+	if rover.is_driving():
+		return "Get out of the rover first"
+	var pod := world.find_building("crash_pod")
+	var landing := BeaconTravel.landing_beside(world, pod.cells()) if pod != null else NO_CELL
+	if landing == NO_CELL:
+		return "No room to arrive at the crash pod"
+	if is_sitting():
+		stand()
+	if is_sleeping():
+		world.sleep.wake()
+	travel.stop()
+	fishing.stop()
+	inventory.remove(Items.RECALL_FLARE, 1)
+	global_position = world.center_of(landing)
+	travel.arrived.emit()
+	return "Back at the crash pod"
 
 
 ## Wears the piece of gear in inventory slot `index`, handing the piece it replaces back to the inventory.
 ## Only an upgrade is put on. Returns false when the slot holds no gear or nothing changed (yet, on a client).
 func equip(index: int) -> bool:
 	var stack = inventory.slots[index]
-	if stack == null or Gear.slot_of(stack.id) == "" or _ask_host(Requests.Act.EQUIP, [index, stack.id]):
+	if stack == null or Gear.slot_of(stack.id) == "" or ask_host(Requests.Act.EQUIP, [index, stack.id]):
 		return false
 	var item: String = stack.id
 	var slot := Gear.slot_of(item)
@@ -628,243 +727,50 @@ func open_menu() -> void:
 	mine_progress = 0.0
 
 
-## Opens the recipe panel of a machine; movement and use drive the panel until it closes.
+## Remembers that this player took output from `b`, for `has_just_taken`.
+func note_take(b: Building) -> void:
+	_taken_from = b
+	_taken_ago = 0.0
+
+
+## Did this player take output from `b` less than AFTER_TAKE ago? Then use opens its panel, whatever is ready.
+func has_just_taken(b: Building) -> bool:
+	return _taken_ago < AFTER_TAKE and is_instance_valid(_taken_from) and _taken_from == b
+
+
+## Opens the panel of a machine; movement and use drive the panel until it closes.
 func open_panel(m: Machine) -> void:
-	if _show_on_client(Requests.View.RECIPES, m.cell):
-		return
-	panel_machine = m
-	var list := m.available_recipes()
-	panel_index = maxi(0, list.find(m.recipe))
-	machine_panel_changed.emit()
-
-
-func close_panel() -> void:
-	panel_machine = null
-	machine_panel_changed.emit()
-
-
-func _process_panel() -> void:
-	if not is_instance_valid(panel_machine) or panel_machine.world == null:
-		close_panel()
-		return
-	var list := panel_machine.available_recipes()
-	var n := list.size()
-	var next := _input_frame.pressed.has("next")  # E is "next" and "use" for player 1: the move wins
-	if next or _input_frame.pressed.has("down"):
-		panel_index = (panel_index + 1) % n
-	if _input_frame.pressed.has("prev") or _input_frame.pressed.has("up"):
-		panel_index = (panel_index - 1 + n) % n
-	if _input_frame.pressed.has("use") and not next:
-		pick_recipe(panel_machine, list[panel_index])
-		close_panel()
-	elif _input_frame.pressed.has("load"):
-		queue_recipe(panel_machine, list[panel_index], _input_frame.shift)
-	elif _input_frame.pressed.has("fish"):
-		toggle_crystal(panel_machine)
-	elif _input_frame.pressed.has("demolish") and not panel_machine.queue.is_empty():
-		clear_queue(panel_machine)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish") \
-			or _input_frame.pressed.has("cancel"):
-		close_panel()
-
-
-func pick_recipe(m: Machine, recipe: String) -> void:
-	if _ask_host(Requests.Act.RECIPE, [m.cell, recipe]):
-		return
-	m.set_recipe(recipe, self)
-	message.emit("%s: %s" % [m.display_name(), Recipes.recipe_name(recipe)])
-
-
-## Adds one batch of `recipe` to the queue of `m`, or QUEUE_MANY.
-func queue_recipe(m: Machine, recipe: String, many: bool) -> void:
-	if _ask_host(Requests.Act.QUEUE, [m.cell, recipe, many]):
-		return
-	var batches := QUEUE_MANY if many else 1
-	if m.queue_recipe(recipe, batches):
-		message.emit("Queued %d %s" % [batches, Recipes.recipe_name(recipe)])
-	else:
-		message.emit("Queue full (%d max)" % Machine.MAX_QUEUE)
-
-
-func clear_queue(m: Machine) -> void:
-	if _ask_host(Requests.Act.CLEAR_QUEUE, [m.cell]):
-		return
-	m.cancel_queue(self)
-	message.emit("Queue cleared")
-
-
-## Slots the first held tuning crystal into `m`, or removes the slotted one (#243).
-func toggle_crystal(m: Machine) -> void:
-	if _ask_host(Requests.Act.CRYSTAL, [m.cell]):
-		return
-	if m.crystal != "":
-		var taken := m.remove_crystal(inventory)
-		if taken != "":
-			message.emit("Removed %s" % Items.item_name(taken))
-		else:
-			message.emit("Inventory full")
-		return
-	for c: String in Items.CRYSTALS:
-		if inventory.count(c) > 0 and m.slot_crystal(c, inventory):
-			message.emit("Slotted %s (%s)" % [Items.item_name(c), Items.crystal_effect(c)])
-			return
-	message.emit("No tuning crystal in inventory")
-
-
-## Shows the bulletin board in the log panel, on the first reward that can be claimed.
-func open_board() -> void:
-	if _show_on_client(Requests.View.BOARD):
-		return
-	log_open = true
-	board_open = true
-	mine_progress = 0.0
-	var waiting := world.daily.tasks.filter(DailyTasks.is_claimable)
-	board_index = world.daily.tasks.find(waiting[0]) if not waiting.is_empty() else 0
-
-
-func close_board() -> void:
-	log_open = false
-	board_open = false
-
-
-## Up and down pick a task, use claims it; build or remove closes (Esc and L are handled with the log).
-func _process_board() -> void:
-	var n := world.daily.tasks.size()
-	if n == 0:
-		return
-	if _input_frame.pressed.has("down"):
-		board_index = (board_index + 1) % n
-	if _input_frame.pressed.has("up"):
-		board_index = (board_index - 1 + n) % n
-	if _input_frame.pressed.has("use"):
-		claim_task(board_index)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_board()
-
-
-func claim_task(index: int) -> void:
-	if world.requests != null:
-		world.requests.ask(Requests.Act.CLAIM_TASK, [index])  # the rewards are the colony's, so whose panel it is does not matter
-		return
-	var thanks := world.daily.claim(index)
-	if thanks != "":
-		message.emit(thanks)
-
-
-## Opens the paper postcard reader on the first unread letter (or the given index).
-func open_mailbox(index := -1) -> void:
-	if _show_on_client(Requests.View.MAILBOX):
-		return
-	log_open = false
-	board_open = false
-	mailbox_open = true
-	mine_progress = 0.0
-	var delivered := world.letters.delivered
-	if delivered.is_empty():
-		mailbox_index = 0
-		return
-	if index >= 0 and index < delivered.size():
-		mailbox_index = index
-	else:
-		var unread := world.letters.unread_ids()
-		mailbox_index = delivered.find(unread[0]) if not unread.is_empty() else delivered.size() - 1
-	_read_letter(delivered[mailbox_index])
-
-
-func _read_letter(id: String) -> void:
-	if not world.letters.read.has(id) and not _ask_host(Requests.Act.READ_LETTER, [id]):
-		world.letters.mark_read(id)
-
-
-func close_mailbox() -> void:
-	mailbox_open = false
-
-
-func step_mailbox(dir: int) -> void:
-	var n := world.letters.delivered.size()
-	if n == 0:
-		return
-	mailbox_index = posmod(mailbox_index + dir, n)
-	_read_letter(world.letters.delivered[mailbox_index])
-
-
-func _process_mailbox() -> void:
-	var n := world.letters.delivered.size()
-	if _input_frame.pressed.has("right") or _input_frame.pressed.has("down"):
-		step_mailbox(1)
-	elif _input_frame.pressed.has("left") or _input_frame.pressed.has("up"):
-		step_mailbox(-1)
-	elif _input_frame.pressed.has("use") and n > 0:
-		claim_letter_gift(world.letters.delivered[clampi(mailbox_index, 0, n - 1)])
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_mailbox()
-
-
-func open_trade() -> void:
-	if _show_on_client(Requests.View.TRADE):
-		return
-	log_open = false
-	board_open = false
-	mailbox_open = false
-	trade_open = true
-	trade_index = 0
-	mine_progress = 0.0
-
-
-func close_trade() -> void:
-	trade_open = false
-
-
-func accept_offer(index: int) -> void:
-	if not _ask_host(Requests.Act.TRADE, [index]):
-		message.emit(world.trade.accept(index, inventory))
-
-
-func _process_trade() -> void:
-	if not world.trade.is_visiting():
-		close_trade()
-		return
-	var n := world.trade.offers().size()
-	if _input_frame.pressed.has("down") or _input_frame.pressed.has("right"):
-		trade_index = posmod(trade_index + 1, n)
-	elif _input_frame.pressed.has("up") or _input_frame.pressed.has("left"):
-		trade_index = posmod(trade_index - 1, n)
-	elif _input_frame.pressed.has("use"):
-		accept_offer(trade_index)
-	elif _input_frame.pressed.has("build") or _input_frame.pressed.has("demolish"):
-		close_trade()
-
-
-func claim_letter_gift(id: String) -> void:
-	if world.requests != null:
-		world.requests.ask(Requests.Act.CLAIM_GIFT, [id])  # the colony's too
-		return
-	var gift := world.letters.claim_gift(id)
-	if not gift.is_empty():
-		message.emit("Parcel claimed: %s" % Letters.gift_text(gift))
+	MachineScreen.open(self, m)
 
 
 ## Closes the panel or ends placement; back to walking and mining.
 func close_build() -> void:
 	build_state = BuildState.NONE
 	placing_id = ""
-	select_from = NO_CELL
+	placing_from_menu = false
+	layouts.select_from = NO_CELL
 	_update_zone_hint()
 
 
-## Cancel first drops the picked start of a cable, then leaves build mode.
+## Cancel first drops the picked start of a cable, then goes back to the build bar the building came from, or leaves
+## build mode.
 func _cancel_placing() -> void:
 	if cable_from != NO_CELL:
 		cable_from = NO_CELL
+	elif build_state == BuildState.PLACING and placing_from_menu:
+		placing_id = ""
+		_update_zone_hint()
+		open_menu()
 	else:
 		close_build()
 
 
-## Starts placing `id` (chosen from the panel).
-func start_placing(id: String) -> void:
+## Starts placing `id`. `from_menu`: picked in the build bar, so cancel goes back there.
+func start_placing(id: String, from_menu := false) -> void:
 	if rover.is_driving():
 		return
 	placing_id = id
+	placing_from_menu = from_menu
 	placing_rot = 0
 	cable_from = NO_CELL
 	build_state = BuildState.PLACING
@@ -892,9 +798,9 @@ func remember_building(id: String) -> void:
 ## Starts placing the building in hotbar slot `slot` (0-based). One the player can't pay for still
 ## starts placing, as in the build dock, and says what is missing. A client starts when the host answers.
 func use_hotbar(slot: int) -> void:
-	if GameSession.menu_open or log_open or panel_machine != null or slot >= recent_buildings.size():
+	if GameSession.menu_open or log_open or panel_building != null or slot >= recent_buildings.size():
 		return
-	if _ask_host(Requests.Act.HOTBAR, [slot]):
+	if ask_host(Requests.Act.HOTBAR, [slot]):
 		return
 	var id := recent_buildings[slot]
 	start_placing(id)
@@ -930,73 +836,19 @@ func pipette(b: Building) -> void:
 		message.emit("Placing a %s: %s is an upgrade" % [Buildings.def(id).name, Buildings.def(b.id).name])
 
 
-## Shift-drag copying and the middle-click pipette. True when the frame belonged to one of them.
-func _process_layout_mouse(frame: PlayerInput) -> bool:
-	if select_from != NO_CELL:
-		if (frame.mouse_moved or frame.mouse_left_released) and frame.cursor_cell != NO_CELL:
-			select_to = frame.cursor_cell
-		var let_go := not (frame.mouse_left or frame.mouse_left_pressed or frame.mouse_moved)
-		if frame.mouse_right_pressed or frame.pressed.has("cancel"):
-			select_from = NO_CELL
-		elif frame.mouse_left_released or let_go:  # let go: the release itself may have gone to a panel
-			_copy_selection()
-		return true
-	if world == null or build_state == BuildState.PAINTING or (build_state == BuildState.MENU and not frame.mouse_middle_pressed):
-		return false
-	if frame.mouse_left_pressed and frame.shift and frame.cursor_cell != NO_CELL:
-		_stroke_open = false
-		select_from = frame.cursor_cell
-		select_to = frame.cursor_cell
-		return true
-	if frame.mouse_middle_pressed:
-		var b := world.building_at(frame.cursor_cell)
-		if b != null:
-			pipette(b)
-		return true
-	return false
-
-
-## Keeps the selected buildings as the copy to paste. It is saved with the settings, so it survives a restart.
-func _copy_selection() -> void:
-	var found := Blueprint.copy(world, Blueprint.rect_between(select_from, select_to))
-	select_from = NO_CELL
-	var pieces: Array[Dictionary] = found.pieces
-	var skipped: Array[String] = found.skipped
-	var lines: Array[String] = []
-	if not pieces.is_empty():
-		GameSettings.copied_layout = pieces
-		GameSettings.save()
-		lines.append(InputSetup.with_keys("Copied %d buildings, {paste_layout} pastes them" % pieces.size(), self))
-	if found.left_out > 0:
-		lines.append("%d more did not fit in one copy" % found.left_out)
-	if not skipped.is_empty():
-		lines.append("Skipped %s: one of a kind or tied to its spot" % ", ".join(skipped))
-	message.emit("No buildings there to copy" if lines.is_empty() else "\n".join(lines))
-
-
-## Ghosts of the copied layout follow the cursor until it is placed or cancelled.
-func start_paste() -> void:
-	if GameSession.menu_open or log_open or panel_machine != null or rover.is_driving():
-		return
-	var pieces := Blueprint.sanitize(GameSettings.copied_layout)
-	if pieces.is_empty():
-		message.emit("Nothing copied yet: Shift-drag over buildings to copy them")
-		return
-	close_build()
-	paste_pieces = pieces
-	cable_from = NO_CELL
-	build_state = BuildState.PASTING
-	mine_progress = 0.0
-
-
-## Top-left cell of the pasted layout, so the cursor sits in the middle of it.
+## Top-left cell of the layout being pasted.
 func paste_origin() -> Vector2i:
-	return cursor_cell - (Blueprint.bounds(paste_pieces) - Vector2i.ONE) / 2
+	return layouts.paste_origin()
+
+
+## Host: the paste a co-op client asked for, its pieces already checked.
+func paste_for_client(pieces: Array[Dictionary], cell: Vector2i) -> void:
+	layouts.paste_for_client(pieces, cell)
 
 
 ## How far past the faced cell the middle of a `size` footprint goes, so that it starts there instead of covering
 ## the player.
-func _lead(size: Vector2i) -> Vector2i:
+func cursor_lead(size: Vector2i) -> Vector2i:
 	var span := size - Vector2i.ONE
 	var near := span / 2  # cells from the middle back to the top-left edge
 	var far := span - near  # and on to the bottom-right edge
@@ -1004,108 +856,6 @@ func _lead(size: Vector2i) -> Vector2i:
 	var lead := Vector2i(near.x if ahead.x > 0 else -far.x if ahead.x < 0 else 0,
 		near.y if ahead.y > 0 else -far.y if ahead.y < 0 else 0)
 	return lead.clampi(-PASTE_LEAD_MAX, PASTE_LEAD_MAX)
-
-
-func _process_pasting(delta: float) -> void:
-	_mouse_age += delta
-	cursor_cell = pick_cursor(_input_frame.cursor_cell)
-	if cursor_cell != _input_frame.cursor_cell:  # keyboard or pad: the cursor is the faced cell, not the mouse's
-		cursor_cell += _lead(Blueprint.bounds(paste_pieces))
-	if _input_frame.pressed.has("rotate"):
-		paste_pieces = Blueprint.rotated(paste_pieces)
-	if _input_frame.pressed.has("use") or _input_frame.mouse_left_pressed:
-		paste_here()
-
-
-## Places every piece of the pasted layout that fits and can be paid for, as one undo step, and says what the
-## layout costs, what is missing and what is in the way.
-func paste_here() -> void:
-	if world == null or paste_pieces.is_empty() or _ask_host(Requests.Act.PASTE, [paste_pieces, cursor_cell]):
-		return
-	var cost := Blueprint.layout_cost(paste_pieces)
-	var missing := Blueprint.missing(cost, count_sources())  # before anything is paid
-	var entries: Array[Dictionary] = []
-	var blocked := 0
-	var reason := ""
-	for piece in Blueprint.plan(world, paste_pieces, paste_origin(), count_sources()):
-		var error: String = piece.error
-		if error == "":
-			error = _build_piece(piece)
-		if error == "":
-			entries.append({"id": piece.id, "anchor": piece.cell, "rot": piece.rot})
-		elif error != Blueprint.SHORT:
-			blocked += 1
-			reason = error
-	if not entries.is_empty():
-		_set_undo("place", entries)
-		world.power.update(world.buildings.values(), 0.0)  # so the new buildings count in the load
-	var lines: Array[String] = ["Pasted %d of %d. Total cost: %s" % [entries.size(), paste_pieces.size(), Buildings.list_text(cost)]]
-	if not missing.is_empty():
-		lines.append("Missing: %s" % Buildings.list_text(missing))
-	if blocked > 0:
-		lines.append("%d blocked: %s" % [blocked, reason])
-	message.emit("\n".join(lines))
-
-
-## Pays for and places one planned piece; "" when done, else why not.
-func _build_piece(piece: Dictionary) -> String:
-	var error := world.placement_error(piece.id, piece.cell, piece.rot)
-	if error != "":
-		return error
-	var storages := Logistics.build_storages(world, Buildings.footprint(piece.id, piece.cell, piece.rot))
-	var sources := _pay_sources(storages)
-	var cost := Blueprint.piece_cost(piece.id)
-	if _short_text(cost, sources) != "":
-		return Blueprint.SHORT
-	var shares := _take_cost(cost, sources)
-	var b := world.place_building(piece.id, piece.cell, piece.rot)
-	_note_drawn(b, shares, storages)
-	remember_building(Blueprint.base_id(piece.id))  # the hotbar places what the menu places, never a tier
-	GameSettings.buildings_placed += 1
-	PlacePulse.spawn(world, b)
-	return ""
-
-
-## Host: the paste a co-op client asked for, its pieces already checked.
-func paste_for_client(pieces: Array[Dictionary], cell: Vector2i) -> void:
-	paste_pieces = pieces
-	cursor_cell = cell
-	paste_here()
-	paste_pieces = []
-
-
-## Takes `cost` from `sources`, first making by hand what is made that way and runs short (spares go to the bag).
-## Returns the shares taken, see Inventory.take_across.
-func _take_cost(cost: Dictionary, sources: Array[Inventory]) -> Array[Dictionary]:
-	var owed := cost.duplicate()
-	var spares := {}
-	for item: String in cost:
-		if Recipes.RECIPES.get(item, {}).get("machine", "") != Recipes.HAND:
-			continue
-		var short := maxi(0, int(cost[item]) - Inventory.total_in(sources, item))
-		spares[item] = _make_by_hand(item, short, sources) - short
-		owed[item] = int(cost[item]) - short
-	var shares := Inventory.take_across(sources, owed)
-	for item: String in spares:
-		for i in inventory.add(item, spares[item]):
-			_spawn_pickup(item, global_position)
-	return shares
-
-
-## `shares` of a payment as {cell, item, count}: the storage that paid, NO_CELL for the player.
-func _shares_by_cell(shares: Array[Dictionary], storages: Array[Building]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for share in shares:
-		var cell: Vector2i = storages[share.source - 1].cell if share.source > 0 else NO_CELL  # source 0 is the player
-		out.append({"cell": cell, "item": share.item, "count": share.count})
-	return out
-
-
-## Remembers on `b` what storage paid, so removing it returns it there.
-func _note_drawn(b: Building, shares: Array[Dictionary], storages: Array[Building]) -> void:
-	for share in shares:
-		if share.source > 0:  # source 0 is the player
-			b.drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": share.count})
 
 
 ## Fades the zone overlay in while placing a building that cares about zones, and out again after.
@@ -1122,7 +872,7 @@ func _process_build_input(delta: float) -> void:
 	if rover.is_driving():  # no building, mining or using from the driver's seat
 		rover.handle_input(self, _input_frame)
 		return
-	if _process_layout_mouse(_input_frame):
+	if layouts.process_mouse(_input_frame):
 		return
 	var was := build_state
 	if _input_frame.pressed.has("build"):
@@ -1147,13 +897,14 @@ func _process_build_input(delta: float) -> void:
 			if menu != null:
 				var id := menu.handle_input(_input_frame)
 				if id != "":
-					start_placing(id)
+					start_placing(id, true)
 		BuildState.PLACING:
 			_process_placing(delta)
 		BuildState.PAINTING:
 			_process_painting(delta)
 		BuildState.PASTING:
-			_process_pasting(delta)
+			_mouse_age += delta
+			layouts.process(_input_frame)
 		_:
 			if not GameClock.is_paused():  # walking up to use, mine or remove is part of the frozen world
 				_process_normal(delta)
@@ -1176,7 +927,7 @@ func _process_fishing(delta: float, interrupted: bool) -> void:
 
 ## Use while the line is out: land the fish in the window, or cast again if pressed too early.
 func _reel_in() -> void:
-	var item := fishing.reel(world.gen.region_at(fishing.cell), GameClock.daylight() > DAY_LIGHT_MIN)
+	var item := fishing.reel(world.gen.region_at(fishing.cell), Fishing.windows_now())
 	if item == "":
 		message.emit("Too soon, casting again")
 	elif inventory.can_add(item):
@@ -1229,7 +980,7 @@ func _release_cast() -> void:
 
 ## Quick-stacks matching items from the bag into crates and silos within 3 cells.
 func quick_stack() -> int:
-	if world == null or _ask_host(Requests.Act.QUICK_STACK):
+	if world == null or ask_host(Requests.Act.QUICK_STACK):
 		return 0
 	var moved: int = CRATE.quick_stack_nearby(self)
 	if moved > 0:
@@ -1246,8 +997,6 @@ func quick_stack() -> int:
 
 
 func _process_normal(delta: float) -> void:
-	if panel_machine != null:
-		return
 	if world != null and world.requests != null:
 		_press_on_host()
 		return
@@ -1311,23 +1060,34 @@ func _press_on_host() -> void:
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
 	if b != null and BUILDING_KEYS.any(keys.has):
-		_ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
+		if keys.has("use") and (b is Machine or b is Drill) and b.has_output() and not has_just_taken(b):
+			note_take(b)  # the host takes it; this side knows what the next use does
+		ask_host(Requests.Act.PRESS, [b.cell, bits, _input_frame.shift])
 	else:
-		_ask_host(Requests.Act.KEYS, [bits, _input_frame.shift])
+		ask_host(Requests.Act.KEYS, [bits, _input_frame.shift])
 
 
-## Presses the first of BUILDING_KEYS in `keys` on `b`: says what it did, or opens the recipes or a resident's card
-## when it did nothing by itself.
+## Presses the first of BUILDING_KEYS in `keys` on `b`: says what it did, or opens a panel or a resident's card.
 func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 	for key in BUILDING_KEYS:
 		if not keys.has(key):
 			continue
+		if key == "use" and not (shift and b.can_name()):
+			if b is Machine:
+				MachineScreen.use(self, b as Machine)
+				return
+			if b is Drill:
+				DrillScreen.use(self, b as Drill)
+				return
+			if b is DroneHub:
+				HubScreen.open(self, b as DroneHub)
+				return
+			if StorageScreen.opens(b):
+				StorageScreen.open(self, b as StorageScreen.CRATE)
+				return
 		var text := press_on(b, key, shift)
 		if text != "":
 			message.emit(text)
-		elif key == "use" and b is Machine:
-			open_panel(b)
-			message.emit(InputSetup.with_keys("Pick a recipe, {cancel} closes", self))
 		elif key == "next" and b is Habitat and not (b as Habitat).residents.is_empty():
 			_card_turn = (_card_turn + 1) % (b as Habitat).residents.size()
 			settler_card_requested.emit((b as Habitat).residents[_card_turn])
@@ -1337,7 +1097,7 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 ## What the `key` action ("use", "next", "prev", "load" or "name") does to `b`, as a short message ("" when it does nothing
 ## by itself, and on a co-op client, whose host sends the message).
 func press_on(b: Building, key: String, shift := false) -> String:
-	if _ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
+	if ask_host(Requests.Act.PRESS, [b.cell, PlayerInput.to_bits([key]), shift]):
 		return ""
 	match key:
 		"use":
@@ -1348,6 +1108,8 @@ func press_on(b: Building, key: String, shift := false) -> String:
 		"next":
 			return b.request_interact(self) if shift else b.alt_interact(self)
 		"prev":
+			if shift and b is Machine:
+				return (b as Machine).toggle_overdrive()
 			return str(b.call("cycle_label")) if shift and b.has_method("cycle_label") else b.prev_interact(self)
 		"load":
 			return b.load_interact(self)
@@ -1358,13 +1120,13 @@ func press_on(b: Building, key: String, shift := false) -> String:
 
 
 func open_name_editor(b: Building) -> void:
-	if not _show_on_client(Requests.View.NAME, b.cell):
+	if not show_on_client(Requests.View.NAME, b.cell):
 		name_requested.emit(b)
 
 
 ## What the naming field was closed with.
 func name_building(b: Building, text: String) -> void:
-	if not _ask_host(Requests.Act.NAME_BUILDING, [b.cell, text]):
+	if not ask_host(Requests.Act.NAME_BUILDING, [b.cell, text]):
 		b.set_given_name(text)
 
 
@@ -1400,7 +1162,7 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 	if world == null:
 		return 0
 	var target := world.building_at(cell)
-	if target == null or _ask_host(Requests.Act.PAINT, [cell, paint_color, all_of_type]):
+	if target == null or ask_host(Requests.Act.PAINT, [cell, paint_color, all_of_type]):
 		return 0
 	if not target.can_paint():
 		message.emit("%s can't be painted" % Buildings.def(target.id).name)
@@ -1421,7 +1183,7 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 		b.set_paint(next_hex)
 	if entries.is_empty():
 		return 0
-	_set_undo("paint", entries)
+	undo.record(BuildUndo.Kind.PAINT, entries)
 	var label: String = Buildings.def(target.id).name
 	var count_text := " x%d" % entries.size() if entries.size() > 1 else ""
 	if next_hex == "":
@@ -1433,6 +1195,10 @@ func paint_at(cell: Vector2i, all_of_type := false) -> int:
 
 func _process_placing(delta: float) -> void:
 	_mouse_age += delta
+	if menu != null and menu.visible:  # the bar still shows its number keys
+		var picked := menu.pick_digit()
+		if picked != "" and picked != placing_id:
+			start_placing(picked, placing_from_menu)
 	var aimed := pick_cursor(_input_frame.cursor_cell)
 	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
 	if step != 0:
@@ -1442,7 +1208,7 @@ func _process_placing(delta: float) -> void:
 	cursor_cell = aimed
 	# keyboard or pad: build ahead of the faced cell; an upgrade goes on the faced building itself
 	if aimed != _input_frame.cursor_cell and Buildings.upgrade_from(placing_id) == "":
-		cursor_cell += _lead(Buildings.size_of(placing_id, placing_rot))
+		cursor_cell += cursor_lead(Buildings.size_of(placing_id, placing_rot))
 	if _input_frame.pressed.has("demolish"):
 		request_removal(aimed)
 		if removal_cell != NO_CELL:
@@ -1456,9 +1222,9 @@ func _process_placing(delta: float) -> void:
 		_end_stroke()
 
 
-## The mouse cell if it is on the map and within BUILD_RANGE of the colonist, else the cell it faces.
+## The mouse cell if it is on the map and within build range of the colonist, else the cell it faces.
 func pick_cursor(mouse: Vector2i) -> Vector2i:
-	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= BUILD_RANGE:
+	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= build_range():
 		return mouse
 	return target_cell
 
@@ -1470,17 +1236,21 @@ func cycle_placing(step: int) -> void:
 	var unlocked := menu.card_ids().filter(func(id: String) -> bool: return not menu.is_locked(id))
 	var at := unlocked.find(placing_id)
 	if at >= 0:
-		start_placing(unlocked[posmod(at + step, unlocked.size())])
+		start_placing(unlocked[posmod(at + step, unlocked.size())], placing_from_menu)
 
 
-## A quarter turn of the building being placed, if its shape allows it.
+## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
 func rotate_placing() -> void:
-	if placing_id != "" and Buildings.is_rotatable(placing_id):
+	if placing_id != "" and Buildings.is_rotatable(placing_id) and Buildings.upgrade_from(placing_id) == "":
 		placing_rot = (placing_rot + 1) % 4
 
 
 ## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
 func ghost_anchor() -> Vector2i:
+	if placing_id != "" and world != null and Buildings.place_rule(placing_id) == "vent":
+		var vent: Variant = world.vents.anchor_at(cursor_cell)
+		if vent != null:
+			return vent  # a tap snaps onto the vent under the cursor
 	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
 
 
@@ -1527,50 +1297,18 @@ func _storages_for(anchor: Vector2i) -> Array[Building]:
 	return Logistics.build_storages(world, footprint)
 
 
-## Where a cost is drawn from, in order: the player, then `storages`.
-func _pay_sources(storages: Array[Building]) -> Array[Inventory]:
-	var sources: Array[Inventory] = [inventory]
-	for b in storages:
-		sources.append(b.storage)
-	return sources
-
-
-## This player's inventory, then every crate and silo on the map, nearest to `footprint` first.
 func stock_sources(footprint: Array[Vector2i]) -> Array[Inventory]:
-	return _pay_sources(Logistics.build_storages(world, footprint))
+	return payment.stock_sources(footprint)
 
 
-## The same inventories as `stock_sources`, unsorted: enough for totals, and cheap enough to ask while drawing.
 func count_sources() -> Array[Inventory]:
-	return _pay_sources(world.storages())
+	return payment.count_sources()
 
 
 ## "Need 2 more Iron plate" for the first cost item the player and storage are short of,
 ## "" when the chosen building can be paid for.
 func _cost_error() -> String:
-	return _short_text(placing_cost(), count_sources())
-
-
-func _short_text(cost: Dictionary, sources: Array[Inventory]) -> String:
-	for item: String in cost:
-		var short: int = cost[item] - Recipes.in_stock(item, sources)
-		if short <= 0:
-			continue
-		return "Need %d more %s" % [short, Items.item_name(item)]
-	return ""
-
-
-## Pays `cost` for work on the standing building `b`, from this player first, then crates and silos.
-## Storage shares are remembered on `b`, so removing it returns them there. "" when paid, else what is missing.
-func pay_for(b: Building, cost: Dictionary) -> String:
-	cost = Buildings.price(cost)
-	var storages := Logistics.build_storages(world, b.cells())
-	var sources := _pay_sources(storages)
-	var short := _short_text(cost, sources)
-	if short != "":
-		return short
-	_note_drawn(b, Inventory.take_across(sources, cost), storages)
-	return ""
+	return BuildPayment.short_text(placing_cost(), count_sources())
 
 
 func ghost_valid() -> bool:
@@ -1589,6 +1327,8 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 	var rule := Buildings.place_rule(placing_id)
 	if world.forestry.saplings.has(c):
 		return false
+	if rule == "vent" or world.vents.covers(c):
+		return rule == "vent" and world.vents.covers(c)
 	if world.gen.deposits.has(c):
 		var tree := Items.is_tree(world.gen.deposits[c].type)
 		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
@@ -1596,11 +1336,10 @@ func ghost_cell_ok(c: Vector2i) -> bool:
 
 
 func _toggle_log() -> void:
-	log_open = not log_open
-	board_open = false
-	mailbox_open = false
-	trade_open = false
-	mine_progress = 0.0
+	if log_open:
+		screen.close()
+	else:
+		LogScreen.open_log(self)
 
 
 ## 1..5 picks from the hotbar; V pastes, Shift-drag copies, middle click is the pipette; L toggles the colony log and Esc closes it (the screen's own colonist). While placing: move wakes the mouse cursor, left places, right cancels.
@@ -1615,40 +1354,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			cancel_removal()
 		return
 	if owns_screen and not GameSession.menu_open and not GameSession.typing:
-		# Esc is p1_cancel, also on a joined screen whose own colonist is player 2.
+		# Esc is p1_cancel, also on a joined screen whose own colonist sits in another seat.
 		var cancelled := event_frame.pressed.has("cancel") or event.is_action_pressed("p1_cancel")
 		if event.is_action_pressed("toggle_log"):
 			_toggle_log()
 			get_viewport().set_input_as_handled()
 			return
-		if mailbox_open and cancelled:
-			close_mailbox()
+		# a click on the world next to the panel closes it too
+		if screen != null and (cancelled or (screen is BuildingScreen and event_frame.mouse_left_pressed)):
+			screen.close()
 			get_viewport().set_input_as_handled()
 			return
-		if trade_open and cancelled:
-			close_trade()
-			get_viewport().set_input_as_handled()
-			return
-		if log_open and cancelled:
-			close_board()
-			get_viewport().set_input_as_handled()
-			return
-		var dock_digit: bool = build_state == BuildState.MENU and event is InputEventKey \
-				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS[clampi(controls_index(), 1, 2)]
+		var bar_open := build_state == BuildState.MENU or (build_state == BuildState.PLACING and menu != null and menu.visible)
+		var dock_digit: bool = bar_open and event is InputEventKey \
+				and (event as InputEventKey).physical_keycode in BuildMenu.DIGIT_KEYS
 		for i in HOTBAR_SIZE:
 			if not dock_digit and event_frame.pressed.has("hotbar_%d" % (i + 1)):
 				use_hotbar(i)
 				get_viewport().set_input_as_handled()
 				return
 		if event_frame.pressed.has("paste_layout"):
-			start_paste()
+			layouts.start_paste()
 			get_viewport().set_input_as_handled()
 			return
 	if controls_index() == 1:
 		if event is InputEventMouseMotion:
 			_pointer_at = event.position
-		var busy := GameSession.menu_open or GameSession.typing or panel_machine != null or log_open or mailbox_open or trade_open
-		if event is InputEventMouse and not busy and _process_layout_mouse(event_frame):
+		var busy := GameSession.menu_open or GameSession.typing or screen != null
+		if event is InputEventMouse and not busy and layouts.process_mouse(event_frame):
 			get_viewport().set_input_as_handled()
 			return
 	if build_state == BuildState.NONE and controls_index() == 1 and event_frame.mouse_left_pressed:
@@ -1674,7 +1407,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mouse_age = 0.0
 		_input_frame = event_frame
 		if build_state == BuildState.PASTING:
-			_process_pasting(0.0)
+			layouts.process(_input_frame)
 		else:
 			_process_placing(0.0)  # refresh the cursor under the click
 		get_viewport().set_input_as_handled()
@@ -1751,12 +1484,12 @@ func _process_removal(delta: float) -> void:
 
 
 ## Removes the building covering `cell` and refunds its cost to where it came from, as far as it fits
-## (the crash pod stays). One undo step.
+## (the crash pod stays). What a machine holds comes to the player too. One undo step.
 func demolish_at(cell: Vector2i) -> void:
 	var b := world.building_at(cell)
 	var sapling := b == null and world.forestry.saplings.has(cell)
 	var road := b == null and not sapling and world.roads.has(cell)
-	if (b != null or sapling or road) and _ask_host(Requests.Act.DEMOLISH, [cell]):
+	if (b != null or sapling or road) and ask_host(Requests.Act.DEMOLISH, [cell]):
 		return
 	if sapling:
 		_take_sapling(cell)
@@ -1766,11 +1499,12 @@ func demolish_at(cell: Vector2i) -> void:
 		message.emit("The %s stays" % b.display_name().to_lower())
 	elif b:
 		var state := b.to_save()
-		var paid := _paid_for(b)
+		var paid := BuildPayment.paid_for(b)
+		paid.append_array(BuildPayment.held_shares(b))
 		world.remove_building(cell)  # first, so a removed crate is not refunded into itself
-		var refund := _give_back(paid)
-		_set_undo("remove", [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
-		message.emit("Removed %s%s" % [b.display_name(), " (some refund lost, inventory full)" if refund.lost else ""])
+		var refund := payment.give_back(paid)
+		undo.record(BuildUndo.Kind.REMOVE, [{"id": b.id, "anchor": b.cell, "rot": b.rot, "state": state, "money": refund.given}])
+		message.emit("Removed %s%s" % [b.display_name(), " (some items lost, inventory full)" if refund.lost else ""])
 
 
 ## Lifts the road on `cell`, giving its cost back to the player. One undo step.
@@ -1780,72 +1514,9 @@ func _take_road(cell: Vector2i) -> void:
 	for item: String in cost:
 		shares.append({"cell": NO_CELL, "item": item, "count": cost[item]})
 	world.roads.lift(cell)
-	var refund := _give_back(shares)
-	_set_undo("remove", [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
+	var refund := payment.give_back(shares)
+	undo.record(BuildUndo.Kind.REMOVE, [{"id": Roads.ID, "anchor": cell, "rot": 0, "money": refund.given}])
 	message.emit("Removed Road%s" % (" (some refund lost, inventory full)" if refund.lost else ""))
-
-
-## The cost of `b` as shares {cell, item, count}: what storage paid, the rest from the player (NO_CELL).
-func _paid_for(b: Building) -> Array[Dictionary]:
-	var shares: Array[Dictionary] = b.drawn.duplicate(true)
-	var cost := b.build_cost()
-	for item: String in cost:
-		var rest: int = cost[item]
-		for d in b.drawn:
-			if d.item == item:
-				rest -= d.count
-		if rest > 0:
-			shares.append({"cell": NO_CELL, "item": item, "count": rest})
-	return shares
-
-
-## The crate or silo anchored at `cell`, null when there is none (any more).
-func _storage_at(cell: Vector2i) -> Building:
-	var b := world.building_at(cell) if cell != NO_CELL else null
-	return b if b != null and b.cell == cell and Logistics.BUILD_STORAGE_IDS.has(b.id) else null
-
-
-## Returns shares to the storage they came from, and what does not fit there to the player.
-## {given: the shares as they actually landed, lost: true when the player had no room either}.
-func _give_back(shares: Array[Dictionary]) -> Dictionary:
-	var given: Array[Dictionary] = []
-	var lost := false
-	for share in shares:
-		var left: int = share.count
-		var store := _storage_at(share.cell)
-		if store != null:
-			var spill := store.storage.add(share.item, left)
-			if spill < left:
-				given.append({"cell": share.cell, "item": share.item, "count": left - spill})
-			left = spill
-		if left > 0:
-			var spill := inventory.add(share.item, left)
-			if spill < left:
-				given.append({"cell": NO_CELL, "item": share.item, "count": left - spill})
-			lost = lost or spill > 0
-	return {"given": given, "lost": lost}
-
-
-## Takes refunded shares again, the player covering what a storage no longer holds. All or nothing:
-## returns "" when done, else why not.
-func _reclaim(shares: Array[Dictionary]) -> String:
-	var from_player := {}  # item -> count
-	var from_storage: Array[Dictionary] = []
-	for share in shares:
-		var store := _storage_at(share.cell)
-		var taken := mini(share.count, store.storage.count(share.item)) if store != null else 0
-		if taken > 0:
-			from_storage.append({"inventory": store.storage, "item": share.item, "count": taken})
-		if share.count > taken:
-			from_player[share.item] = from_player.get(share.item, 0) + share.count - taken
-	for item: String in from_player:
-		if inventory.count(item) < from_player[item]:
-			return "Need %d more %s" % [from_player[item] - inventory.count(item), Items.item_name(item)]
-	for t in from_storage:
-		(t.inventory as Inventory).remove(t.item, t.count)
-	for item: String in from_player:
-		inventory.remove(item, from_player[item])
-	return ""
 
 
 ## Places the chosen building at the ghost if it is allowed and paid for; placement stays active.
@@ -1856,7 +1527,7 @@ func place_here() -> void:
 		return
 	_stroke_open = true
 	_drag_cell = cursor_cell
-	if _ask_host(Requests.Act.PLACE, _place_args()):
+	if ask_host(Requests.Act.PLACE, _place_args()):
 		return
 	if Buildings.upgrade_from(placing_id) != "":
 		var err := ghost_error()
@@ -1913,21 +1584,18 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	if _cost_error() != "":
 		return PlaceResult.BROKE
 	var storages := _storages_for(anchor)  # found before placing, so a new crate never pays for itself
-	var shares := Inventory.take_across(_pay_sources(storages), Buildings.cost_of(id))
+	var shares := payment.take_stock(Buildings.cost_of(id), storages)
 	var entry := {"id": id, "anchor": anchor, "rot": placing_rot}
 	var b: Building = null
 	if id == Roads.ID:
 		world.roads.lay(anchor)
-		entry["money"] = _shares_by_cell(shares, storages)  # a road remembers no payer, its undo step does
+		entry["money"] = shares  # a road remembers no payer, its undo step does
 	else:
 		b = world.place_building(id, anchor, placing_rot)
-		_note_drawn(b, shares, storages)
+		BuildPayment.note_drawn(b, shares)
 	remember_building(id)
 	GameSettings.buildings_placed += 1
-	if new_step or _undo.get("kind", "") != "place" or int(_undo.get("epoch", -1)) != world.restore_count:
-		_set_undo("place", [entry])
-	else:
-		_undo.entries.append(entry)
+	undo.add_placed(entry, new_step)
 	if b != null:
 		PlacePulse.spawn(world, b)
 	return PlaceResult.PLACED
@@ -1965,9 +1633,14 @@ func _end_stroke() -> void:
 			_lay_cable()
 
 
+## Ends the stroke without laying the cable being dragged.
+func drop_stroke() -> void:
+	_stroke_open = false
+
+
 ## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.
 func _lay_cable() -> void:
-	if _ask_host(Requests.Act.PLACE, _place_args()):
+	if ask_host(Requests.Act.PLACE, _place_args()):
 		cable_from = NO_CELL
 		return
 	_route = null  # plan again: an animal may have moved since
@@ -1977,44 +1650,29 @@ func _lay_cable() -> void:
 		return
 	var cells := cable_route().cells
 	var storages := Logistics.build_storages(world, cells)
-	var sources := _pay_sources(storages)
-	var shares := _take_cost(placing_cost(), sources)  # {} when building is free
+	var shares := payment.take_cost(placing_cost(), storages)  # {} when building is free
 	var laid := world.lay_cable(cells)
 	var next := 0
 	for share in shares:
 		for i: int in share.count:
-			if share.source > 0:  # source 0 is the player
-				laid[next].drawn.append({"cell": storages[share.source - 1].cell, "item": share.item, "count": 1})
+			if share.cell != NO_CELL:
+				laid[next].drawn.append({"cell": share.cell, "item": share.item, "count": 1})
 			next += 1
 	cable_from = NO_CELL
 	remember_building(Buildings.CABLE)
 	GameSettings.buildings_placed += 1
-	_set_undo("place", cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
+	undo.record(BuildUndo.Kind.PLACE, cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
 	PlacePulse.spawn(world, laid.back())
 	_announce_built(cells.size())
-
-
-## Makes at least `need` of `item` with its hand recipe from what `sources` hold. Returns how many were made.
-func _make_by_hand(item: String, need: int, sources: Array[Inventory]) -> int:
-	if need <= 0:
-		return 0
-	var recipe: Dictionary = Recipes.RECIPES[item]
-	var batches := Recipes.hand_batches(item, need)
-	for input: String in recipe["in"]:
-		Inventory.take_across(sources, {input: int(recipe["in"][input]) * batches})
-	var made: int = batches * int(recipe.out[item])
-	world.note_item(item)
-	world.item_made.emit(item, made)
-	return made
 
 
 func _announce_built(count: int) -> void:
 	world.power.update(world.buildings.values(), 0.0)  # so the new building counts in the load
 	var warning := world.power.shortage_hint(GameClock.daylight() > DAY_LIGHT_MIN)
 	var text: String = "Built " + Buildings.def(placing_id).name + (" x%d" % count if count > 1 else "")
-	if count == 1 and _undo.get("kind", "") == "place" and not (_undo.entries as Array).is_empty():
-		var e: Dictionary = _undo.entries.back()
-		var placed := world.building_at(e.anchor)
+	var entries := undo.placed()
+	if count == 1 and not entries.is_empty():
+		var placed := world.building_at(entries.back().anchor)
 		if placed is Drill:
 			var drill := placed as Drill
 			text += " on %s (%s)" % [Items.item_name(drill.item_id()), drill.purity()]
@@ -2048,7 +1706,7 @@ static func drag_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 func _stroke_step(cell: Vector2i) -> void:
 	var jump := cell - _drag_cell
 	var lays := Buildings.is_draggable(placing_id) and maxi(absi(jump.x), absi(jump.y)) <= DRAG_FRAME_CELLS
-	if lays and not _ask_host(Requests.Act.PLACE_ROW, [placing_id, cell, placing_rot, _drag_cell]):
+	if lays and not ask_host(Requests.Act.PLACE_ROW, [placing_id, cell, placing_rot, _drag_cell]):
 		drag_place_to(cell)
 	else:
 		_drag_cell = cell
@@ -2074,94 +1732,19 @@ func drag_place_to(cell: Vector2i) -> int:
 			break
 	_drag_cell = cell
 	if built > 0:
-		_announce_built(_undo.entries.size() if _undo.get("kind", "") == "place" else built)
+		_announce_built(undo.placed().size())
 	if broke:
 		message.emit(_cost_error())
 		_stroke_open = false  # out of materials: the stroke ends until the key is pressed again
 	return built
 
 
-func _set_undo(kind: String, entries: Array) -> void:
-	_undo = {"kind": kind, "entries": entries, "epoch": world.restore_count if world != null else 0}
-
-
-## Is there a build or removal to take back?
 func can_undo() -> bool:
-	return not _undo.is_empty() and world != null and int(_undo.epoch) == world.restore_count
+	return undo.can_undo()
 
 
-## Takes back the last placement (or whole drag stroke) or the last removal. A placement gives the exact cost
-## back to where it came from (what the building held comes to the player when it fits); a removal builds the
-## same building again with its contents and charges exactly what the removal refunded. Returns true when something was undone.
 func undo_last() -> bool:
-	if _ask_host(Requests.Act.UNDO):
-		return false
-	if not can_undo():
-		message.emit("Nothing to undo")
-		return false
-	var undo := _undo
-	var count := 0
-	var lost := false
-	var name := ""
-	var entries: Array = undo.entries
-	if undo.kind == "place":
-		for i in range(entries.size() - 1, -1, -1):
-			var e: Dictionary = entries[i]
-			if e.id == Roads.ID:
-				if not world.roads.has(e.anchor):
-					continue
-				world.roads.lift(e.anchor)
-				lost = _give_back(e.money).lost or lost
-				name = "Road" if count == 0 or name == "Road" else "buildings"
-				count += 1
-				continue
-			var b := world.building_at(e.anchor)
-			if b == null or b.id != e.id or b.cell != e.anchor:
-				continue  # changed since: leave it alone
-			if b.storage != null:
-				b.storage.transfer_all_to(inventory)
-				lost = lost or b.storage.stacks().any(func(s): return s != null)
-			var paid := _paid_for(b)
-			world.remove_building(e.anchor)
-			lost = _give_back(paid).lost or lost
-			var label: String = Buildings.def(e.id).name
-			name = label if count == 0 or name == label else "buildings"  # a pasted layout mixes them
-			count += 1
-		if count == 0:
-			message.emit("Nothing left to undo")
-			_undo = {}
-			return false
-		message.emit("Undid %s%s%s" % [name, " x%d" % count if count > 1 else "", " (some items lost, inventory full)" if lost else ""])
-	elif undo.kind == "paint":
-		for e: Dictionary in entries:
-			var b := world.building_at(e.cell)
-			if b == null or b.id != e.id or b.cell != e.cell:
-				continue
-			b.set_paint(str(e.old))
-			name = Buildings.def(e.id).name
-			count += 1
-		if count == 0:
-			message.emit("Nothing left to undo")
-			_undo = {}
-			return false
-		message.emit("Undid paint on %s%s" % [name, " x%d" % count if count > 1 else ""])
-	else:
-		var e: Dictionary = entries[0]
-		var err := world.placement_error(e.id, e.anchor, e.rot, true)
-		if err == "":
-			err = _reclaim(e.money)
-		if err != "":
-			message.emit("Can't undo: " + err)
-			return false
-		if e.id == Roads.ID:
-			world.roads.lay(e.anchor)
-		else:
-			var b := world.place_building(e.id, e.anchor, e.rot)
-			b.from_save(e.state)
-			PlacePulse.spawn(world, b)
-		message.emit("Restored %s" % Buildings.def(e.id).name)
-	_undo = {}
-	return true
+	return undo.undo_last()
 
 
 func _snap_facing(dir: Vector2) -> Vector2:
@@ -2245,7 +1828,7 @@ func _process_use(delta: float, frame: PlayerInput = null) -> void:
 		for i in count if dropped != "" else 0:
 			_spawn_pickup(dropped, world.center_of(target_cell))
 		if world.deposit_at(target_cell).is_empty():
-			if tree and world.forestry.roll_sapling():
+			if tree and (world.forestry.roll_sapling() or perk("seed_saver", 0.0) > 0.0):
 				_spawn_pickup(Forestry.SAPLING_ITEM, world.center_of(target_cell))
 			var tuning := world.roll_tuning_crystal(was_meteor, was_crystal)
 			if tuning != "":
@@ -2288,6 +1871,9 @@ func _process_pick(delta: float) -> void:
 	mine_progress = 0.0
 	var picked := world.pick_plant(target_cell)
 	collect_pickup(picked)
+	for i in int(perk("green_hands", 0.0)):
+		if not collect_pickup(picked):
+			_spawn_pickup(picked, world.center_of(target_cell))
 	var seed_item := Crops.seed_for_forage(picked)
 	if seed_item != "" and not collect_pickup(seed_item):
 		_spawn_pickup(seed_item, world.center_of(target_cell))
@@ -2318,12 +1904,13 @@ func trigger_scan() -> bool:
 		message.emit("Scanner recharging (%d s)" % maxi(1, ceili(scanner.cooldown_left)))
 		return false
 	var fitted := not scanner.upgraded and inventory.count(Scanner.LENS_ITEM) > 0
+	scanner.bonus_cells = int(perk("long_sweep", 0.0))
 	var found := scanner.pulse(world, world.cell_of(global_position), inventory, global_position)
 	if _scan_ping != null:
 		_scan_ping.play_pulse()
-	_show_on_client(Requests.View.SCAN)
+	show_on_client(Requests.View.SCAN)
 	if fitted:
-		message.emit("Focus lens fitted (45 cells)  -  %d deposits pinged" % found.size())
+		message.emit("Focus lens fitted (%d cells)  -  %d deposits pinged" % [scanner.pulse_range, found.size()])
 	elif found.is_empty():
 		message.emit("No deposits within %d cells" % scanner.pulse_range)
 	else:
@@ -2335,6 +1922,7 @@ func trigger_scan() -> bool:
 func show_scan() -> void:
 	scanner.cooldown_left = 0.0  # the host has checked its own
 	scanner.upgrade(inventory)  # a lens the host has just fitted is still in this bag, its record comes later
+	scanner.bonus_cells = int(perk("long_sweep", 0.0))
 	scanner.pulse(world, world.cell_of(global_position), null, global_position)
 	_scan_ping.play_pulse()
 

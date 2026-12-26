@@ -23,6 +23,10 @@ const ITEMS := {
 	"crystal_amber": {"name": "Amber crystal", "color": Color(1.00, 0.72, 0.22)},
 	"crystal_azure": {"name": "Azure crystal", "color": Color(0.30, 0.68, 1.00)},
 	"crystal_violet": {"name": "Violet crystal", "color": Color(0.68, 0.45, 0.95)},
+	# Sold by the trade ship and found nowhere else (see Trade.SHIP_ONLY, #940).
+	"prism_crystal": {"name": "Prism crystal", "color": Color(0.96, 0.62, 0.84)},
+	"orbital_chart": {"name": "Orbital chart", "color": Color(0.36, 0.62, 0.86)},
+	"recall_flare": {"name": "Recall flare", "color": Color(0.95, 0.34, 0.26)},
 	"iron_plate": {"name": "Iron plate", "color": Color(0.78, 0.80, 0.85)},
 	# Picked from wild plants by hand (see Forage).
 	"moss_berry": {"name": "Moss berry", "color": Color(0.46, 0.27, 0.78)},
@@ -72,22 +76,22 @@ const ITEMS := {
 	"moon_ray": {"name": "Moon ray", "color": Color(0.55, 0.55, 0.85)},
 }
 
-## When a species bites: only by day, only by night, or both.
-enum Light { ANY, DAY, NIGHT }
+## When a species bites. Fishing.open_windows says which of these are open right now.
+enum Bite { ANY, DAWN, NIGHT, RAIN }
 
 const FISH_COMMON := 60  # pick weight of a species against the others that bite in the same water
 const FISH_UNCOMMON := 30
 const FISH_RARE := 10
 
-## Species -> the water it lives in (WorldGen.Region), when it bites, its pick weight, the item caught and
+## Species -> the water it lives in (WorldGen.Region), when it bites (Bite), its pick weight, the item caught and
 ## its shortest and longest length in cm.
 const FISH := {
-	"reed_minnow": {"region": WorldGen.Region.LAKE, "light": Light.ANY, "weight": FISH_COMMON, "item": "reed_minnow", "cm": Vector2i(6, 14)},
-	"amber_perch": {"region": WorldGen.Region.LAKE, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "amber_perch", "cm": Vector2i(18, 40)},
-	"lantern_eel": {"region": WorldGen.Region.LAKE, "light": Light.NIGHT, "weight": FISH_RARE, "item": "lantern_eel", "cm": Vector2i(45, 110)},
-	"silver_dart": {"region": WorldGen.Region.OCEAN, "light": Light.ANY, "weight": FISH_COMMON, "item": "silver_dart", "cm": Vector2i(15, 35)},
-	"coral_flounder": {"region": WorldGen.Region.OCEAN, "light": Light.DAY, "weight": FISH_UNCOMMON, "item": "coral_flounder", "cm": Vector2i(25, 60)},
-	"moon_ray": {"region": WorldGen.Region.OCEAN, "light": Light.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
+	"reed_minnow": {"region": WorldGen.Region.LAKE, "bite": Bite.ANY, "weight": FISH_COMMON, "item": "reed_minnow", "cm": Vector2i(6, 14)},
+	"amber_perch": {"region": WorldGen.Region.LAKE, "bite": Bite.DAWN, "weight": FISH_UNCOMMON, "item": "amber_perch", "cm": Vector2i(18, 40)},
+	"lantern_eel": {"region": WorldGen.Region.LAKE, "bite": Bite.NIGHT, "weight": FISH_RARE, "item": "lantern_eel", "cm": Vector2i(45, 110)},
+	"silver_dart": {"region": WorldGen.Region.OCEAN, "bite": Bite.ANY, "weight": FISH_COMMON, "item": "silver_dart", "cm": Vector2i(15, 35)},
+	"coral_flounder": {"region": WorldGen.Region.OCEAN, "bite": Bite.RAIN, "weight": FISH_UNCOMMON, "item": "coral_flounder", "cm": Vector2i(25, 60)},
+	"moon_ray": {"region": WorldGen.Region.OCEAN, "bite": Bite.NIGHT, "weight": FISH_RARE, "item": "moon_ray", "cm": Vector2i(60, 160)},
 }
 
 const TREE_HITS := 3  # chops to fell a tree, one wood each
@@ -100,8 +104,8 @@ const CHOP_SECONDS := 1.5  # one chop, in game time, with the starting pick
 ## and leaves a sapling now and then (see Forestry).
 const DEPOSITS := {
 	# Red plains
-	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.45, "color": Color(0.62, 0.36, 0.28)},
-	"iron": {"item": "iron_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.40, 0.30, 0.30)},
+	"rock": {"item": "regolith", "hits": 4, "hit_time": 0.65, "color": Color(0.62, 0.36, 0.28)},
+	"iron": {"item": "iron_ore", "hits": 5, "hit_time": 1.1, "color": Color(0.40, 0.30, 0.30)},
 	"copper": {"item": "copper_ore", "hits": 5, "hit_time": 0.8, "color": Color(0.25, 0.60, 0.45)},
 	"titanium": {"item": "titanium_ore", "hits": 6, "hit_time": 1.1, "color": Color(0.30, 0.29, 0.36)},
 	# Jungle
@@ -143,7 +147,12 @@ const WATER_COLLECT_TIME := 0.9
 const CRYSTAL_AMBER := "crystal_amber"
 const CRYSTAL_AZURE := "crystal_azure"
 const CRYSTAL_VIOLET := "crystal_violet"
-const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]
+const CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET]  # the ones deposits and meteors drop
+const CRYSTAL_PRISM := "prism_crystal"  # amber and azure in one, only from the trade ship (#940)
+const TUNING_CRYSTALS: Array[String] = [CRYSTAL_AMBER, CRYSTAL_AZURE, CRYSTAL_VIOLET, CRYSTAL_PRISM]  # all that fit a machine
+const ORBITAL_CHART := "orbital_chart"
+const RECALL_FLARE := "recall_flare"
+const USABLE: Array[String] = [ORBITAL_CHART, RECALL_FLARE]  # a click in the bag uses one up (Player.use_slot)
 const CRYSTAL_SPEED_BONUS := 0.25  # amber: +25% machine speed
 const CRYSTAL_POWER_CUT := 0.30  # azure: -30% power draw
 const CRYSTAL_BONUS_CHANCE := 0.20  # violet: 20% chance a finished batch yields one extra item
@@ -187,6 +196,8 @@ func crystal_effect(id: String) -> String:
 			return "-%d%% power draw" % roundi(CRYSTAL_POWER_CUT * 100.0)
 		CRYSTAL_VIOLET:
 			return "%d%% bonus output" % roundi(CRYSTAL_BONUS_CHANCE * 100.0)
+		CRYSTAL_PRISM:
+			return "%s, %s" % [crystal_effect(CRYSTAL_AMBER), crystal_effect(CRYSTAL_AZURE)]
 		_:
 			return ""
 

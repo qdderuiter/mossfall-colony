@@ -7,6 +7,11 @@ extends RefCounted
 ## The site at `cell` was seen or opened, or a load reset it.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "poi", "setup": [World.Setup.ON_WORKER, 30],
+	"blocks": [20, 10],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 30, "default": {},
+	"shape": {"seen?": [SnapshotShape.CELL], "opened?": [SnapshotShape.CELL]}}
+
 ## Kind id -> its name, the regions that suit it, what it pays out once and its story fragment.
 const SITES := {
 	"wrecked_pod": {"name": "Wrecked pod", "regions": [WorldGen.Region.RED_PLAINS, WorldGen.Region.SHORE],
@@ -42,7 +47,11 @@ func setup(p_world: World) -> void:
 	world = p_world
 	var taken: Dictionary = world.finds.spots.duplicate()
 	taken.merge(world.forage.plants)
-	spots = place(world.gen, taken)
+	spots = WorldReuse.take_cells("poi", world.gen, taken, place.bind(world.gen, taken))
+
+
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "Something old lies here" if spots.has(cell) else ""
 
 
 ## Where the sites of a generated map lie: {cell: kind id}. `taken` cells (finds, wild plants) are left alone.
@@ -133,6 +142,22 @@ func mapped_cells() -> Array[Vector2i]:
 		if is_uncovered(cell):
 			out.append(cell)
 	return out
+
+
+## The unopened site nearest to `from` that no map shows yet, NO_CELL when there is none.
+func nearest_unmapped(from: Vector2i) -> Vector2i:
+	var best := Player.NO_CELL
+	for cell: Vector2i in spots:
+		if can_open(cell) and not _seen.has(cell) \
+				and (best == Player.NO_CELL or from.distance_squared_to(cell) < from.distance_squared_to(best)):
+			best = cell
+	return best
+
+
+## Puts the site at `cell` on the maps.
+func reveal(cell: Vector2i) -> void:
+	_seen[cell] = true
+	changed.emit(cell)
 
 
 ## Opens the site at `cell` once. Returns its kind, or "" when there is nothing to open.

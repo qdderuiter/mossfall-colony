@@ -1,9 +1,11 @@
 class_name Drill
 extends Building
 ## Sits on a deposit and mines it forever into its own storage. Every tier (drill, Mk2, Mk3; see the
-## `upgrade` rows in Buildings) runs this script; the third action key (Q) upgrades it in place.
+## `upgrade` rows in Buildings) runs this script; its panel (or Q) upgrades it in place.
 
-const INTERVAL := 2.5  # game seconds per item
+static var INTERVAL: float:  # game seconds per item
+	get:
+		return Tuning.num("drill_interval")
 const CAPACITY := 20
 const SPIN_SPEED := 6.0  # bit radians per game second at full speed
 const BEACON_MAT := "emit_beacon"  # model material that lights while the output is full
@@ -52,6 +54,32 @@ func work_mult() -> float:
 	return 0.0 if is_full() else power_ratio() * tend_mult()
 
 
+## Linked to no power, or to a network that gives it none.
+func lacks_power() -> bool:
+	return power_ratio() <= 0.0
+
+
+## 0..1: how far the next ore is.
+func progress_ratio() -> float:
+	return clampf(_timer / INTERVAL, 0.0, 1.0)
+
+
+## Game seconds to the next ore at the speed it has now, whole and from 1; 0 when it stands still.
+func seconds_left() -> int:
+	var speed := rate_mult() * work_mult()
+	return 0 if speed <= 0.0 else maxi(1, ceili((INTERVAL - _timer) / speed))
+
+
+## The item its warning sign shows: the ore while the output is full, else "".
+func stopped_item() -> String:
+	return item_id() if is_full() else ""
+
+
+## What its warning sign shows: BOLT_SIGN without power, else the ore while it is full, else "".
+func warning_sign() -> String:
+	return BOLT_SIGN if lacks_power() else stopped_item()
+
+
 func _tick(dt: float) -> void:
 	dt *= work_mult()
 	if dt == 0.0:
@@ -64,6 +92,10 @@ func _tick(dt: float) -> void:
 			world.stats.record_made(item_id())
 	if is_full():
 		_timer = fmod(_timer, INTERVAL)  # no burst of saved-up ore after collecting
+
+
+func hums() -> bool:
+	return not is_full() and power_ratio() > 0.0
 
 
 func spin_speed(node_name: String) -> float:
@@ -81,23 +113,12 @@ func status_text() -> String:
 	return "Output full" if is_full() else super()
 
 
-## What Space and Q would do now: collect, and the next tier with its cost.
-func use_hint(player: Player) -> String:
-	var parts: PackedStringArray = []
-	if storage.count(item_id()) > 0:
-		parts.append("{use}: take the %s" % Items.item_name(item_id()).to_lower())
-	var up := Buildings.upgrade_of(id)
-	if not up.is_empty():
-		parts.append("{prev}: %s, %s" % [Buildings.def(up.to).tier, Buildings.list_text(Buildings.price(up.cost))])
-	return InputSetup.with_keys("   ".join(parts), player)
-
-
 ## Q: upgrade to the next tier. The footprint stays one cell, so there is no room to check.
 func prev_interact(player: Player) -> String:
 	var up := Buildings.upgrade_of(id)
 	if up.is_empty():
 		return ""
-	var short := player.pay_for(self, up.cost)
+	var short := player.payment.pay_for(self, up.cost)
 	if short != "":
 		return short
 	world.upgrade_building(self)

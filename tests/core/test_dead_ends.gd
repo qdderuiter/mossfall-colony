@@ -36,23 +36,39 @@ func _test_dead_ends() -> void:
 	p.inventory = Inventory.new(8)
 	p.inventory.add("regolith", 4)
 	check(pod.use_hint(p).contains("F: store what you carry") and pod.load_interact(p).begins_with("Stored"), tag + "free slots and a load still store")
-	# machines: prompt for empty hands, panel hint closes with Esc
+	# machines: the panel says what it needs, what it can load and take, and has a way out
 	var sm := world.place_building("smelter", _spot_near(world, "smelter", pod.cell + Vector2i(5, 3))) as Machine
 	p.inventory = Inventory.new(8)
-	check(sm.use_hint(p).contains("Needs iron ore") and sm.use_hint(p).contains("recipe"), tag + "an empty smelter says what it needs (%s)" % sm.use_hint(p))
+	GameClock.set_speed_index(1)  # a paused game loads and takes nothing
+	p.open_panel(sm)
+	p.building_panel.sync()
+	var page := p.building_panel.page as MachinePage
+	check(page.state_text() == "Needs iron ore" and page.change_button.why == "" and sm.stopped_item() == "iron_ore",
+		tag + "an empty smelter says what it needs, and its recipe can change (%s)" % page.state_text())
 	check(sm.interact(p) == "", tag + "empty hands and nothing to take opens the panel")
 	p.inventory.add("iron_ore", 6)
-	check(sm.use_hint(p) == "F: load iron ore · Space: pick a recipe", tag + "carrying ore says load (%s)" % sm.use_hint(p))
+	page.refresh()
+	check(page.load_button.why == "" and page.overdrive_switch.why == "" and page.take_button.why == MachinePage.NOTHING_READY,
+		tag + "carrying ore offers load and overdrive, and take says why not (%s)" % page.take_button.why)
 	sm.load_interact(p)
 	sm.storage.add("iron_plate", 2)
-	check(sm.use_hint(p).contains("take 2 iron plate"), tag + "finished plates say take (%s)" % sm.use_hint(p))
-	check(FileAccess.get_file_as_string("res://scripts/ui/hud.gd").contains("{cancel} or {build} closes"), tag + "the recipe panel says how to close")
+	page.refresh()
+	var ready := page.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.begins_with("2 / "))
+	check(page.take_button.why == "" and ready, tag + "finished plates offer take and say how many")
+	check(p.building_panel.close_button.is_visible_in_tree(), tag + "the machine panel has a Close button")
 	# drones: the hub and the machine explain where output goes
 	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", sm.cell + Vector2i(3, 2)))
-	check(hub.use_hint(p).contains("crate or the pod"), tag + "the hub says output goes to a crate or the pod")
+	var stores := world.buildings.values().filter(func(b: Building) -> bool: return b.is_storage())
+	for b: Building in stores:
+		b.filters = ["glass"] as Array[String]
+	check(hub.status_line() == DroneHub.FULL, tag + "the hub says why the output stays when no storage takes it (%s)" % hub.status_line())
+	for b: Building in stores:
+		b.filters.clear()
 	sm.storage.clear()
 	sm.inputs["iron_ore"] = 6
-	check(sm.use_hint(p).contains("Drones move output"), tag + "a smelter in hub range says drones carry its output (%s)" % sm.use_hint(p))
+	page.refresh()
+	check(page.refill_switch.why == Machine.NO_HUB, tag + "a smelter in range of a first hub says which hub refills it (%s)" % page.refill_switch.why)
+	p.screen.close()
 	# chapter waiting hint: a crate built early waits for chapter 1 to finish
 	world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
 	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))

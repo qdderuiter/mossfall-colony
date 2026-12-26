@@ -16,6 +16,7 @@ var mouse_left_pressed := false
 var mouse_left_released := false
 var mouse_right_pressed := false
 var mouse_middle_pressed := false
+var pointer := Vector2.ZERO  # where the mouse is on screen, for the player who has it
 var cursor_cell := NO_CELL
 
 
@@ -50,6 +51,8 @@ static func capture(player: Player, prefix: String, mouse_active: bool) -> Playe
 			frame.pressed.append(action)
 	frame.shift = Input.is_key_pressed(KEY_SHIFT)
 	frame.mouse_left = player.controls_index() == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if player.controls_index() == 1:
+		frame.pointer = player.get_viewport().get_mouse_position()
 	if player.controls_index() == 1 and mouse_active and cam != null and player.world != null:
 		frame.cursor_cell = CameraRig.mouse_cell(cam, player.world, player.get_viewport().get_mouse_position(), player.global_position)
 	return frame

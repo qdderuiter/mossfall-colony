@@ -2,7 +2,8 @@
 # All jobs share one CPU pool of 80% of the logical processors; the RAM cap follows free memory.
 # Lanes (auto-detected unless -Lane is passed):
 #   fast      (1 slot)  - Blender exports and standalone Godot --import (never blocked by soak/tests)
-#   general   (2 slots) - Focused Godot tests, screenshots, and batched -ImportFirst runs
+#   general   (2 slots, 4 from 32 GB) - Focused Godot tests, screenshots, and batched -ImportFirst runs
+#   suite     (3 slots, 6 from 32 GB) - Shards of a whole-suite run (verify.ps1 -Cmd suite); a shard waits for free RAM
 #   soak      (1 slot)  - Long multi-day sims (e.g. playtest_sim mode=spire), isolated + low priority
 #   exclusive (all)     - Benchmarks / perf_report.tscn; drains all lanes so FPS timings stay clean
 # Usage:
@@ -12,11 +13,12 @@
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#N capture" -ImportFirst -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=tmp.png seed=42"
 #   powershell -NoProfile -File tools/local-compute.ps1 -Label "#283 perf" -Exclusive -Exe godot -ArgList "--path . --resolution 1600x900 --fixed-fps 60 res://tests/perf_report.tscn -- seed=42"
 # -Exe accepts blender, godot or a full path. Set BLENDER_EXE / GODOT_EXE to override discovery.
+# -UserDir gives a Godot job a user:// folder of its own, so test runs at the same time don't share saves.
 [CmdletBinding()]
 param(
     [string]$Exe,
     [string]$Label = 'unnamed job',
-    [ValidateSet('auto', 'fast', 'general', 'soak', 'exclusive')]
+    [ValidateSet('auto', 'fast', 'general', 'suite', 'soak', 'exclusive')]
     [string]$Lane = 'auto',
     [switch]$Exclusive,
     [switch]$ImportFirst,
@@ -24,14 +26,20 @@ param(
     [int]$MaxMinutes = 30,              # run-time limit per step; raise it for a long render/sim
     [switch]$Status,
     [int]$Tail = 0,                     # with -Status, print the last N lines of each active job's log
+    [string]$UserDir = '',              # the job's own user:// folder; not used by the -ImportFirst step
+    [ValidateSet('', 'general', 'suite')]
+    [string]$SlotsOf = '',              # print how many slots this lane has on this PC, and exit
     [string]$ArgList = ''
 )
 $ErrorActionPreference = 'Stop'
 
 $MaxShare = 0.80                        # hard 80% ceiling on owner's PC (owner, 2026-12-13)
-$ReserveRamBytes = [int64](3.5GB)       # keep >= 3.5 GB free for OS/IDE/browser
+$OwnerRamBytes = [int64]5GB             # keep about 5 GB free for the owner's browser (owner, 2026-12-24)
+$SmallPcReserveShare = 0.22             # of the RAM, where 5 GB is too much to keep: 3.5 GB of 16 GB, as before
 $EmergencyFreeRamBytes = [int64](1.5GB) # kill job if system free RAM drops below 1.5 GB
 $MinRamCapBytes = [int64](2.0GB)
+$SuiteStartGapSeconds = 5               # a new shard has claimed most of its RAM by then, so the next one sees it
+$SuitePollMs = 1000                     # a waiting shard reads the free RAM, which costs more than trying a mutex
 $MaxLogFiles = 100
 
 $Logical = [Environment]::ProcessorCount
@@ -41,10 +49,13 @@ $JobThreads = [Math]::Max(1, [Math]::Min(62, [int][Math]::Floor($Logical * $MaxS
 $JobAffinity = [IntPtr](([int64]1 -shl $JobThreads) - 1)
 $TotalRamBytes = [int64](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 $MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
+$ReserveRamBytes = [int64][Math]::Min($OwnerRamBytes, $TotalRamBytes * $SmallPcReserveShare)
 
 $StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'
 $SlotsDir = Join-Path $StateDir 'slots'
 $LogsDir = Join-Path $StateDir 'logs'
+$WaitingDir = Join-Path $StateDir 'waiting'                   # one <pid>.json per job that waits for a slot
+$WaitingFile = Join-Path $WaitingDir "$PID.json"
 $StateFile = Join-Path $StateDir 'compute-job.json'           # legacy single-file pointer (kept updated best-effort)
 $HistoryFile = Join-Path $StateDir 'compute-history.jsonl'    # one line per job, read by tools/workflow_metrics.py
 New-Item -ItemType Directory -Force -Path $StateDir, $SlotsDir, $LogsDir | Out-Null
@@ -52,13 +63,32 @@ New-Item -ItemType Directory -Force -Path $StateDir, $SlotsDir, $LogsDir | Out-N
 $GateMutexName = 'Global\PlanetColonySurvivorLocalCompute_ExclusiveGate'
 $LogMutexName = 'Global\PlanetColonySurvivorLocalCompute_Log'
 $LegacyMutexName = 'Global\PlanetColonySurvivorLocalCompute'
+$SuiteAdmissionMutexName = 'Global\PlanetColonySurvivorLocalCompute_SuiteAdmission'
+$SuiteStartFile = Join-Path $StateDir 'suite-last-start.txt'  # UTC ticks of the last suite shard's start
 
-$AllSlotSpecs = @(
-    @{ Name = 'fast';      Lane = 'fast';    Mutex = 'Global\PlanetColonySurvivorLocalCompute_Fast' }
-    @{ Name = 'general-0'; Lane = 'general'; Mutex = 'Global\PlanetColonySurvivorLocalCompute_General_0' }
-    @{ Name = 'general-1'; Lane = 'general'; Mutex = 'Global\PlanetColonySurvivorLocalCompute_General_1' }
-    @{ Name = 'soak';      Lane = 'soak';    Mutex = 'Global\PlanetColonySurvivorLocalCompute_Soak' }
-)
+# The `general` and `suite` lanes get as many slots as the RAM carries, e.g. "general=2" and "suite=3" on 16 GB.
+$LaneSlots = @{}
+foreach ($line in (& (Join-Path $PSScriptRoot 'lane-slots.ps1') -TotalRamBytes $TotalRamBytes -JobThreads $JobThreads)) {
+    $laneName, $count = $line -split '='
+    $LaneSlots[$laneName] = [int]$count
+}
+if ($SlotsOf) {
+    Write-Output $LaneSlots[$SlotsOf]
+    exit 0
+}
+
+$AllSlotSpecs = @(@{ Name = 'fast'; Lane = 'fast'; Mutex = 'Global\PlanetColonySurvivorLocalCompute_Fast' })
+foreach ($laneName in 'general', 'suite') {
+    $title = $laneName.Substring(0, 1).ToUpper() + $laneName.Substring(1)  # the mutex names say General_0, Suite_0
+    foreach ($i in 0..($LaneSlots[$laneName] - 1)) {
+        $AllSlotSpecs += @{ Name = "$laneName-$i"; Lane = $laneName; Mutex = "Global\PlanetColonySurvivorLocalCompute_${title}_$i" }
+    }
+}
+$AllSlotSpecs += @{ Name = 'soak'; Lane = 'soak'; Mutex = 'Global\PlanetColonySurvivorLocalCompute_Soak' }
+
+function Get-FreeRamBytes {
+    return [int64](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1024
+}
 
 function Get-DynamicBudget {
     $cpuBusy = 0
@@ -69,8 +99,7 @@ function Get-DynamicBudget {
         $cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($cpu -and $null -ne $cpu.LoadPercentage) { $cpuBusy = [int]$cpu.LoadPercentage }
     }
-    $os = Get-CimInstance Win32_OperatingSystem
-    $freeRam = [int64]$os.FreePhysicalMemory * 1024
+    $freeRam = Get-FreeRamBytes
 
     $ramCap = $freeRam - $ReserveRamBytes
     $ramCap = [Math]::Max($MinRamCapBytes, [Math]::Min($MaxRamBytes, $ramCap))
@@ -144,6 +173,26 @@ function Clear-SlotState([string]$slotName, [string]$label, [string]$logPath) {
     try { Set-Content -Encoding UTF8 -LiteralPath $path -Value ($payload | ConvertTo-Json -Depth 4) } catch { }
 }
 
+# So that -Status readers such as Mossfall Tools see a waiting job and can cancel it. procStart tells this
+# process apart from a later one that gets the same pid. Best-effort: a job never fails on its own record.
+function Write-WaitingState([string]$lane) {
+    try {
+        New-Item -ItemType Directory -Force -Path $WaitingDir | Out-Null
+        $json = @{
+            label     = $Label
+            lane      = $lane
+            pid       = $PID
+            procStart = [string](Get-Process -Id $PID).StartTime.ToFileTimeUtc()
+            queued    = $queuedAt.ToString('s')
+        } | ConvertTo-Json
+        Set-Content -Encoding UTF8 -LiteralPath $WaitingFile -Value $json
+    } catch { }
+}
+
+function Clear-WaitingState {
+    Remove-Item -LiteralPath $WaitingFile -Force -ErrorAction SilentlyContinue
+}
+
 function Format-ActiveSummary {
     $active = Get-ActiveSlotStates
     if ($active.Count -eq 0) { return 'none' }
@@ -203,6 +252,43 @@ function Write-HistoryEntry([System.Collections.IDictionary]$entry) {
 
 function Try-AcquireMutex([System.Threading.Mutex]$m, [int]$timeoutMs) {
     try { return $m.WaitOne($timeoutMs) } catch [System.Threading.AbandonedMutexException] { return $true }
+}
+
+# True when one more suite shard may start. The first needs a whole job's worth of RAM above the point where the
+# RAM guard stops jobs, or it is stopped at once. One beside another needs that above the reserve, and waits until
+# the shard before it has claimed its RAM. Call it inside the admission mutex.
+function Test-SuiteRoom {
+    $running = @($AllSlotSpecs | Where-Object { $_.Lane -eq 'suite' -and (Test-MutexBusy $_.Mutex) }).Count
+    if ($running -eq 0) { return (Get-FreeRamBytes) -ge ($EmergencyFreeRamBytes + $MinRamCapBytes) }
+    $lastStart = [int64]0
+    try { $lastStart = [int64](Get-Content -Raw -LiteralPath $SuiteStartFile -ErrorAction Stop) } catch { }
+    if (([DateTime]::UtcNow.Ticks - $lastStart) -lt [TimeSpan]::FromSeconds($SuiteStartGapSeconds).Ticks) { return $false }
+    return (Get-FreeRamBytes) -ge ($ReserveRamBytes + $MinRamCapBytes)
+}
+
+# Takes a free slot of the lane and returns its name, or $null when there is none. A suite shard also needs
+# Test-SuiteRoom; the admission mutex makes its check and its start one step, so two shards never take the same room.
+function Get-FreeSlot([object[]]$candidates, [string]$lane) {
+    $admission = $null
+    $admitted = $false
+    try {
+        if ($lane -eq 'suite') {
+            $admission = New-Object System.Threading.Mutex($false, $SuiteAdmissionMutexName)
+            $admitted = Try-AcquireMutex $admission 0
+            if (-not $admitted -or -not (Test-SuiteRoom)) { return $null }
+        }
+        foreach ($c in $candidates) {
+            if (Try-AcquireMutex $c.Mutex 0) {
+                $heldMutexes.Add($c.Mutex)
+                if ($lane -eq 'suite') { Set-Content -Encoding ASCII -LiteralPath $SuiteStartFile -Value ([DateTime]::UtcNow.Ticks) }
+                return $c.Name
+            }
+        }
+        return $null
+    } finally {
+        if ($admitted) { try { $admission.ReleaseMutex() } catch { } }
+        if ($admission) { $admission.Dispose() }
+    }
 }
 
 if ($Status) {
@@ -292,7 +378,8 @@ function Invoke-ManagedProcess(
     [int]$maxMinutes,
     [string]$logPath,
     [string]$jobStartedIso,
-    [IO.StreamWriter]$logWriter
+    [IO.StreamWriter]$logWriter,
+    [string]$userDir = ''
 ) {
     $budget = Get-DynamicBudget
     if ($isBlender -and $stepArgs -notmatch '(^|\s)(--threads|-t)\s') {
@@ -309,10 +396,16 @@ function Invoke-ManagedProcess(
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    if ($userDir) {
+        New-Item -ItemType Directory -Force -Path $userDir | Out-Null
+        # Godot keeps user:// under %APPDATA%, so this job reads and writes saves and settings of its own.
+        $psi.EnvironmentVariables['APPDATA'] = $userDir
+    }
 
     $logWriter.WriteLine("=== [$((Get-Date).ToString('s'))] [$resolvedLane/$slotName] $stepLabel ===")
     $logWriter.WriteLine("CMD: `"$exePath`" $stepArgs")
     $logWriter.WriteLine("CWD: $($psi.WorkingDirectory)")
+    if ($userDir) { $logWriter.WriteLine("USERDIR: $userDir") }
 
     $proc = [System.Diagnostics.Process]::Start($psi)
     try {
@@ -428,7 +521,12 @@ try {
     $reportedWait = $false
     if ($resolvedLane -eq 'exclusive') {
         $remainingMs = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
-        if (-not (Try-AcquireMutex $gateMutex $remainingMs)) {
+        $gateHeld = Try-AcquireMutex $gateMutex 0
+        if (-not $gateHeld) {
+            Write-WaitingState $resolvedLane
+            $gateHeld = Try-AcquireMutex $gateMutex $remainingMs
+        }
+        if (-not $gateHeld) {
             $jobExit = 75
             [Console]::Error.WriteLine("Timed out waiting for exclusive gate ($WaitMinutes min).")
             exit 75
@@ -439,6 +537,7 @@ try {
             $remainingMs = [int][Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
             if (-not (Try-AcquireMutex $m 0)) {
                 if (-not $reportedWait) {
+                    Write-WaitingState $resolvedLane
                     Write-Host "Exclusive job '$Label' draining active lanes (up to $WaitMinutes min): $(Format-ActiveSummary)"
                     $reportedWait = $true
                 }
@@ -472,20 +571,16 @@ try {
                 $gateFree = Try-AcquireMutex $gateMutex ([Math]::Min(250, $remainingMs))
                 if ($gateFree) {
                     try { $gateMutex.ReleaseMutex() } catch { }
-                    foreach ($c in $candidateMutexes) {
-                        if (Try-AcquireMutex $c.Mutex 0) {
-                            $heldMutexes.Add($c.Mutex)
-                            $slotName = $c.Name
-                            break
-                        }
-                    }
+                    $slotName = Get-FreeSlot $candidateMutexes $resolvedLane
                     if ($slotName) { break }
                 }
                 if (-not $reportedWait) {
-                    Write-Host "Lane '$resolvedLane' busy for '$Label' (waiting up to $WaitMinutes min). Active: $(Format-ActiveSummary)"
+                    $why = if ($resolvedLane -eq 'suite') { 'busy or short of free RAM' } else { 'busy' }
+                    Write-WaitingState $resolvedLane
+                    Write-Host "Lane '$resolvedLane' $why for '$Label' (waiting up to $WaitMinutes min). Active: $(Format-ActiveSummary)"
                     $reportedWait = $true
                 }
-                Start-Sleep -Milliseconds 250
+                Start-Sleep -Milliseconds $(if ($resolvedLane -eq 'suite') { $SuitePollMs } else { 250 })
             }
         } finally {
             foreach ($c in $candidateMutexes) {
@@ -494,6 +589,7 @@ try {
         }
     }
 
+    Clear-WaitingState
     $startedAt = Get-Date
     $jobStartedIso = $startedAt.ToString('s')
     $stamp = $startedAt.ToString('yyyyMMdd-HHmmss')
@@ -530,9 +626,12 @@ try {
         }
     }
 
-    $jobExit = Invoke-ManagedProcess $exePath $ArgList $Label $resolvedLane $slotName $isBlender $MaxMinutes $logPath $jobStartedIso $logWriter
+    # Resolved here: the job's working directory is not always PowerShell's.
+    $userDirPath = if ($UserDir) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($UserDir) } else { '' }
+    $jobExit = Invoke-ManagedProcess $exePath $ArgList $Label $resolvedLane $slotName $isBlender $MaxMinutes $logPath $jobStartedIso $logWriter $userDirPath
     exit $jobExit
 } finally {
+    Clear-WaitingState
     if ($logWriter) {
         try { $logWriter.Dispose() } catch { }
     }

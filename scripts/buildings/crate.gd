@@ -1,5 +1,6 @@
 extends Building
-## Storage crate. Use takes everything out; the load key puts everything carried in.
+## Storage crate. Use opens its panel (StorageScreen), but takes everything out of the crash pod and the truck stop;
+## the load key puts everything carried in.
 ## Drone settings: up to MAX_FILTERS items drones may bring here (none = anything), a delivery
 ## priority and an optional request slot. The player can always put anything in by hand.
 ## Name: a player can write one (`custom_name`), shown as its name tag.
@@ -30,13 +31,15 @@ func _has_items(inventory: Inventory) -> bool:
 
 func use_hint(player: Player) -> String:
 	var parts: PackedStringArray = []
-	if _has_items(storage):
+	if StorageScreen.opens(self):
+		parts.append("{use}: open")
+	elif _has_items(storage):
 		parts.append("{use}: take  (%s)" % storage_text())
 	if _has_items(player.inventory):
 		parts.append("{load}: store what you carry")
 	if _has_items(storage) and _has_items(player.inventory):
 		parts.append("{quick_stack}: quick-stack")
-	return InputSetup.with_keys(HINT_SEPARATOR.join(parts), player) if not parts.is_empty() else EMPTY_HINT
+	return InputSetup.with_keys(HINT_SEPARATOR.join(parts)) if not parts.is_empty() else EMPTY_HINT
 
 
 func interact(player: Player) -> String:
@@ -92,8 +95,8 @@ func shown_label() -> String:
 	return "" if filters.is_empty() else filters[0]
 
 
-## Steps the label: no pick, each filtered or stored item, then (only when filtered) no icon.
-func cycle_label() -> String:
+## The labels a player can pick: no pick, each filtered or stored item, then (only when filtered) no icon.
+func label_choices() -> Array[String]:
 	var options: Array[String] = [""]
 	for item in filters:
 		options.append(item)
@@ -102,6 +105,12 @@ func cycle_label() -> String:
 			options.append(str(s.id))
 	if not filters.is_empty():
 		options.append(NO_LABEL)  # without a filter, no pick already shows no icon
+	return options
+
+
+## Steps through `label_choices`.
+func cycle_label() -> String:
+	var options := label_choices()
 	if options.size() == 1 and label == "":
 		return "Store an item first, then pick its label"
 	label = options[(options.find(label) + 1) % options.size()]
@@ -224,6 +233,29 @@ func alt_interact(_player: Player) -> String:
 func prev_interact(_player: Player) -> String:
 	priority = (priority + 1) % PRIORITY_NAMES.size()
 	return "Priority: " + PRIORITY_NAMES[priority]
+
+
+## The items the filter can be set to here: what is inside, and what it already names.
+func filter_choices() -> Array[String]:
+	var out: Array[String] = []
+	for s in storage.slots:
+		if s != null and not out.has(str(s.id)):
+			out.append(str(s.id))
+	for item in filters:
+		if not out.has(item):
+			out.append(item)
+	return out
+
+
+## Adds `item` to the filter or takes it out. Returns a short message.
+func toggle_filter(item: String) -> String:
+	if filters.has(item):
+		filters.erase(item)
+	elif filters.size() < MAX_FILTERS:
+		filters.append(item)
+	else:
+		return "Drones can be limited to %d items" % MAX_FILTERS
+	return filter_text()
 
 
 func filter_text() -> String:

@@ -15,7 +15,7 @@ func run() -> bool:
 ## The drill: bit spin, the "output full" beacon and tag, and that production is unchanged.
 func _test_drill() -> void:
 	print("Drill")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var spots: Array[Vector2i] = []
 	for c in world.gen.deposits:
@@ -51,11 +51,11 @@ func _test_drill() -> void:
 	check(loaded.is_full() and loaded.emission_scale(Drill.BEACON_MAT) == 1.0 and loaded.status_text() == "Output full", "a drill saved full is lit after loading")
 	drill = loaded
 	check(drill.take_item(item, 5) == 5 and drill.emission_scale(Drill.BEACON_MAT) == 0.0 and drill.status_text() == "" and drill.spin_speed(bit) > 0.0, "collecting darkens the beacon, clears the tag and restarts the bit")
-	# Production: one item per 2.5 game seconds at full power.
+	# Production: one item per 4 game seconds at full power.
 	var n := drill.storage.count(item)
-	for i in 25:
-		drill._tick(0.1)
-	check(drill.storage.count(item) == n + 1, "full power still makes one item per 2.5 s")
+	for i in 8:
+		drill._tick(0.5)
+	check(drill.storage.count(item) == n + 1, "full power still makes one item per 4 s")
 	main.queue_free()
 	await get_tree().process_frame
 
@@ -130,7 +130,7 @@ func _test_purity_and_tiers() -> void:
 	drill.storage.clear()
 	drill.storage.add("iron_ore", 3)
 	player.inventory.clear()
-	check(drill.use_hint(player).contains("Q: Drill Mk2"), "the hint offers Mk2 (%s)" % drill.use_hint(player))
+	check(drill.upgrade_offer(player).title == "Upgrade to Drill Mk2", "the drill offers Mk2")
 	check(drill.prev_interact(player).begins_with("Need") and drill.id == "drill", "no upgrade without the parts")
 	for item: String in {"circuit": 2, "frame": 1}:
 		player.inventory.add(item, {"circuit": 2, "frame": 1}[item])
@@ -149,8 +149,8 @@ func _test_purity_and_tiers() -> void:
 	check(drill.id == "drill_mk3" and drill.storage.count("iron_ore") == 3 and mk3.keys().all(func(i: String) -> bool: return player.inventory.count(i) == 0),
 		"Mk3 upgrades in place, keeps the ore and uses the parts")
 	check(drill.power_use() == 6.0 and _made_in(drill, 8, Drill.INTERVAL) == 16, "Mk3 makes twice as much and draws 6 power")
-	check(drill.prev_interact(player) == "" and not drill.use_hint(player).contains("Q:"), "Mk3 is the last tier")
-	check(drill.build_cost() == {"regolith": 10, "iron_plate": 4, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
+	check(drill.prev_interact(player) == "" and drill.upgrade_offer(player).is_empty(), "Mk3 is the last tier")
+	check(drill.build_cost() == {"regolith": 15, "iron_plate": 6, "circuit": 6, "frame": 3, "power_cell": 1}, "removal returns every part (%s)" % drill.build_cost())
 
 	world.note_item("aluminium")
 	var at := Vector2i(-1, -1)
@@ -185,7 +185,7 @@ func _test_purity_and_tiers() -> void:
 ## Machine ease in/out (0.5 s ± 0.1) and smelter furnace glow when running (#363).
 func _test_machine_ease_and_glow() -> void:
 	print("Machine ease and smelter glow")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals"])
 	var world: World = main.world
 	var views: StopgapViews = main.views
 	GameClock.set_speed_index(1)
@@ -292,7 +292,7 @@ func _test_effects_on_screen() -> void:
 ## Pooled smelter chimney steam puffs (#364): <= 6 per machine, 0 when idle, 30-machine frame cost.
 func _test_smelter_steam() -> void:
 	print("Smelter steam puffs")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "views", "players", "goals"])
 	var world: World = main.world
 	var views: StopgapViews = main.views
 	GameClock.set_speed_index(1)

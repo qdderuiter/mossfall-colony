@@ -21,6 +21,7 @@ const THOUGHTS: Array[Dictionary] = [
 	{"id": "comfy_bed", "text": "Comfortable bed", "value": 2, "condition": "furnished"},
 	{"id": "decor_near_home", "text": "Saw decor near home", "value": 1, "condition": "decor_near_home"},
 	{"id": "liked_nearby", "text": "Likes the %s by the door", "value": 1, "condition": "liked_nearby"},
+	{"id": "warm_spring", "text": "Warmed by a hot spring", "value": 2, "condition": "near_hot_spring"},
 	{"id": "daylight", "text": "Working in daylight", "value": 0, "condition": "in_daylight"},
 	{"id": "powered_home", "text": "Home has power", "value": 0, "condition": "powered_home"},
 	{"id": "storm_worry", "text": "Watching the storm", "value": 0, "condition": "storm"},
@@ -112,6 +113,8 @@ static func _holds(s: Settler, condition: String) -> bool:
 			return housed and not s.home.decor_near().is_empty()
 		"liked_nearby":
 			return _liked_decor(s) != ""
+		"near_hot_spring":
+			return s.world != null and HotSpring.warms(s.world, s.world.cell_of(s.global_position))
 		"in_daylight":
 			return not s.at_home and GameClock.daylight() >= Habitat.LIT_BELOW
 		"powered_home":

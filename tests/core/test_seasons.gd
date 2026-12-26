@@ -6,7 +6,7 @@ const BALANCE_SEEDS := 20
 const MIN_SEASON_SOLAR := 0.75  # the weakest sun a colony may have to plan around
 const BLEND_STEP_LIMIT := 0.05  # largest change of the blend factor between two samples 15 minutes apart
 const QUARTER_HOUR := 0.25
-const GOALS_TO_REACH := 10  # the opening goals every season must leave reachable
+const GOALS_TO_REACH := 11  # the opening goals every season must leave reachable
 const FROST_DAY := 26
 
 
@@ -81,7 +81,7 @@ func _test_toggle_off() -> void:
 	_at_hour(_noon_of(FROST_DAY))
 	GameSettings.seasons = false
 	var neutral := is_equal_approx(Seasons.solar_mult_now(), 1.0) and is_equal_approx(Seasons.grow_mult_now(), 1.0)
-	var lush_look: bool = Seasons.chip_now() == "" and TopBar.make_model(26, 0, null).season_text == ""
+	var lush_look: bool = Seasons.chip_now() == "" and StatusBlock.make_model(26, 0, null).season_text == ""
 	var sky_only := is_equal_approx(Weather.solar_mult_now(), Weather.solar_mult(Weather.world_seed, _noon_of(26)))
 	var plain_pick := true
 	for day in range(1, YEAR_DAYS + 1):  # off: every event day matches what the plain pick (no weighting) gives
@@ -122,7 +122,7 @@ func _test_balance() -> void:
 	check(sun_ok and events_ok, "20 seeds: every season keeps solar at 75 percent or more and every weather event still comes within its cycle limit")
 
 
-## The first `GOALS_TO_REACH` goals in every season: each is a collect, make, build or crop goal that needs no
+## The first `GOALS_TO_REACH` goals in every season: each is a collect, make, build, cable or crop goal that needs no
 ## particular weather, and what a season can change (solar output, crop growth) never drops to zero.
 func _test_goals_reachable() -> void:
 	print("Seasons: goals")
@@ -133,7 +133,7 @@ func _test_goals_reachable() -> void:
 		var kind: String = check_row.kind
 		var is_crop: bool = kind == "event" and check_row.name == "harvest"
 		crops_needed = crops_needed or is_crop
-		weather_free = weather_free and (kind in ["collect", "make", "build", "build_any"] or kind == "event" and (is_crop or check_row.name == "drone_delivery"))
+		weather_free = weather_free and (kind in ["collect", "make", "build", "build_any", "grid"] or kind == "event" and (is_crop or check_row.name == Goals.STORED_PLATE))
 	var every_season := true
 	for season in Seasons.SEASONS:
 		every_season = every_season and float(season.solar) > 0.0 and float(season.grow) > 0.0
@@ -167,14 +167,14 @@ func _test_legacy_save() -> void:
 	_at_hour(0.0)
 
 
-## The season chip on the real top bar and the season tint on the real terrain, with seasons on.
+## The season on the real status block and the season tint on the real terrain, with seasons on.
 func _test_shipped_path() -> void:
 	print("Seasons: shipped path")
 	var main := await _fresh_run()
 	_at_hour(_noon_of(FROST_DAY))
-	var bar: TopBar = main.hud.top_bar
+	var bar: StatusBlock = main.hud.status_block
 	bar._process(0.0)
-	check(bar._model.season_text == Seasons.chip_text(FROST_DAY) and bar._lay.has("season_x"), "the top bar shows the season chip next to the clock (%s)" % bar._model.season_text)
+	check(bar._model.season_text == Seasons.chip_text(FROST_DAY) and bar._lay.has("season_y"), "the status block shows the season under the clock (%s)" % bar._model.season_text)
 	var terrain: TerrainView = main.world.terrain_view
 	main.world._process(0.0)
 	var frost_tint: Vector3 = terrain.material.get_shader_parameter("season_tint")

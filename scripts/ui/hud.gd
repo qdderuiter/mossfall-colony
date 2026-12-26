@@ -23,6 +23,9 @@ const BIG_SECONDS := 9.0
 const STATUS_TAG_M := 3.0  # height (m) of a machine status tag
 const STATUS_TAG_MARGIN := 120.0  # px past the screen edge where a status tag is still partly visible
 const ZONE_TAG_MARGIN := 40.0  # zone tags stay this far inside the screen edge
+const ZONE_PIN_TOP := 180.0  # a pinned vein name stays clear of the panels above...
+const ZONE_PIN_BOTTOM := 30.0  # ...and the hotbar below
+const ZONE_PIN_STEPS := 40
 const HEAD_CLEAR := Vector2(44.0, 78.0)  # px box over a player's head and shoulders that tags keep clear of
 const NAMES_CAP := 24  # most always-on name tags at once
 const NAMES_RADIUS := 14.0  # cells round the first player that always-on names reach
@@ -31,11 +34,6 @@ const NAMES_MIN_SCALE := 0.75  # the farthest tags are drawn this much smaller..
 const NAMES_MIN_ALPHA := 0.45  # ...and this much fainter
 const NAMES_ITEM_M := 0.4  # height (m) of the tag over a dropped item
 const NAMES_RANK := {"building": 0, "deposit": 1, "tree": 2, "item": 3}  # lower is more important
-const CARD_MARGIN := float(UiSpace.M)  # settler card, from the left edge
-const CARD_TOP := -352.0  # settler card, from the vertical centre; high, so a long thought list clears the inventory bar
-const PANEL_W := 460.0
-const PANEL_ROW := 30.0
-const PANEL_FONT := 17
 const COST_PREFIX := "Cost:"  # starts the placing toast's line that lists the building's materials
 const NEED_PREFIX := "Need "  # with NEED_JOIN, the shape of a shortage: "Need 2 more Iron plate"
 const NEED_JOIN := " more "
@@ -52,23 +50,54 @@ const BADGE_H := 26.0
 const BADGE_MARGIN := float(UiSpace.M)
 const BADGE_OUTLINE_ALPHA := 0.3
 const HUD_GAP := float(UiSpace.S)  # px between stacked top-right HUD controls
-const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the goal chip reaches further down
+const BADGE_Y := 16.0  # top of the help badge
+const PAUSE_BANNER_Y := 136.0  # px from top edge; lower when the chapter title or the goal line reaches there
 const PAUSE_BANNER_FONT := 16
 const PAUSE_BANNER_HINT_FONT := 13
-const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of TopBar.FORECAST_SLOT_W
-const FORECAST_HOVER_RADIUS := 6
+const PAUSE_TITLE_FONT := 38
+const PAUSE_HINT_FONT := 17
+const PAUSE_KEY_RADIUS := UiSpace.RADIUS_CONTROL
+const PAUSE_CARD_AT := 0.19  # share of the screen height the pause card starts at
+const PAUSE_SHADER := preload("res://scripts/ui/menu/pause_shade.gdshader")
+const FORECAST_ICON_SCALE := 0.8  # the icons are drawn 22 px wide or more, for a slot of StatusBlock.FORECAST_SLOT_W
+const FORECAST_HOVER_RADIUS := UiSpace.RADIUS_CONTROL
 const SPEED_CHIP_FONT := 15
 const SPEED_PULSE_SECONDS := 0.32
 const SPEED_PULSE_SCALE := 0.18
-const HELP_HEAD := "{move}  move\n{slow}  walk slowly, so wild animals stay\n{use_keys}  mine, collect, use\n{scan}  scanner pulse (with a crafted scanner)\n{build}  build dock  (arrows or mouse choose, {prev}/{next} group, 1-9 pick the nth card, {use} or click place, keep placing, {cancel} leaves)\nPaint swatch in build dock  recolour building accent (Shift: all of type, Reset: default)\n{hotbar}  place a recent building again\nShift+drag  copy buildings, {paste_layout} pastes them     {copy} or middle click on a building  place another\nHold {use} or the mouse and move: place a row of crates, poles, solar panels, lamps, planters or road\nTap {use} at the shore to cast, or hold {fish} and release to cast further; {fish} or {use} reels in\n{undo_keys}  undo the last build or removal\n{toggle_zones}  zones (veins, springs, fertile, sunny)\n{toggle_log}  colony log (goals and hints)\nClick gear in the inventory bar to wear it\n{toggle_stats}  colony stats (production, power)\n{toggle_names}  always show names\n{rotate}  rotate     {demolish}  remove\n{cancel}  cancel, or the pause menu (save, load, quit)\n{quick_save}  quick save     {quick_load}  quick load\nThe menu does not pause the game\n{load}  load a machine, crate or burner\n{quick_stack}  quick-stack matching items into crates and silos within 3 cells    Shift+{prev}  crate icon     Shift+{use}  name a crate, silo or beacon\nMachines: use with nothing to take picks a recipe\n"
-const HELP_TAIL := "{game_pause}  pause\nF11  fullscreen     {toggle_help}  close this help"
-
+const MIN_BAR_CLEARANCE := 84.0  # px above the screen bottom the bags always keep free
+const TOAST_ROOM := 60.0  # px a paste toast needs over the bars, kept free of world tags
+## The row a panel declares on its own script as `HUD_PANEL`, with the value of each field it may leave out.
+const PANEL_SHAPE := {
+	"name": "",  # the node name other code finds the panel by; in snake case also the HUD's typed field, if it has one (`StatusBlock` fills `status_block`); a new panel needs no field, its script can give a typed `static func of(hud)`
+	"when": "",  # when the HUD builds it: "start" (with the HUD), "goals", "stats", or "player" (one for each, their number after the name)
+	"order": 0,  # its place in the draw order: over the children of a lower `order`
+	"anchor": Control.PRESET_TOP_LEFT,  # the screen corner or centre it hangs on...
+	"at": Vector2.ZERO,  # ...and its top-left corner from there, in px
+	"takes": "",  # its method called with what `when` waited for, before the panel enters the tree: the tracker, the stats or the player
+	"gets": {},  # its own field -> the name of the HUD child that field is set to
+	"sends": {},  # its own signal -> the HUD method that hears it, or "Child.method" for another child's
+	"gives": [],  # where the HUD puts the panel: one of the HUD's fields, or "Child.field"; a list gets it added
+	"each_player": "",  # its method called with every player, those already in and those that join
+	"first_player": "",  # its method called with the first player's world and that player
+	"toggle": "",  # the input action that opens and closes it, with its method `toggle()`
+	"closes_on": "",  # the input action that closes it while it is visible, with its method `close()`: "p1_cancel", which is Esc and a pad's B
+	"cancel_order": 0,  # with more panels open, that action closes only the one with the highest, or of equal ones the one on top; its `order` when left out
+	"closes_in_menus": true,  # whether that action also closes it while someone types or a menu is open
+	"yields_to_players": false,  # whether it stays open while that action ends something of a player's own
+}
+const ORDER_NOTICES := 300  # the pause banner, the Creative tag, the big message and the help screen: over the status block
+const ORDER_CHIPS := 600  # the last-event, forecast and speed chips: over the recipe book, under the alert strip
+const ORDER_META := &"hud_order"  # on each child `_place` added: its `order`
 var players: Array[Player] = []
 var _queued_tags: Array[Dictionary] = []  # {text, at, accent, scale, alpha}: world tags of this frame, laid out together
+var painted_tags: Array[Dictionary] = []  # the queued tags that were drawn last, without the ones left out
 var _near_names: Array[Dictionary] = []  # {text, pos, h, rank, dist, accent, cell, building}: what is near, rescanned every NAMES_REFRESH
 var _near_age := 1.0e9
 var menus: Array[BuildMenu] = []
 var icons := ModelIcons.new()
+var upgrade_cards := UpgradeCards.new()
+var machine_tags := MachineTags.new()
+var building_panels: Array[BuildingPanel] = []  # one per player, in player order
 var _panel: Control  # redrawn on every frame: what follows the world and the pointer
 var _bar_canvas: Control  # the inventory bars, under `_panel`; redrawn when `_bar_looks()` changes
 var _drawn_bars := []  # `_bar_looks()` at the last redraw
@@ -79,17 +108,22 @@ var _msg_seconds := TOAST_SECONDS  # how long the current message toast lasts
 var _big_label: Label
 var _big_time := 0.0
 var _signal_shown := false
-var top_bar: TopBar
+var status_block: StatusBlock
 var pause_banner: PanelContainer
+var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
+var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, on the backdrop
+var _pause_key: Label
 var creative_label: Label
 var _pause_label: Label
 var _pause_hint: Label
 var _info_target: Array[Building] = []  # per player: the building whose status toast is up
 var _info_time: Array[float] = []
 var _info_text: Array[String] = []
-var _help: Label
+var _help: HelpPanel
 var _badge_text := ""  # as last laid out: a rebind changes the badge's width
 var goal_overlay: GoalOverlay
+var goal_marker: GoalMarker  # its tag wins over a status tag it meets
+var tutorial_panel: TutorialPanel  # in the goal line's place, only during the tutorial
 var event_dialog: EventDialog
 var _event_chip: Button
 var _forecast_chip: Button
@@ -105,6 +139,7 @@ var settler_card: SettlerCard
 var name_dialog: NameDialog
 var work_panel: WorkPanel
 var deposit_list: DepositList
+var pin_vein_name := false  # the zone lesson: a vein is named even with none in view
 var pinned_panel: PinnedRecipesPanel
 var alert_strip: AlertStrip
 var stats_panel: StatsPanel
@@ -113,16 +148,43 @@ var world_map: WorldMap
 var recipe_book: RecipeBook
 var hotbar: QuickHotbar
 var bars: Array[InventoryBar] = []  # one per player, in player order
-var _bar_clearance := BuildMenu.BOTTOM  # px above the screen bottom that clears the bars and the hotbar
+var _bar_clearance := MIN_BAR_CLEARANCE  # px above the screen bottom that clears the bars and the hotbar
 var juice: Juice
 var sfx: Sfx
 var fishing_hud: FishingHud
 var status_lamps: StatusLamps  # set by main; world tags keep clear of its lamps
+var panel_roots: PackedStringArray = ["res://scripts/ui", "res://scripts/features"]  # where the HUD finds its panels; a test adds a folder of its own before the HUD enters the tree
+var _rows := {}  # panel script -> its row with every field of PANEL_SHAPE, in draw order once the HUD is ready
+var _panels: Array[Control] = []  # the panels built so far
+var _toggles := {}  # each panel with a `toggle` -> that input action
+var _closers: Array[Control] = []  # the panels with a `closes_on`, the highest `cancel_order` first
 
 
-## The full help text with player 1's keys; the smelter line is built from the building data so its cost never goes stale.
+## Lists `script`, a panel with a `HUD_PANEL` row, for this HUD to build. Call it before the HUD enters the tree.
+func add_panel(script: Script) -> void:
+	var row: Dictionary = script.get_script_constant_map().HUD_PANEL
+	assert(PANEL_SHAPE.has_all(row.keys()), "%s: HUD_PANEL has a field PANEL_SHAPE does not know" % script.resource_path)
+	_rows[script] = PANEL_SHAPE.merged({"cancel_order": row.get("order", PANEL_SHAPE.order)}, true).merged(row, true)
+
+
+## Lists every panel below `panel_roots` and puts the list in draw order. Panels of one `order` keep the order of their
+## paths, after those `add_panel` got.
+func _find_panels() -> void:
+	for script in DeclaredScripts.with_constant(&"HUD_PANEL", panel_roots):
+		add_panel(script)
+	var places: Array[Array] = []
+	for script: Script in _rows:
+		places.append([_rows[script].order, places.size(), script])
+	places.sort()
+	var sorted := {}
+	for place in places:
+		sorted[place[2]] = _rows[place[2]]
+	_rows = sorted
+
+
+## The help screen as plain text, with player 1's keys.
 func help_text() -> String:
-	return InputSetup.with_keys(HELP_HEAD + _smelter_help_line() + "\n" + HELP_TAIL)
+	return HelpPanel.text()
 
 
 func badge_text() -> String:
@@ -132,20 +194,13 @@ func badge_text() -> String:
 ## Keeps the help panel and the badge naming the keys bound now.
 func _update_key_texts() -> void:
 	if _help.visible:
-		_help.text = help_text()
+		_help.refresh()
 	var text := badge_text()
 	if text == _badge_text:
 		return
 	_badge_text = text
 	_badge_canvas.queue_redraw()
-	top_bar.right_clear = -log_badge_rect(0.0).position.x  # a zero-width view gives the badge's distance from the right edge
 	_place_event_chip()
-
-
-## "Smelter: B, Make group  15 Rock + 5 Iron ore", from the smelter definition.
-func _smelter_help_line() -> String:
-	var cat := Buildings.category_of("smelter")
-	return "Smelter: {build}, %s group  %s" % [Buildings.CATEGORY_NAMES[cat], Buildings.list_text(Buildings.cost_of("smelter"))]
 
 
 func _ready() -> void:
@@ -153,15 +208,12 @@ func _ready() -> void:
 	icons.name = "ModelIcons"
 	add_child(icons)
 	icons.request_all()  # rendered a few per frame in the background, ready before the first B
+	_build_pause_backdrop()  # first, so the HUD draws over it
 	_bar_canvas = _add_canvas(_draw_bars)
 	_panel = _add_canvas(_draw_panel)
+	add_child(machine_tags)
+	add_child(upgrade_cards)  # over the name tags, under the menus and dialogs
 	_badge_canvas = _add_canvas(_draw_help_badge)
-	hotbar = QuickHotbar.new()
-	hotbar.icons = icons
-	add_child(hotbar)
-	top_bar = TopBar.new()
-	top_bar.name = "TopBar"
-	add_child(top_bar)
 	_build_pause_banner()
 	_build_creative_label()
 	_big_label = Label.new()
@@ -174,52 +226,93 @@ func _ready() -> void:
 	_big_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_big_label.add_theme_constant_override("outline_size", 8)
 	_big_label.modulate.a = 0.0
-	add_child(_big_label)
+	_place(_big_label, ORDER_NOTICES)
 	# Instructions stay hidden; a small hint tells how to open them.
-	_help = Label.new()
-	_help.position = Vector2(16, 52)
+	_help = HelpPanel.new()
 	_help.visible = false
-	_help.add_theme_font_size_override("font_size", 15)
-	_help.add_theme_color_override("font_color", Color(0.92, 0.97, 0.98, 0.9))
-	_help.add_theme_stylebox_override("normal", _glass(8, 0.6))
-	add_child(_help)
+	_place(_help, ORDER_NOTICES)
 	_build_weather_chips()
+	_find_panels()
+	_build_panels("start")
 	_update_key_texts()
-	alert_strip = AlertStrip.new()
-	alert_strip.message.connect(show_message)
-	add_child(alert_strip)
-	settler_card = SettlerCard.new()
-	settler_card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	settler_card.position = Vector2(CARD_MARGIN, CARD_TOP)
-	settler_card.accepted.connect(_on_card_accepted)
-	settler_card.waited.connect(_on_card_waited)
-	add_child(settler_card)
-	name_dialog = NameDialog.new()
-	name_dialog.set_anchors_preset(Control.PRESET_CENTER)
-	name_dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	name_dialog.grow_vertical = Control.GROW_DIRECTION_BOTH
-	add_child(name_dialog)
-	deposit_list = DepositList.new()
-	add_child(deposit_list)
-	pinned_panel = PinnedRecipesPanel.new()
-	pinned_panel.deposit_list = deposit_list
-	add_child(pinned_panel)
-	work_panel = WorkPanel.new()
-	add_child(work_panel)
-	fishing_hud = FishingHud.new()
-	add_child(fishing_hud)
-	minimap = Minimap.new()
-	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	minimap.position = Vector2(-Minimap.FRAME_PX - Minimap.MARGIN_PX, -Minimap.FRAME_PX - Minimap.MARGIN_PX)
-	add_child(minimap)
-	world_map = WorldMap.new()
-	world_map.set_anchors_preset(Control.PRESET_CENTER)
-	world_map.position = Vector2(-WorldMap.PANEL_SIZE.x * 0.5, -WorldMap.PANEL_SIZE.y * 0.5 + 32.0)
-	world_map.pins_changed.connect(func(p_pins: Array[Dictionary]) -> void:
-		if minimap != null:
-			minimap.set_pins(p_pins)
-	)
-	add_child(world_map)
+
+
+## Adds `node` at `order` in the draw order: over the children placed at that `order` or a lower one, under the rest.
+## A child added without an order keeps the place it was added at.
+func _place(node: Node, order: int) -> void:
+	node.set_meta(ORDER_META, order)
+	add_child(node)
+	for child in get_children():
+		if int(child.get_meta(ORDER_META, order)) > order:
+			move_child(node, child.get_index())
+			return
+
+
+## Builds the listed panels whose row says `when`, which waited for `what`, then links them as their rows say.
+func _build_panels(when: String, what: Object = null) -> void:
+	var built: Array[Control] = []
+	for script: Script in _rows:
+		var row: Dictionary = _rows[script]
+		if row.when != when:
+			continue
+		var panel: Control = script.new()
+		var anchor: Control.LayoutPreset = row.anchor
+		var order: int = row.order
+		panel.name = "%s%d" % [row.name, (what as Player).player_index] if when == "player" else str(row.name)
+		panel.set_anchors_preset(anchor)
+		panel.position = row.at
+		if row.takes != "":
+			panel.call(str(row.takes), what)
+		_place(panel, order)
+		set(str(row.name).to_snake_case(), panel)
+		built.append(panel)
+	for panel in built:  # once all are in the tree, so a row can name a panel listed after its own
+		var row: Dictionary = _rows[panel.get_script()]
+		for field: String in row.gets:
+			panel.set(field, get_node(str(row.gets[field])))
+		for sent: String in row.sends:
+			var to: String = row.sends[sent]
+			panel.connect(sent, Callable(_owner_of(to), to.get_slice(".", 1)))
+		for to: String in row.gives:
+			var holder := _owner_of(to)
+			var field := to.get_slice(".", 1)
+			var held: Variant = holder.get(field)
+			if held is Array:
+				(held as Array).append(panel)
+			else:
+				holder.set(field, panel)
+	for p in players:  # who joined before these panels were built
+		_call_panels(built, "each_player", [p])
+	if not players.is_empty() and players[0].world != null:
+		_call_panels(built, "first_player", [players[0].world, players[0]])
+	_panels.append_array(built)
+	for panel in built:
+		var row: Dictionary = _rows[panel.get_script()]
+		if row.toggle != "":
+			_toggles[panel] = row.toggle
+		if row.closes_on != "":
+			_closers.append(panel)
+	_closers.sort_custom(_closes_before)
+
+
+## Whether a cancel closes `a` before `b`: by `cancel_order`, and at the same one the panel drawn on top.
+func _closes_before(a: Control, b: Control) -> bool:
+	var at_a: int = _rows[a.get_script()].cancel_order
+	var at_b: int = _rows[b.get_script()].cancel_order
+	return at_a > at_b if at_a != at_b else a.get_index() > b.get_index()
+
+
+## Who has the member a row names: the HUD for "member", its child for "Child.member".
+func _owner_of(member: String) -> Node:
+	return get_node(member.get_slice(".", 0)) if "." in member else self
+
+
+## Calls, on each of `panels` whose row names a method under `field`, that method with `args`.
+func _call_panels(panels: Array[Control], field: String, args: Array) -> void:
+	for panel in panels:
+		var method: String = _rows[panel.get_script()][field]
+		if method != "":
+			panel.callv(method, args)
 
 
 ## A full-screen control that `draw` paints and the mouse passes through.
@@ -282,12 +375,76 @@ func pause_banner_text() -> String:
 	return _pause_label.text
 
 
+func _build_pause_backdrop() -> void:
+	pause_backdrop = ColorRect.new()
+	pause_backdrop.name = "PauseBackdrop"
+	pause_backdrop.visible = false
+	pause_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shade := ShaderMaterial.new()
+	shade.shader = PAUSE_SHADER
+	shade.set_shader_parameter("centre_shade", MenuTheme.PAUSE_SHADE_CENTRE)
+	shade.set_shader_parameter("edge_shade", MenuTheme.PAUSE_SHADE_EDGE)
+	pause_backdrop.material = shade
+	_build_pause_card()
+	add_child(pause_backdrop)
+
+
+func _build_pause_card() -> void:
+	pause_card = GlassPanel.new()
+	pause_card.name = "PauseCard"
+	pause_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var margins := StyleBoxEmpty.new()  # GlassPanel paints the panel itself
+	margins.set_content_margin_all(UiSpace.L)
+	margins.content_margin_left = UiSpace.L * 2
+	margins.content_margin_right = UiSpace.L * 2
+	pause_card.add_theme_stylebox_override("panel", margins)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", UiSpace.S)
+	pause_card.add_child(rows)
+	var title := MenuTheme.title_row("GAME PAUSED", PAUSE_TITLE_FONT, MenuTheme.SUN, MenuTheme.BADGE_RADIUS)
+	title.alignment = BoxContainer.ALIGNMENT_CENTER
+	rows.add_child(title)
+	var hint := HBoxContainer.new()
+	hint.alignment = BoxContainer.ALIGNMENT_CENTER
+	hint.add_theme_constant_override("separation", UiSpace.S)
+	rows.add_child(hint)
+	hint.add_child(MenuTheme.label("Press", PAUSE_HINT_FONT, MenuTheme.DIM))
+	_pause_key = MenuTheme.label("", PAUSE_HINT_FONT, MenuTheme.SUN, 2, 0.6)
+	var cap := StyleBoxFlat.new()
+	cap.draw_center = false
+	cap.border_color = Color(MenuTheme.SUN, 0.65)
+	cap.set_border_width_all(1)
+	cap.border_width_bottom = 3
+	cap.set_corner_radius_all(PAUSE_KEY_RADIUS)
+	cap.content_margin_left = UiSpace.S
+	cap.content_margin_right = UiSpace.S
+	_pause_key.add_theme_stylebox_override("normal", cap)
+	hint.add_child(_pause_key)
+	hint.add_child(MenuTheme.label("to resume", PAUSE_HINT_FONT, MenuTheme.DIM))
+	for row: Control in [rows, title, hint]:
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_backdrop.add_child(pause_card)
+
+
+## Centres the pause card, below the goal line and the event banner when they reach that far down.
+func _place_pause_card() -> void:
+	_pause_key.text = InputSetup.key_name("game_pause")
+	var sz: Vector2 = pause_card.get_combined_minimum_size()
+	pause_card.size = sz
+	var view: Vector2 = _panel.get_viewport_rect().size
+	var top := maxf(view.y * PAUSE_CARD_AT, _below_goal((view.x - sz.x) * 0.5, sz.x))
+	if pause_banner.visible:
+		top = maxf(top, pause_banner.position.y + pause_banner.size.y + UiSpace.M)
+	pause_card.position = Vector2((view.x - sz.x) * 0.5, top)
+
+
 func _build_pause_banner() -> void:
 	pause_banner = PanelContainer.new()
 	pause_banner.name = "PauseBanner"
 	pause_banner.visible = false
 	pause_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _glass(10, 0.9, Color(MenuTheme.SUN, 0.65))
+	var style: StyleBoxFlat = _glass(UiSpace.RADIUS_HUD, 0.9, Color(MenuTheme.SUN, 0.65))
 	style.content_margin_left = UiSpace.M
 	style.content_margin_right = UiSpace.M
 	style.content_margin_top = UiSpace.S
@@ -308,50 +465,50 @@ func _build_pause_banner() -> void:
 	_pause_hint.add_theme_font_size_override("font_size", PAUSE_BANNER_HINT_FONT)
 	_pause_hint.add_theme_color_override("font_color", Color(MenuTheme.TEXT, 0.78))
 	row.add_child(_pause_hint)
-	add_child(pause_banner)
+	_place(pause_banner, ORDER_NOTICES)
 
 
 func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
+	pause_backdrop.visible = GameClock.is_paused() and not GameSession.menu_open
 	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
 	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
-	if not show_banner:
-		return
+	if show_banner:
+		_place_pause_banner()
+	if pause_backdrop.visible:
+		_place_pause_card()
+
+
+func _place_pause_banner() -> void:
 	_pause_label.text = "Paused: %s" % GameClock.pause_reason if GameClock.is_event_paused() else "Paused by %s" % GameClock.paused_by
 	var sz: Vector2 = pause_banner.get_combined_minimum_size()
 	pause_banner.size = sz
 	var view: Vector2 = _panel.get_viewport_rect().size
-	var goal_end := goal_overlay.bottom() + HUD_GAP if goal_overlay != null else 0.0
-	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, goal_end))
+	pause_banner.position = Vector2((view.x - sz.x) * 0.5, maxf(PAUSE_BANNER_Y, _below_goal((view.x - sz.x) * 0.5, sz.x)))
 
 
-## The "Creative" tag in the top-left corner, above the alert strip.
+## The first free y for something centred at `x`, `width` wide: clear of the goal line, or of the tutorial's lesson
+## panel that takes its place, and of the chapter title.
+func _below_goal(x: float, width: float) -> float:
+	var end := goal_overlay.clear_y(x, x + width) if goal_overlay != null else 0.0
+	if tutorial_panel != null and x < tutorial_panel.position.x + tutorial_panel.size.x:
+		end = maxf(end, tutorial_panel.position.y + tutorial_panel.size.y)
+	return end + HUD_GAP
+
+
+## The "Creative" tag, left of the help badge.
 func _build_creative_label() -> void:
 	creative_label = _outlined_label()
 	creative_label.text = "Creative"
-	creative_label.position = Vector2(BADGE_MARGIN, TopBar.TOP)
-	creative_label.add_theme_stylebox_override("normal", _glass(8, 0.75, MenuTheme.SUN))
+	creative_label.add_theme_stylebox_override("normal", _glass(UiSpace.RADIUS_HUD, 0.75, MenuTheme.SUN))
 	creative_label.visible = false
-	add_child(creative_label)
+	_place(creative_label, ORDER_NOTICES)
 
 
 ## Compact weather event icon button under the help badge; clicking reopens the last EventDialog (#442).
 func _build_weather_chips() -> void:
-	event_dialog = EventDialog.new()
-	event_dialog.name = "EventDialog"
-	event_dialog.set_anchors_preset(Control.PRESET_CENTER)
-	event_dialog.position = Vector2(-EventDialog.WIDTH * 0.5, -110.0)
-	add_child(event_dialog)
-	recipe_book = RecipeBook.new()
-	recipe_book.set_anchors_preset(Control.PRESET_CENTER)
-	recipe_book.position = -RecipeBook.PANEL_SIZE * 0.5
-	recipe_book.pins_changed.connect(func() -> void:
-		if pinned_panel != null:
-			pinned_panel.refresh()
-	)
-	add_child(recipe_book)
 	_event_chip = Button.new()
 	_event_chip.name = "LastEventChip"
 	_event_chip.text = "●"
@@ -359,11 +516,10 @@ func _build_weather_chips() -> void:
 	_event_chip.focus_mode = Control.FOCUS_NONE
 	_style_event_chip()
 	_event_chip.pressed.connect(func() -> void: event_dialog.reopen_last())
-	add_child(_event_chip)
+	_place(_event_chip, ORDER_CHIPS)
 	_forecast_chip = Button.new()
 	_forecast_chip.name = "WeatherForecastChip"
 	_forecast_chip.focus_mode = Control.FOCUS_NONE
-	# The world cluster is its background; only the pointer lights it up.
 	_forecast_chip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_forecast_chip.add_theme_stylebox_override("hover", _glass(FORECAST_HOVER_RADIUS, 0.4))
 	_forecast_chip.add_theme_stylebox_override("pressed", _glass(FORECAST_HOVER_RADIUS, 0.7))
@@ -372,7 +528,7 @@ func _build_weather_chips() -> void:
 			players[0].log_open = true
 	)
 	_forecast_chip.draw.connect(_draw_forecast_chip)
-	add_child(_forecast_chip)
+	_place(_forecast_chip, ORDER_CHIPS)
 	_build_speed_chip()
 	if not GameClock.speed_changed.is_connected(_on_speed_changed):
 		GameClock.speed_changed.connect(_on_speed_changed)
@@ -422,14 +578,14 @@ func _build_speed_chip() -> void:
 	speed_chip = PanelContainer.new()
 	speed_chip.name = "SpeedChip"
 	speed_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # it sits in the world cluster's glass
+	speed_chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # it sits on the status block
 	_speed_label = Label.new()
 	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_speed_label.add_theme_font_size_override("font_size", SPEED_CHIP_FONT)
 	speed_chip.add_child(_speed_label)
-	add_child(speed_chip)
+	_place(speed_chip, ORDER_CHIPS)
 	_apply_speed_chip_visual()
 
 
@@ -483,8 +639,8 @@ func _update_weather() -> void:
 			_event_chip.text = str(event_dialog.last_event.get("icon", "●"))
 			_event_chip.tooltip_text = str(event_dialog.last_event.get("title", "Last event"))
 	_update_forecast()
-	_place_on(_forecast_chip, top_bar.forecast_rect())
-	_place_on(speed_chip, top_bar.speed_rect())
+	_place_on(_forecast_chip, status_block.forecast_rect())
+	_place_on(speed_chip, status_block.speed_rect())
 
 
 ## The forecast chip's days and hover text, worked out again only when something they depend on changed.
@@ -493,7 +649,7 @@ func _update_forecast() -> void:
 	if inputs == _forecast_for:
 		return
 	_forecast_for = inputs
-	_forecast_days = Weather.forecast(GameClock.day_number(), TopBar.FORECAST_DAYS)
+	_forecast_days = Weather.forecast(GameClock.day_number(), StatusBlock.FORECAST_DAYS)
 	var tips: Array[String] = []
 	for entry in _forecast_days:
 		tips.append(Weather.forecast_tooltip(entry))
@@ -512,7 +668,7 @@ func _draw_forecast_chip() -> void:
 		var entry: Dictionary = _forecast_days[i] if i < _forecast_days.size() else {}
 		var id := str(entry.get("primary_id", ""))
 		var c := Vector2.ZERO  # the icon is drawn round the origin, which the transform puts in its slot
-		var at := Vector2((i + 0.5) * TopBar.FORECAST_SLOT_W, _forecast_chip.size.y * 0.5)
+		var at := Vector2((i + 0.5) * StatusBlock.FORECAST_SLOT_W, _forecast_chip.size.y * 0.5)
 		_forecast_chip.draw_set_transform(at, 0.0, Vector2.ONE * FORECAST_ICON_SCALE)
 		match id:
 			"dust_storm":
@@ -555,27 +711,8 @@ func _draw_forecast_chip() -> void:
 
 ## Connects the colony log: the goal line, the toasts and the L panel (player 1 must exist).
 func set_goals(tracker: GoalTracker) -> void:
-	goal_overlay = GoalOverlay.new()
-	goal_overlay.top_bar = top_bar
-	goal_overlay.set_tracker(tracker)
-	add_child(goal_overlay)
-	colony_log = ColonyLog.new()
-	colony_log.player = players[0]
-	colony_log.set_tracker(tracker)
-	add_child(colony_log)
-	mailbox_dialog = MailboxDialog.new()
-	mailbox_dialog.name = "MailboxDialog"
-	mailbox_dialog.setup(players[0], tracker.world)
-	add_child(mailbox_dialog)
-	trade_dialog = TradeDialog.new()
-	trade_dialog.name = "TradeDialog"
-	trade_dialog.players = players
-	trade_dialog.world = tracker.world
-	trade_dialog.icons = icons
-	add_child(trade_dialog)
-	deposit_list.colony_log = colony_log
-	if pinned_panel != null:
-		pinned_panel.colony_log = colony_log
+	_build_panels("goals", tracker)
+	goal_overlay.help_panel = _help
 	tracker.goal_done.connect(_on_goal_done)
 	tracker.medal_earned.connect(_on_medal_earned)
 	tracker.world.colony.milestones.reached.connect(_on_milestone_reached)
@@ -583,9 +720,7 @@ func set_goals(tracker: GoalTracker) -> void:
 
 ## Connects the statistics panel (the G panel).
 func set_stats(stats: Stats) -> void:
-	stats_panel = StatsPanel.new()
-	stats_panel.set_stats(stats)
-	add_child(stats_panel)
+	_build_panels("stats", stats)
 
 
 func _on_goal_done(g: Dictionary, _reward: Dictionary) -> void:
@@ -617,12 +752,9 @@ func _connect_colony(colony: Colony) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if work_panel.visible and (event.is_action_pressed("cancel") or event.is_action_pressed("p1_cancel")):
-		work_panel.close()
-		get_viewport().set_input_as_handled()
-		return
-	if settler_card.visible and event.is_action_pressed("cancel"):
-		settler_card.close()
+	var closing := _closed_by(event)
+	if closing != null:
+		closing.call("close")
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not players.is_empty() and players[0].world != null:
@@ -632,40 +764,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			var s := world.colony.settler_at(CameraRig.mouse_cell(cam, world, event.position, players[0].global_position))
 			if s != null:
 				show_settler(s)
-	if world_map != null and world_map.is_open and event.is_action_pressed("p1_cancel"):
-		world_map.close()
-		get_viewport().set_input_as_handled()
-		return
-	if recipe_book != null and recipe_book.is_open and event.is_action_pressed("p1_cancel"):
-		recipe_book.close()
-		get_viewport().set_input_as_handled()
-		return
 	if GameSession.typing:
 		return
-	if world_map != null and not GameSession.menu_open and event.is_action_pressed("toggle_world_map"):
-		var tex: ImageTexture = minimap.texture if minimap != null else null
-		if not players.is_empty():
-			world_map.toggle(players[0].world, players[0], tex)
-			get_viewport().set_input_as_handled()
+	if not GameSession.menu_open:
+		for panel: Control in _toggles:
+			if event.is_action_pressed(_toggles[panel]):
+				panel.call("toggle")
+				get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_help"):
 		_help.visible = not _help.visible
 		_update_key_texts()
-	if recipe_book != null and not GameSession.menu_open and event.is_action_pressed("toggle_recipe_book"):
-		var seen: Dictionary = players[0].world.seen_items if not players.is_empty() and players[0].world != null else {}
-		recipe_book.toggle(seen)
-		get_viewport().set_input_as_handled()
-	if stats_panel != null and not GameSession.menu_open:
-		if event.is_action_pressed("toggle_stats"):
-			stats_panel.toggle()
-			get_viewport().set_input_as_handled()
-		elif stats_panel.is_open() and event.is_action_pressed("p1_cancel"):
-			stats_panel.close()
-			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("toggle_names"):
 		GameSettings.always_names = not GameSettings.always_names
 		GameSettings.save()
 		_near_age = 1.0e9
 		show_message("Names always shown" if GameSettings.always_names else "Names shown on hover")
+
+
+## The open panels that a cancel closes, the one it closes first in front.
+func cancellable_panels() -> Array[Control]:
+	return _closers.filter(func(panel: Control) -> bool: return panel.visible)
+
+
+## The panel `event` closes, or null.
+func _closed_by(event: InputEvent) -> Control:
+	var in_menu := GameSession.typing or GameSession.menu_open
+	for panel in _closers:
+		if panel.visible:
+			var row: Dictionary = _rows[panel.get_script()]
+			if (row.closes_in_menus or not in_menu) and event.is_action_pressed(row.closes_on) \
+					and not (row.yields_to_players and _player_cancels()):
+				return panel
+	return null
+
+
+func _player_cancels() -> bool:
+	return get_tree().get_nodes_in_group("players").any(func(p: Player) -> bool: return p.has_own_cancel())
 
 
 func _outlined_label() -> Label:
@@ -677,27 +811,14 @@ func _outlined_label() -> Label:
 
 
 func add_player(p: Player) -> void:
+	_build_panels("player", p)  # before `p` is in `players`, or their own panels would hear of them twice
 	players.append(p)
 	p.message.connect(show_message)
-	var bar := InventoryBar.new()
-	bar.player = p
-	bar.gear_first = players.size() > 1
-	bar.name = "InventoryBar%d" % p.player_index
-	bars.append(bar)
-	add_child(bar)
-	add_child(RemoveDialog.new(p))
 	p.settler_card_requested.connect(show_settler)
-	p.name_requested.connect(func(b: Building) -> void: name_dialog.open(p, b))
-	fishing_hud.add_player(p)
+	_call_panels(_panels, "each_player", [p])
 	if players.size() == 1 and p.world != null:
 		_connect_colony(p.world.colony)
-		deposit_list.world = p.world
-		if pinned_panel != null:
-			pinned_panel.player = p
-			pinned_panel.world = p.world
-			pinned_panel.refresh()
-		if minimap != null:
-			minimap.bind(p.world, p)
+		_call_panels(_panels, "first_player", [p.world, p])
 		sfx = Sfx.new()
 		sfx.name = "Sfx"
 		sfx.world = p.world
@@ -710,37 +831,6 @@ func add_player(p: Player) -> void:
 	_info_target.append(null)
 	_info_time.append(0.0)
 	_info_text.append("")
-	var menu := BuildMenu.new()
-	menu.player = p
-	menu.icons = icons
-	menu.name = "BuildMenu%d" % p.player_index
-	add_child(menu)
-	p.menu = menu
-	menus.append(menu)
-	alert_strip.menus.append(menu)
-	deposit_list.menus.append(menu)
-	if pinned_panel != null:
-		pinned_panel.menus.append(menu)
-
-
-## Takes a player who left the run (local co-op) off the HUD: their inventory bar, build dock and toasts.
-func remove_player(p: Player) -> void:
-	var i := players.find(p)
-	if i < 0:
-		return
-	players.remove_at(i)
-	bars[i].queue_free()
-	bars.remove_at(i)
-	alert_strip.menus.erase(menus[i])
-	deposit_list.menus.erase(menus[i])
-	if pinned_panel != null:
-		pinned_panel.menus.erase(menus[i])
-	menus[i].queue_free()
-	menus.remove_at(i)
-	fishing_hud.players.erase(p)
-	_info_target.remove_at(i)
-	_info_time.remove_at(i)
-	_info_text.remove_at(i)
 
 
 ## A short toast near the bottom of the screen.
@@ -769,6 +859,9 @@ func show_big(text: String) -> void:
 func _process(delta: float) -> void:
 	# Not set in _ready: main picks a loaded run's rules after the HUD is ready.
 	creative_label.visible = GameRules.is_creative(GameSession.rules)
+	if creative_label.visible:
+		var badge := log_badge_rect(_panel.get_viewport_rect().size.x)
+		creative_label.position = Vector2(badge.position.x - creative_label.size.x - HUD_GAP, badge.position.y)
 	_near_age += delta
 	_big_time -= delta
 	_big_label.modulate.a = clampf(_big_time, 0.0, 1.0)
@@ -777,16 +870,19 @@ func _process(delta: float) -> void:
 		show_big(SignalSpire.MESSAGE)
 	_msg_time -= delta
 	if not players.is_empty() and players[0].world:
-		top_bar.grid = players[0].world.power
-		top_bar.focus = players[0].world.building_at(players[0].target_cell)
+		status_block.grid = players[0].world.power
+		status_block.focus = players[0].world.building_at(players[0].target_cell)
 	_update_weather()
 	_update_speed_chip(delta)
 	_update_pause_banner()
-	if alert_strip != null and alert_strip.world == null and not players.is_empty():  # a bare HUD in a test has no strip
-		alert_strip.world = players[0].world
 	_update_status_toasts(delta)
+	upgrade_cards.update(get_viewport().get_camera_3d(), players, icons)
+	machine_tags.update(get_viewport().get_camera_3d(), players, icons)
+	if status_lamps != null:
+		status_lamps.leave_to_tags(machine_tags.buildings())
 	_update_key_texts()
 	_fit_bars(_panel.get_viewport_rect().size)
+	_fit_building_panels(_panel.get_viewport_rect().size)
 	var looks := _bar_looks()
 	if looks != _drawn_bars:
 		_drawn_bars = looks
@@ -794,43 +890,56 @@ func _process(delta: float) -> void:
 	_panel.queue_redraw()
 
 
-## Sizes the inventory bars to a `view` of the screen, clear of the minimap. Player 1's hotbar sits right of their
-## bar, or above it when the bars cannot fit beside it even wrapped. Later players are sized first: player 1 gets
-## what they and the hotbar leave.
+## Sizes the inventory bar to a `view` of the screen, clear of the minimap. The hotbar sits right of the bar, or above
+## it when the bar cannot fit beside it even wrapped.
 func _fit_bars(view: Vector2) -> void:
 	if players.is_empty():  # nobody to fit; a test empties the list while the bars still exist
 		return
 	var span := _bar_span(view)
-	var room := span.y - span.x - InventoryBar.GAP * (bars.size() - 1)
+	var bar := bars[0]
 	var hotbar_size := QuickHotbar.frame_size(Player.HOTBAR_SIZE)
+	var room := span.y - span.x
 	var beside := hotbar_size.x + InventoryBar.GAP
-	var share := (room - beside) / bars.size()
-	var hotbar_above := bars.any(func(b: InventoryBar) -> bool: return b.narrowest_width() > share)
-	if hotbar_above:
-		beside = 0.0
-		share = room / bars.size()
-	var left_over := room - beside
-	for i in range(1, bars.size()):
-		bars[i].fit(view.y, span.y, share)
-		left_over -= bars[i].size.x
-	bars[0].fit(view.y, span.x, left_over)
+	var hotbar_above := bar.narrowest_width() > room - beside
+	bar.fit(view.y, span.x, room if hotbar_above else room - beside)
 	hotbar.player = players[0]
-	hotbar.left = bars[0].position.x if hotbar_above else bars[0].position.x + bars[0].size.x + InventoryBar.GAP
-	hotbar.bottom = bars[0].position.y - InventoryBar.GAP if hotbar_above else view.y - (InventoryBar.EDGE - InventoryBar.PAD)
-	var top := hotbar.bottom - hotbar_size.y if hotbar_above else view.y
-	for bar in bars:
-		top = minf(top, bar.position.y)
-	_bar_clearance = maxf(BuildMenu.BOTTOM, view.y - top + InventoryBar.GAP)
-	for menu in menus:
-		menu.bottom = _bar_clearance
+	hotbar.left = bar.position.x if hotbar_above else bar.position.x + bar.size.x + InventoryBar.GAP
+	hotbar.bottom = bar.position.y - InventoryBar.GAP if hotbar_above else view.y - (InventoryBar.EDGE - InventoryBar.PAD)
+	var top := minf(hotbar.bottom - hotbar_size.y if hotbar_above else view.y, bar.position.y)
+	_bar_clearance = maxf(MIN_BAR_CLEARANCE, view.y - top + InventoryBar.GAP)
+	_fit_build_bars(span)
+
+
+## Stands an open building panel between the goal line and the bottom bars, and the settler card beside it.
+func _fit_building_panels(view: Vector2) -> void:
+	var card_x := SettlerCard.MARGIN
+	for panel in building_panels:
+		var bar := bars[building_panels.find(panel)]
+		panel.fit(bar, _below_goal(bar.position.x, BuildingPanel.WIDTH), view.y - _bar_clearance, view.x)
+		if panel.visible:
+			card_x = panel.get_rect().end.x + SettlerCard.MARGIN
+	settler_card.position.x = card_x
+
+
+## An open build bar stands in for the bag bar and the hotbar, and gets the whole `span`.
+func _fit_build_bars(span: Vector2) -> void:
+	var any_open := false
+	for i in menus.size():
+		bars[i].visible = not menus[i].is_showing()
+		any_open = any_open or not bars[i].visible
+		menus[i].room = span
+	hotbar.is_covered = any_open
 
 
 ## The left (x) and right (y) limits of the bottom bars on a `view`: the screen margins, cut short by the minimap
-## when it is shown in the bottom half.
+## when it is shown in the bottom half, or by the status block when there is no minimap.
 func _bar_span(view: Vector2) -> Vector2:
 	var margin := InventoryBar.EDGE - InventoryBar.PAD
 	var span := Vector2(margin, view.x - margin)
 	if minimap == null or not minimap.visible:
+		# The status block then has the bottom-right corner by itself.
+		if status_block != null and status_block.visible:
+			span.y = minf(span.y, view.x - Minimap.MARGIN_PX - StatusBlock.WIDTH - InventoryBar.GAP)
 		return span
 	var map := minimap_rect(view)
 	if map.get_center().y < view.y * 0.5:
@@ -856,7 +965,7 @@ func _update_status_toasts(delta: float) -> void:
 		var b: Building = null
 		if p.world != null and p.build_state == Player.BuildState.NONE:
 			b = p.world.building_at(p.target_cell)
-		if b == null:
+		if b == null or b is Machine or b is Drill or p.panel_building != null:  # these have a MachineTag
 			_info_target[i] = null
 			_info_time[i] = 0.0
 			continue
@@ -873,14 +982,14 @@ func _placing_text(p: Player) -> String:
 	if p.world == null:
 		return ""
 	if p.build_state == Player.BuildState.PAINTING:
-		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel", p) % [
+		return InputSetup.with_keys("Painting %s   {use} or click paint   Shift+click paint all of type   {undo} undo   {cancel} cancel") % [
 			ModelLoader.paint_name(p.paint_color)]
 	if p.build_state == Player.BuildState.PASTING:
-		return InputSetup.with_keys("Pasting %d buildings   {rotate} turn   {use} or click place   {cancel} cancel\nCost: %s", p) % [
+		return InputSetup.with_keys("Pasting %d buildings   {rotate} turn   {use} or click place   {cancel} cancel\nCost: %s") % [
 			p.paste_pieces.size(), Buildings.list_text(Blueprint.layout_cost(p.paste_pieces))]
 	if p.build_state != Player.BuildState.PLACING:
 		return ""
-	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s", p) % [
+	return InputSetup.with_keys("Placing %s   {rotate} rotate   {use} or click place   {demolish} remove   {cancel} cancel\nCost: %s") % [
 		Buildings.def(p.placing_id).name, Buildings.cost_text(p.placing_id, p.inventory, p.count_sources())]
 
 
@@ -904,9 +1013,6 @@ func _glass(radius: int, alpha: float, border := Color(0.55, 0.85, 0.95, 0.25)) 
 func _draw_panel() -> void:
 	var view := _panel.get_viewport_rect().size
 	var mouse := _panel.get_local_mouse_position()
-	for pi in players.size():
-		if players[pi].panel_machine != null:
-			_draw_machine_panel(players[pi], pi, view)
 	_draw_world_overlays(mouse)
 	_draw_toasts(view)
 	for bar in bars:
@@ -919,9 +1025,14 @@ func _bar_looks() -> Array:
 	var out := []
 	for bar in bars:
 		var p := bar.player
-		out.append([p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
-			bar.position, bar.slot_size, bar.rows, bar.columns, bar.gear_first, _sort_hovered(bar, mouse)])
+		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
+			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse), _focused_slot(p)])
 	return out
+
+
+## The bag slot that has the focus of the open building panel, BuildingPanel.NO_SLOT when none has.
+func _focused_slot(p: Player) -> int:
+	return p.building_panel.focused_slot if p.building_panel != null else BuildingPanel.NO_SLOT
 
 
 func _sort_hovered(bar: InventoryBar, mouse: Vector2) -> bool:
@@ -931,19 +1042,22 @@ func _sort_hovered(bar: InventoryBar, mouse: Vector2) -> bool:
 func _draw_bars() -> void:
 	var mouse := _bar_canvas.get_local_mouse_position()
 	for bar in bars:
-		_draw_inventory(bar, ThemeDB.fallback_font, mouse)
+		if bar.visible:
+			_draw_inventory(bar, ThemeDB.fallback_font, mouse)
 
 
 ## One player's inventory slots and gear slots, where `bar` says they are.
 func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 	var p := bar.player
-	var frame_style := _glass(12, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
+	var frame_style := _glass(UiSpace.RADIUS_HUD, 0.55, p.accent_color * Color(1, 1, 1, 0.35))
 	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.inventory_frame()))
 	_bar_canvas.draw_style_box(frame_style, _on_screen(bar, bar.gear_frame()))
 	for i in p.inventory.slots.size():
 		var r := _on_screen(bar, bar.slot_rect(i))
 		var s = p.inventory.slots[i]
 		_draw_slot(r, p.accent_color, s != null)
+		if i == _focused_slot(p):
+			MenuTheme.draw_rounded_outline(_bar_canvas, r, UiSpace.RADIUS_CONTROL, MenuTheme.SUN, PanelButton.FOCUS_WIDTH)
 		if s == null:
 			continue
 		var icon_at := ModelIcons.icon_rect(r)
@@ -973,7 +1087,7 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 
 ## The tag over the hovered slot of `bar`: its name, and under it the story of a gear piece or item.
 func _draw_hover(bar: InventoryBar, mouse: Vector2, view: Vector2) -> void:
-	if not bar.get_rect().has_point(mouse):
+	if not bar.visible or not bar.get_rect().has_point(mouse):
 		return
 	var title := bar.hover_text(mouse - bar.position)
 	if title == "":
@@ -1004,7 +1118,7 @@ func _overlay_base(view: Vector2) -> float:
 	var base := view.y - _bar_clearance
 	for m in menus:
 		if m.visible:
-			base = minf(base, view.y - m.bottom - m.dock_height() - TOAST_GAP)
+			base = minf(base, view.y - BuildMenu.MARGIN - m.dock_height() - TOAST_GAP)
 	return base
 
 
@@ -1017,7 +1131,7 @@ func _on_screen(bar: InventoryBar, rect: Rect2) -> Rect2:
 func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 	var slot := StyleBoxFlat.new()
 	slot.bg_color = Color(0.11, 0.15, 0.19, 0.92) if filled else Color(0.07, 0.10, 0.13, 0.85)
-	slot.set_corner_radius_all(8)
+	slot.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	slot.border_color = accent * Color(1, 1, 1, 0.55) if filled else Color(1, 1, 1, 0.10)
 	slot.set_border_width_all(1)
 	slot.anti_aliasing = true
@@ -1030,7 +1144,7 @@ func _draw_slot(r: Rect2, accent: Color, filled: bool) -> void:
 func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 	var btn := StyleBoxFlat.new()
 	btn.bg_color = Color(0.14, 0.19, 0.24, 0.94) if hovered else Color(0.08, 0.11, 0.15, 0.88)
-	btn.set_corner_radius_all(8)
+	btn.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	btn.border_color = accent * Color(1, 1, 1, 0.85 if hovered else 0.4)
 	btn.set_border_width_all(1)
 	btn.anti_aliasing = true
@@ -1047,12 +1161,12 @@ func _draw_sort_button(r: Rect2, accent: Color, hovered: bool) -> void:
 ## Where the "H help  L log" badge sits in a view `view_width` wide.
 func log_badge_rect(view_width: float) -> Rect2:
 	var w := MenuTheme.font(1, 0.2).get_string_size(badge_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT).x + 24.0
-	return Rect2(view_width - w - BADGE_MARGIN, TopBar.TOP + (TopBar.HEIGHT - BADGE_H) * 0.5, w, BADGE_H)
+	return Rect2(view_width - w - BADGE_MARGIN, BADGE_Y, w, BADGE_H)
 
 
 ## The pill behind the top-right badge and the last-event chip under it.
 func _draw_badge_frame(ci: CanvasItem, r: Rect2, outline_alpha := BADGE_OUTLINE_ALPHA) -> void:
-	MenuTheme.draw_gradient_box(ci, r, BADGE_H * 0.5, Color(TopBar.COL_BG, 0.82), Color(MenuTheme.DEEP, 0.85))
+	MenuTheme.draw_gradient_box(ci, r, BADGE_H * 0.5, Color(MenuTheme.HUD_GLASS, 0.82), Color(MenuTheme.DEEP, 0.85))
 	MenuTheme.draw_rounded_outline(ci, r, BADGE_H * 0.5, Color(MenuTheme.SUN, outline_alpha), 1.0)
 
 
@@ -1065,13 +1179,13 @@ func _draw_help_badge() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_FONT, MenuTheme.TEXT)
 
 
-## Short toasts near the bottom: messages in the middle, each player's status or placing line on
-## their own side. They sit above the build dock while it is open, so they never overlap it.
+## Short toasts near the bottom: messages in the middle, the player's status or placing line at the left.
+## They sit above the build dock while it is open, so they never overlap it.
 func _draw_toasts(view: Vector2) -> void:
 	var base := _overlay_base(view)
 	var row := 0.0  # px stacked so far
 	for i in players.size():
-		var text := _placing_text(players[i])
+		var text := "" if menus[i].is_showing() else _placing_text(players[i])  # the build card says it
 		var fade := 1.0
 		if text == "":
 			text = status_toast(i)
@@ -1086,15 +1200,17 @@ func _draw_toasts(view: Vector2) -> void:
 			cost = Blueprint.cost_lines(p.paste_pieces, p.count_sources())
 		var rows := toast_rows(text, cost)
 		var h := _toast_height(rows)
-		var w := _toast_width(rows)
-		var x := BADGE_MARGIN if i == 0 else view.x - w - BADGE_MARGIN
-		_paint_toast(rows, Vector2(x, base - h), players[i].accent_color, fade)
+		_paint_toast(rows, Vector2(BADGE_MARGIN, base - h), players[i].accent_color, fade)
 		row = maxf(row, h + TOAST_GAP)
 	if _msg_time > 0.0 and _msg_text != "":
 		var fade := clampf(minf(_msg_time, _msg_seconds - _msg_time) / TOAST_FADE, 0.0, 1.0)
 		var rows := toast_rows(_msg_text)
 		var h := _toast_height(rows)
-		_paint_toast(rows, Vector2((view.x - _toast_width(rows)) * 0.5, base - row - h), MenuTheme.SUN, fade)
+		var x := (view.x - _toast_width(rows)) * 0.5
+		for panel in building_panels:
+			if panel.visible:
+				x = maxf(x, panel.get_rect().end.x + UiSpace.M)
+		_paint_toast(rows, Vector2(x, base - row - h), MenuTheme.SUN, fade)
 
 
 ## A toast's lines as rows of tag parts. A shortage gets its material's icon, and `cost` (Buildings.cost_lines)
@@ -1157,8 +1273,8 @@ func _toast_height(rows: Array[Array]) -> float:
 func _paint_toast(rows: Array[Array], at: Vector2, accent: Color, fade: float) -> void:
 	var font := MenuTheme.font(1, 0.2)
 	var r := Rect2(at, Vector2(_toast_width(rows), _toast_height(rows)))
-	var radius := minf(TOAST_LINE, r.size.y * 0.5)
-	MenuTheme.draw_gradient_box(_panel, r, radius, Color(TopBar.COL_BG, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
+	var radius := minf(UiSpace.RADIUS_PANEL, r.size.y * 0.5)  # one row stays a capsule
+	MenuTheme.draw_gradient_box(_panel, r, radius, Color(MenuTheme.HUD_GLASS, 0.9 * fade), Color(MenuTheme.DEEP, 0.92 * fade))
 	MenuTheme.draw_rounded_outline(_panel, r, radius, Color(accent, 0.5 * fade), 1.0)
 	var y := r.position.y + TOAST_PAD.y
 	for row: Array[Dictionary] in rows:
@@ -1214,10 +1330,10 @@ static func compact_use_hint(raw_hint: String) -> String:
 
 ## Returns true if the world-space status text pill should be hidden to avoid duplicating a lamp or inspector (#495).
 func should_suppress_status_tag(b: Building) -> bool:
-	if b is Machine and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
+	if (b is Machine or b is Drill) and status_lamps != null and GameSettings.machine_lamps and status_lamps.lamp_state_for(b) != -1:
 		return true
 	for p in players:
-		if p.target_cell == b.cell and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+		if MachineTags.building_of(p) == b or (p.target_cell == b.cell and p.build_state == Player.BuildState.NONE):
 			return true
 	return false
 
@@ -1249,13 +1365,13 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		var at := cam.unproject_position(Space.to_3d(world.center_of(c), h))
 		var b := world.building_at(c)
 		if b != null:
-			var raw_hint := _raw_use_hint_at(world, c)
-			var chip := compact_use_hint(raw_hint)
+			var chip := prompt_chip(world, c)
 			if chip != "":
 				var foot_at := cam.unproject_position(Space.to_3d(world.center_of(c), world.terrain_view.height_at_px(world.center_of(c))))
 				_queue_tag(chip, foot_at + KEYCAP_CHIP_OFFSET, cells[c], 0.92, 0.96)
-			# A name the player wrote shows whenever the building is pointed at or faced.
-			if b.given_name() != "" or (chip == "" and hover == c):
+			# A name the player wrote shows whenever the building is pointed at or faced. A MachineTag has no name.
+			var has_tag := players.any(func(p: Player) -> bool: return MachineTags.building_of(p) == b)
+			if b.given_name() != "" or (chip == "" and hover == c and not has_tag):
 				_queue_tag(info.name, at, cells[c])
 		else:
 			_queue_tag(info.name, at, cells[c])
@@ -1264,6 +1380,7 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 		if s != null:
 			var at := cam.unproject_position(Space.to_3d(s.global_position, world.terrain_view.height_at_px(s.global_position) + HEAD_M))
 			_queue_tag(s.status_text(), at, cells[c])
+	_queue_cast_hints(cam, world)
 	if GameSettings.always_names:
 		_queue_near_names(cam, world, cells)
 	ScannerHud.draw_overlays(_panel, cam, players)
@@ -1274,19 +1391,55 @@ func _draw_world_overlays(mouse: Vector2) -> void:
 
 ## Zone names floating at their centres while the overlay is on.
 func _draw_zone_tags(cam: Camera3D, world: World) -> void:
+	for tag in zone_tags(cam, world):
+		_queue_tag(tag.text, tag.at, WorldGen.ZONES[tag.type].color)
+
+
+## The {text, type, at} of each zone name to draw, one per zone at most. With `pin_vein_name` on and no vein name in
+## the clear part of the screen, the name of the vein nearest the player moves into that part, or, with that vein off
+## screen, is added at its edge on the way to it.
+func zone_tags(cam: Camera3D, world: World) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	if world.terrain_view.zone_overlay_target < 0.5:
-		return
+		return out
 	var view := get_viewport().get_visible_rect().grow(-ZONE_TAG_MARGIN)
+	var clear := view.grow_individual(0.0, -ZONE_PIN_TOP, 0.0, -ZONE_PIN_BOTTOM)
+	var from: Vector2 = players[0].global_position
+	var has_clear_vein := false
+	var nearest := {}
 	for z in world.gen.zones:
 		var c: Vector2i = z.centre
-		var h := world.terrain_view.height_at_px(world.center_of(c)) + TAG_M
-		var pos := Space.to_3d(world.center_of(c), h)
+		var text: String = "%s (%s)" % [z.name, world.gen.vein_purity_at(c)] if z.type == "vein" else z.name
+		if z.type == "vein":
+			var distance := from.distance_to(world.center_of(c))
+			if nearest.is_empty() or distance < nearest.distance:
+				nearest = {"text": text, "to": world.center_of(c), "distance": distance, "tag": {}}
+		var pos := _zone_tag_position(world, world.center_of(c))
 		if cam.is_position_behind(pos):
 			continue
 		var at := cam.unproject_position(pos)
 		if view.has_point(at):
-			var tag: String = "%s (%s)" % [z.name, world.gen.vein_purity_at(z.centre)] if z.type == "vein" else z.name
-			_queue_tag(tag, at, WorldGen.ZONES[z.type].color)
+			out.append({"text": text, "type": z.type, "at": at})
+			if not nearest.is_empty() and nearest.to == world.center_of(c):
+				nearest.tag = out.back()
+			has_clear_vein = has_clear_vein or (z.type == "vein" and clear.has_point(at))
+	if not pin_vein_name or has_clear_vein or nearest.is_empty():
+		return out
+	if not nearest.tag.is_empty():  # in view but under a panel
+		nearest.tag.at = nearest.tag.at.clamp(clear.position, clear.end - Vector2.ONE)
+	else:
+		for step in range(ZONE_PIN_STEPS, -1, -1):  # step 0 is the player, who is always on screen
+			var pos := _zone_tag_position(world, from.lerp(nearest.to, float(step) / ZONE_PIN_STEPS))
+			if not cam.is_position_behind(pos) and clear.has_point(cam.unproject_position(pos)):
+				out.append({"text": "%s, off screen" % nearest.text, "type": "vein", "at": cam.unproject_position(pos)})
+				break
+	return out
+
+
+func _zone_tag_position(world: World, px: Vector2) -> Vector3:
+	return Space.to_3d(px, world.terrain_view.height_at_px(px) + TAG_M)
+
+
 ## The tag over each placement ghost: the building's name when it fits, the reason when it doesn't.
 func _draw_ghost_tags(cam: Camera3D) -> void:
 	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
@@ -1345,6 +1498,8 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			continue
 		if b.global_position.distance_squared_to(focus) > DRILL_BADGE_RANGE_SQ:
 			continue
+		if players.any(func(p: Player) -> bool: return MachineTags.building_of(p) == b):  # its MachineTag or panel says it
+			continue
 		var drill := b as Drill
 		var h := world.terrain_view.height_at_px(drill.global_position) + DRILL_BADGE_M
 		var pos := Space.to_3d(drill.global_position, h)
@@ -1367,15 +1522,58 @@ func _draw_drill_deposit_badges(cam: Camera3D, world: World) -> void:
 			_queue_tag(label_text, at, Items.item_color(item_id), 0.9, 0.92, true)
 
 
+## The prompt under the structure at `c`: what its use hint and remove key offer, less what an upgrade card says. ""
+## for a building with a panel, whose tag and panel say it.
+func prompt_chip(world: World, c: Vector2i) -> String:
+	var faced := world.building_at(c)
+	if MachineTags.has_panel(faced):
+		return ""
+	var chip := compact_use_hint(_raw_use_hint_at(world, c))
+	var remove := remove_hint(world, c)
+	if remove != "":
+		chip = remove if chip == "" else chip + "  " + remove
+	for p in players:
+		if p.target_cell == c:
+			chip = upgrade_cards.trim_chip(chip, c, p)
+	return chip
+
+
 ## Raw use_hint string for the building a player faces ("" for anything else or while a panel is open).
 func _raw_use_hint_at(world: World, c: Vector2i) -> String:
 	var b := world.building_at(c)
 	if b == null:
 		return ""
 	for p in players:
-		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_machine == null:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_building == null:
 			return b.use_hint(p)
 	return ""
+
+
+## "[X] Remove" while a player faces the building at `c` with free hands, else "". The crash site can't be removed.
+func remove_hint(world: World, c: Vector2i) -> String:
+	var b := world.building_at(c)
+	if b == null or Buildings.def(b.id).get("fixed", false):
+		return ""
+	for p in players:
+		if p.target_cell == c and p.build_state == Player.BuildState.NONE and p.panel_building == null and not p.rover.is_driving():
+			return InputSetup.with_keys("[{demolish}] Remove")
+	return ""
+
+
+## "Tap Space to cast" while this player has a rod, faces water at the shore and is not fishing already, else "".
+func cast_hint(world: World, p: Player) -> String:
+	if p.build_state != Player.BuildState.NONE or p.panel_building != null or p.rover.is_driving() or p.fishing.state != Fishing.State.IDLE \
+			or p.inventory.count(Fishing.ROD) == 0 or not world.is_water_edge(p.target_cell):
+		return ""
+	return InputSetup.with_keys("Tap {use} to cast")
+
+
+func _queue_cast_hints(cam: Camera3D, world: World) -> void:
+	for p in players:
+		var hint := cast_hint(world, p)
+		if hint != "":
+			var h := world.terrain_view.height_at_px(world.center_of(p.target_cell))
+			_queue_tag(hint, cam.unproject_position(Space.to_3d(world.center_of(p.target_cell), h)), p.accent_color)
 
 
 ## What a cell holds, as a name: {name, tree}; empty when there is nothing to name.
@@ -1394,8 +1592,8 @@ func _name_at(world: World, c: Vector2i) -> Dictionary:
 
 ## Remembers a world tag; `_flush_tags` draws them all so they can be kept apart.
 ## `optional` tags (always-on names) are dropped when no free spot is found, instead of overlapping.
-func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false, cost_parts: Array[Dictionary] = [], hint := "") -> void:
-	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional, "cost_parts": cost_parts, "hint": hint})
+func _queue_tag(text: String, at: Vector2, accent: Color, scale := 1.0, alpha := 1.0, optional := false, cost_parts: Array[Dictionary] = [], hint := "", status := false) -> void:
+	_queued_tags.append({"text": text, "at": at, "accent": accent, "scale": scale, "alpha": alpha, "optional": optional, "cost_parts": cost_parts, "hint": hint, "status": status})
 
 
 ## Always-on names: the nearest NAMES_CAP things on screen (buildings first, then deposits, trees, items),
@@ -1474,22 +1672,27 @@ func _flush_tags(cam: Camera3D, world: World) -> void:
 		var head := cam.unproject_position(Space.to_3d(p.global_position, world.terrain_view.height_at_px(p.global_position) + HEAD_M))
 		heads.append(Rect2(head - Vector2(HEAD_CLEAR.x / 2.0, HEAD_CLEAR.y - 8.0), HEAD_CLEAR))
 	var obstacles: Array[Rect2] = heads.duplicate()
+	obstacles.append_array(upgrade_cards.rects())
+	obstacles.append_array(machine_tags.rects())
 	if status_lamps != null:
 		obstacles.append_array(status_lamps.screen_rects(cam))
 		obstacles.append_array(status_lamps.output_icon_rects(cam))
 	if players.any(func(p: Player) -> bool: return p.build_state != Player.BuildState.NONE):
-		var dock_h := BuildMenu.DOCK_H
+		obstacles.append(TagLayout.dock_rect(view.size, TOAST_ROOM, _bar_clearance))
 		for m in menus:
 			if m.visible:
-				dock_h = maxf(dock_h, m.dock_height())
-		obstacles.append(TagLayout.dock_rect(view.size, dock_h, _bar_clearance))
+				obstacles.append(m.dock_rect())
 	var laid := TagLayout.resolve(wanted, obstacles, view)
 	var drawn: Array[Rect2] = []
+	painted_tags.clear()
 	for i in _queued_tags.size():
 		var t: Dictionary = _queued_tags[i]
 		if t.optional and TagLayout.blocked(laid[i], drawn, obstacles):
 			continue
+		if t.status and goal_marker != null and (goal_marker.covers(wanted[i]) or goal_marker.covers(laid[i])):
+			continue
 		drawn.append(laid[i])
+		painted_tags.append(t)
 		_paint_tag(t.text, laid[i], t.accent, t.scale, t.alpha, t.cost_parts, t.hint)
 	_queued_tags.clear()
 
@@ -1568,7 +1771,7 @@ func _draw_tag(text: String, at: Vector2, accent: Color) -> void:
 ## Draws the pill into `box`, with optional colored `have/need` cost items and controls hint below the title.
 func _paint_tag(text: String, box: Rect2, accent: Color, scale := 1.0, alpha := 1.0, cost_parts: Array[Dictionary] = [], hint := "") -> void:
 	var font := ThemeDB.fallback_font
-	var sb := _glass(8, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
+	var sb := _glass(UiSpace.RADIUS_CONTROL, 0.7 * alpha, accent * Color(1, 1, 1, 0.5 * alpha))
 	sb.shadow_size = 0
 	_panel.draw_style_box(sb, box)
 	var fs := roundi(TAG_FONT * scale)
@@ -1610,64 +1813,6 @@ func _paint_part_row(font: Font, font_size: int, row: Array[Dictionary], at: Vec
 		x += sep_w
 
 
-## Recipe picker for the machine a player is using: pick with Q/R or up/down, Space to choose.
-func _draw_machine_panel(p: Player, pi: int, view: Vector2) -> void:
-	var m := p.panel_machine
-	if not is_instance_valid(m):
-		return
-	var font := ThemeDB.fallback_font
-	var list := m.available_recipes()
-	var locked := Recipes.for_machine(m.machine_type()).size() - list.size()
-	var q_lines := m.queue_lines()
-	var q_extra := (q_lines.size() + 1) * 20.0 if not q_lines.is_empty() else 20.0
-	var rows := list.size() + (1 if locked > 0 else 0)
-	var crystal_extra := 22.0
-	var box := Rect2(Vector2(16.0 if pi == 0 else view.x - PANEL_W - 16.0, view.y * 0.5 - 140.0),
-		Vector2(PANEL_W, 106.0 + rows * PANEL_ROW + 28.0 + q_extra + crystal_extra))
-	_panel.draw_style_box(_glass(12, 0.85, p.accent_color * Color(1, 1, 1, 0.5)), box)
-	var x := box.position.x + 16.0
-	var y := box.position.y + 28.0
-	_panel.draw_string(font, Vector2(x, y), "%s  -  choose a recipe" % m.display_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(0.94, 0.98, 1.0))
-	y += 24.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{prev}/{next} or {up}/{down} pick · {use} choose · {cancel} or {build} closes", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
-	y += 14.0
-	_panel.draw_string(font, Vector2(x, y), InputSetup.with_keys("{load} +1 · Shift+{load} +10 · {fish} crystal · {demolish} clears queue", p), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 12, Color(0.8, 0.9, 0.95, 0.6))
-	y += 26.0
-	for i in list.size():
-		var r: String = list[i]
-		var row := Rect2(box.position.x + 8.0, y - 20.0, PANEL_W - 16.0, PANEL_ROW - 2.0)
-		if i == p.panel_index:
-			_panel.draw_style_box(_glass(8, 0.9, p.accent_color), row)
-		var col := Color(0.55, 0.95, 0.65) if r == m.recipe else Color(0.92, 0.97, 1.0)
-		_panel.draw_string(font, Vector2(x, y), Recipes.describe(r), HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, PANEL_FONT, col)
-		y += PANEL_ROW
-	if locked > 0:
-		_panel.draw_string(font, Vector2(x, y), "+%d more unlock as you find new resources" % locked, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.9, 0.95, 0.5))
-		y += PANEL_ROW
-	for ql: String in q_lines:
-		_panel.draw_string(font, Vector2(x, y), ql, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 14, Color(0.55, 0.88, 1.0))
-		y += 20.0
-	if q_lines.is_empty():
-		_panel.draw_string(font, Vector2(x, y), "Queue: empty", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
-		y += 20.0
-	_draw_machine_crystal_line(font, x, y, m, p)
-	_panel.draw_string(font, Vector2(x, box.end.y - 14.0), "Status: " + (m.status() if m.status() != "" else "running") + ("   " + m.tended_text() if m.tended_text() != "" else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.85, 0.5))
-
-
-## Draws the machine panel's tuning crystal slot status and effect line (#243).
-func _draw_machine_crystal_line(font: Font, x: float, y: float, m: Machine, p: Player) -> void:
-	if m.crystal != "":
-		var text := InputSetup.with_keys("Crystal: %s (%s) · {fish} remove", p) % [Items.item_name(m.crystal), Items.crystal_effect(m.crystal)]
-		_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Items.item_color(m.crystal))
-		return
-	for c: String in Items.CRYSTALS:
-		if p.inventory.count(c) > 0:
-			var text := InputSetup.with_keys("Crystal: empty · {fish} slot %s (%s)", p) % [Items.item_name(c), Items.crystal_effect(c)]
-			_panel.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.85, 0.92, 1.0, 0.85))
-			return
-	_panel.draw_string(font, Vector2(x, y), "Crystal: empty (meteors / crystal rocks)", HORIZONTAL_ALIGNMENT_LEFT, PANEL_W - 32.0, 13, Color(0.72, 0.82, 0.90, 0.6))
-
-
 ## "No input", "Output full" or "Low power" over each idle machine, suppressed when covered by a lamp or inspector (#495).
 func _draw_status_tags(cam: Camera3D, world: World) -> void:
 	# only what can be seen: laying out a tag for every machine on the map cost most of the frame
@@ -1682,4 +1827,4 @@ func _draw_status_tags(cam: Camera3D, world: World) -> void:
 			why = b.status_text()
 		if why == "":
 			continue
-		_queue_tag(why, at, Color(1.0, 0.75, 0.35))
+		_queue_tag(why, at, Color(1.0, 0.75, 0.35), 1.0, 1.0, false, [], "", true)

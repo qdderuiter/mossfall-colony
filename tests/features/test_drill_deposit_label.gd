@@ -14,6 +14,7 @@ func run() -> bool:
 	_test_name_and_icon_settings(main)
 	_test_icons_are_the_hud_resource_icons(main)
 	_test_off_screen_drills_get_no_badge(main)
+	_test_faced_or_open_drill_gets_no_badge(main)
 	_test_cost_goes_under_the_deposit(main)
 	await _test_no_overlap_with_hud_strips(main)
 	main.queue_free()
@@ -311,6 +312,35 @@ func _test_icons_are_the_hud_resource_icons(main: Node) -> void:
 		"icon hidden: the tag leaves no room for an icon (%s)" % name_box)
 
 
+func _test_faced_or_open_drill_gets_no_badge(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var hud: CanvasLayer = main.hud
+	var cam: CameraRig = main.camera
+	var cell := _find_deposit_of_type(world, "iron")
+	var drill := world.place_building("drill", cell) as Drill
+	p.close_build()
+	p.global_position = world.center_of(cell + Vector2i(0, 1))
+	cam.snap_to_target()
+	var queued: Array = hud.get("_queued_tags")
+	var badges := func() -> int:
+		queued.clear()
+		hud.call("_draw_drill_deposit_badges", cam, world)
+		return queued.size()
+
+	p.target_cell = cell + Vector2i(0, 2)
+	check(badges.call() == 1, "a drill nobody faces shows its deposit badge")
+	p.target_cell = cell
+	check(badges.call() == 0, "a drill a player faces shows no deposit badge")
+	p.target_cell = cell + Vector2i(0, 2)
+	DrillScreen.open(p, drill)
+	check(p.panel_building == drill and badges.call() == 0, "a drill whose panel is open shows no deposit badge")
+	p.screen = null
+	check(badges.call() == 1, "the deposit badge is back once the panel is closed")
+	queued.clear()
+	world.remove_building(cell)
+
+
 ## A badge whose drill is off screen is not queued at all, so TagLayout can't clamp it to the screen edge.
 func _test_off_screen_drills_get_no_badge(main: Node) -> void:
 	var world: World = main.world
@@ -403,7 +433,9 @@ func _test_no_overlap_with_hud_strips(main: Node) -> void:
 		var at := view * 0.5 + from_centre * (view.y / canvas.y)
 		var alert_strip: Control = hud.get("alert_strip")
 		var alert_rect := Rect2(alert_strip.position, alert_strip.size)
-		var dock_rect := TagLayout.dock_rect(view, BuildMenu.DOCK_H, BuildMenu.BOTTOM)
+		var hud_script: Script = hud.get_script()
+		var constants := hud_script.get_script_constant_map()
+		var dock_rect := TagLayout.dock_rect(view, constants.TOAST_ROOM, constants.MIN_BAR_CLEARANCE)
 		var wanted: Array[Rect2] = [hud.call("_tag_box", size, at)]
 		var tag_box := TagLayout.resolve(wanted, [dock_rect], Rect2(Vector2.ZERO, view))[0]  # as _flush_tags draws it
 		check(tag_box.size.x < view.x * 0.5, "ghost tag fits comfortably at %dx%d (w=%.1f)" % [view_size.x, view_size.y, tag_box.size.x])

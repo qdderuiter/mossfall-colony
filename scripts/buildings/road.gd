@@ -6,11 +6,18 @@ extends RefCounted
 
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "roads", "setup": [World.Setup.BEFORE_MAP, 10],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 50, "default": [],
+	"shape": [SnapshotShape.CELL]}
 const ID := "road"
-const SPEED_MULT := 1.3  # walking speed on a road cell, for players and settlers
+static var SPEED_MULT: float:  # walking speed on a road cell, for players and settlers
+	get:
+		return Tuning.num("road_bonus")
 ## Path weight of a cell without a road, against 1.0 on a road: equal to SPEED_MULT, so the cheapest path is the
 ## quickest one. Weighting the other cells (not discounting roads) keeps the A* distance estimate from overshooting.
-const OFF_ROAD_WEIGHT := SPEED_MULT
+static var OFF_ROAD_WEIGHT: float:
+	get:
+		return SPEED_MULT
 ## Neighbour bits of `mask_at`: the four sides first, then the four corners.
 const ARMS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const CORNERS: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -43,6 +50,8 @@ func placement_error(cell: Vector2i) -> String:
 		return "Clear the deposit first"
 	if _world.poi.spots.has(cell):
 		return "Something old lies here"
+	if _world.vents.covers(cell):
+		return World.VENT_HINT
 	if _world.forestry.saplings.has(cell):
 		return "A sapling grows there"
 	if _world.sky_drops.blocks(cell):

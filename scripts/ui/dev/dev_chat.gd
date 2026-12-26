@@ -7,17 +7,23 @@ const TOGGLE_KEY := KEY_F10
 const ABOVE_MENUS := 101  # over the FPS counter
 const PANEL_SIZE := Vector2(520, 340)
 const PANEL_MARGIN := 16
-const PANEL_CORNER := 8
+const PANEL_CORNER := UiSpace.RADIUS_PANEL
 const PANEL_PADDING := 10
 const YOU_PREFIX := "you: "
 const T3_PREFIX := "t3: "
 const ERROR_PREFIX := "! "
+const NO_SHOT := "No screenshot: it could not be taken or saved. The text was sent."
 
 var bridge := DevChatBridge.new()
 var log_lines: Array[String] = []
+var run: Node  # the run to describe; null means the current scene
+var grab: Callable = _grab_frame  # () -> Image, awaited. Tests swap it: headless mode draws nothing
+var shot_dir := DevChatContext.SHOT_DIR
 var _panel := PanelContainer.new()
 var _log := RichTextLabel.new()
 var _input := LineEdit.new()
+var _attach := CheckBox.new()
+var _capturing := false  # a picture for the last message is being taken
 
 
 ## Adds the chat window to `parent` when it is wanted, else returns null without touching the cfg file in release builds.
@@ -54,11 +60,16 @@ func _ready() -> void:
 	_input.text_submitted.connect(_on_submitted)
 	_input.focus_entered.connect(func() -> void: GameSession.typing = true)  # same lock the rename fields use: no walking while typing
 	_input.focus_exited.connect(func() -> void: GameSession.typing = false)
+	_attach.text = "Attach screenshot and game context"
+	_attach.button_pressed = true
+	_attach.focus_mode = Control.FOCUS_NONE  # clicking it leaves the text field ready to type in
 	column.add_child(_log)
+	column.add_child(_attach)
 	column.add_child(_input)
 	_panel.add_child(column)
 	add_child(_panel)
 	visible = false
+	DevChatContext.clean_up(shot_dir)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -89,13 +100,38 @@ func _on_submitted(text: String) -> void:
 	var message := text.strip_edges()
 	if message == "":
 		return
-	var refusal := bridge.refusal()
+	var refusal := "Still taking the last screenshot." if _capturing else bridge.refusal()
 	if refusal != "":  # keep the typed text so it can be sent once the reply is in
 		_append(ERROR_PREFIX + refusal)
 		return
 	_input.clear()
 	_append(YOU_PREFIX + message)
+	if _attach.button_pressed:
+		message += await _attachments()
 	bridge.send(message)
+
+
+## The screenshot path and context block that go below a message.
+func _attachments() -> String:
+	_capturing = true
+	var scene := run if run != null else get_tree().current_scene
+	var context := DevChatContext.block(scene, get_viewport().get_mouse_position())
+	_panel.modulate.a = 0.0  # out of the picture, but it keeps the keyboard focus that hiding would drop
+	var frame: Image = await grab.call()
+	_panel.modulate.a = 1.0
+	_capturing = false
+	var path := DevChatContext.save_shot(frame, shot_dir)
+	if path == "":
+		_append(ERROR_PREFIX + NO_SHOT)
+		return "\n\n" + context
+	return "\n\nScreenshot: %s\n\n%s" % [path, context]
+
+
+## The next frame as drawn, without the chat window.
+func _grab_frame() -> Image:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
 
 
 func _append(line: String) -> void:

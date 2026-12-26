@@ -1,17 +1,25 @@
 class_name BuildingStream
 extends Node
 ## Online co-op (docs/plan-online-coop.md): twice a second the host sends the time, the buildings that were placed,
-## removed or changed (only the fields that did) and the numbers of every power network. A pause or speed change
-## goes out at once in a `clock` message of its own. NetSession owns this node, at the same path on both sides.
+## removed or changed (only the fields that did) and the numbers of every power network, packed with zstd: a large
+## colony's update is mostly the same field names, about 17 kB that pack to 1.5 kB. A pause or speed change
+## goes out at once in a `clock` message of its own. The time alone goes out 20 times a second, and the client's clock
+## never runs more than AHEAD past the newest one, so it waits for a host that freezes instead of running on.
+## NetSession owns this node, at the same path on both sides.
 
 ## Client: an update is in.
 signal applied
 
 const NODE_NAME := "Buildings"
 const INTERVAL := 0.5  # seconds between updates
+const TICK := 1.0 / 20.0  # seconds between `time` messages
+const AHEAD := 0.075  # seconds at 1x the client's clock runs past the newest time it heard: a TICK and some jitter
+const MAX_UPDATE_BYTES := 4 * 1024 * 1024  # unpacked; every building of a 1000 building colony is about 300 kB
 
 var _watchers: Array[int] = []  # host: peers whose run is loaded
 var _since := 0.0  # host: seconds since the last update
+var _since_tick := 0.0  # host: seconds since the last `time`
+var _heard := INF  # client: the host's newest elapsed, INF before the first
 var _sent := {}  # host: anchor cell -> [the building's instance id, its to_save() as last sent]
 var _clock: Array = []  # host: [speed index, speed, pause reason, paused by] as last sent
 @onready var _session := get_parent() as NetSession
@@ -30,10 +38,14 @@ func _ready() -> void:
 func reset() -> void:
 	_watchers.clear()
 	_sent.clear()
+	_heard = INF
 	GameClock.stop_following_host()
 
 
 func _process(delta: float) -> void:
+	if GameClock.following_host:  # after GameClock, an autoload, has ticked this frame
+		GameClock.elapsed = minf(GameClock.elapsed, _heard + AHEAD * GameClock.speed())
+		return
 	var main := _session.followed_run()
 	if main == null or _watchers.is_empty():
 		return
@@ -42,6 +54,11 @@ func _process(delta: float) -> void:
 		_clock = now
 		for peer in _watchers:
 			_send_clock(peer, now)
+	_since_tick += delta
+	if _since_tick >= TICK - MoverStream.INTERVAL_SLACK:
+		_since_tick = minf(_since_tick - TICK, TICK)
+		for peer in _watchers:
+			time.rpc_id(peer, GameClock.elapsed)
 	_since += delta
 	if _since < INTERVAL - MoverStream.INTERVAL_SLACK:
 		return
@@ -75,17 +92,25 @@ func clock(speed_index: int, speed: float, pause_reason: String, paused_by: Stri
 	if _session.followed_run() == null:
 		return
 	GameClock.follow_host(speed_index, speed, pause_reason, paused_by)
-	GameClock.elapsed = elapsed
+	_hear(elapsed)
 
 
-## Host to client: see `_update`.
+## Host to client: the host's time alone. A lost one is made up by the next.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func time(elapsed: float) -> void:
+	if _session.followed_run() != null:
+		_hear(elapsed)
+
+
+## Host to client: see `_update`, as var_to_bytes() packed with zstd.
 @rpc("authority", "call_remote", "reliable")
-func state(update: Dictionary) -> void:
+func state(packed: PackedByteArray, raw_size: int) -> void:
 	var main := _session.followed_run()
-	if main == null:
+	if main == null or raw_size <= 0 or raw_size > MAX_UPDATE_BYTES:  # capped before unpacking: another machine's number
 		return
+	var update: Dictionary = bytes_to_var(packed.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))
 	var world: World = main.world
-	GameClock.elapsed = update.elapsed
+	_hear(update.elapsed)
 	var records: Dictionary = update.records
 	var gone: Array = update.removed
 	if update.full:  # what was removed while this side was loading
@@ -145,7 +170,8 @@ static func _changed(before: Dictionary, now: Dictionary) -> Dictionary:
 
 
 func _send_state(peer: int, update: Dictionary) -> void:
-	state.rpc_id(peer, update)
+	var raw := var_to_bytes(update)
+	state.rpc_id(peer, raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
 
 
 ## `speed` is [speed index, speed, pause reason, paused by].
@@ -158,6 +184,12 @@ func _send_clock(peer: int, speed: Array) -> void:
 func _follow_host() -> void:
 	GameClock.following_host = true  # before the first message: an arrival seen here must not pause this side
 	watch.rpc_id(1)
+
+
+## The host's clock is the run's; this side's only fills in between messages.
+func _hear(elapsed: float) -> void:
+	_heard = elapsed
+	GameClock.elapsed = elapsed
 
 
 func _apply(world: World, cell: Vector2i, fields: Dictionary) -> void:

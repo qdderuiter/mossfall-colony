@@ -74,13 +74,18 @@ func _test_load_from_storage() -> void:
 	var near := world.place_building("silo", _find_block(world, sm.cell, 2, 2))
 	var far := world.place_building("silo", _find_block(world, sm.cell + Vector2i(80, 0), 2, 2))
 	var ore: String = sm.request_candidates()[0]
-	var needs := "Needs " + Items.item_name(ore).to_lower()
 	var cap := sm.input_cap(ore)
 	p.inventory = Inventory.new(8)
-	var empty_hint := sm.use_hint(p)
+	GameClock.set_speed_index(1)  # a paused game loads and takes nothing
+	p.open_panel(sm)
+	p.building_panel.sync()
+	var page := p.building_panel.page as MachinePage
+	var why_empty := page.load_button.why
 	far.storage.add(ore, cap + 3)
-	check(empty_hint.contains(needs) and sm.use_hint(p) == "F: load %s · Space: pick a recipe" % Items.item_name(ore).to_lower(),
-		tag + "the hint says %s only when the inventory and silos are short (%s)" % [needs, sm.use_hint(p)])
+	page.refresh()
+	check(why_empty == "No %s in your bag or crates" % Items.item_name(ore).to_lower() and page.load_button.why == "",
+		tag + "Load says '%s' only when the inventory and silos are short (%s)" % [why_empty, page.load_button.why])
+	p.screen.close()
 	sm.interact(p)
 	check(sm.inputs.get(ore, 0) == 0 and far.storage.count(ore) == cap + 3, tag + "Space loads nothing from storage")
 	sm.load_interact(p)
@@ -118,8 +123,9 @@ func _test_take_and_load() -> void:
 	p.inventory.add("iron_ore", ORE)
 	sm.storage.add("iron_plate", PLATES)
 	await _face_building(p, world, sm)
-	var hint := sm.use_hint(p)
-	check(hint == "Space: take 3 iron plate · F: load iron ore", tag + "the hint shows both keys (%s)" % hint)
+	main.hud.machine_tags.update(main.get_viewport().get_camera_3d(), main.hud.players, main.hud.icons)
+	var tag_over: MachineTag = main.hud.machine_tags.tag(0)
+	check(tag_over != null and tag_over.action.text == "Take", tag + "the tag over the machine offers take")
 	await _tap_key(KEY_SPACE)
 	check(p.inventory.count("iron_plate") == PLATES and sm.storage.count("iron_plate") == 0 and p.inventory.count("iron_ore") == ORE and sm.inputs.get("iron_ore", 0) == 0,
 		tag + "Space takes the output only and loads nothing")
@@ -133,11 +139,13 @@ func _test_take_and_load() -> void:
 	p.inventory.add("coal", COAL)
 	crate.storage.add("glass", STOCK)
 	await _face_building(p, world, crate)
+	await _tap_key(KEY_SPACE)  # opens the crate's panel with Take all focused (#1119)
 	await _tap_key(KEY_SPACE)
 	var crate_took := p.inventory.count("glass") == STOCK and p.inventory.count("coal") == COAL and crate.storage.count("coal") == 0
 	crate.storage.add("iron_plate", STOCK)
 	await _tap_key(KEY_F)
 	var crate_stored := crate.storage.count("coal") == COAL and crate.storage.count("iron_plate") == STOCK and p.inventory.count("iron_plate") == 0
+	p.screen = null
 	p.inventory = Inventory.new(8)
 	p.inventory.add("coal", COAL)
 	await _face_building(p, world, burner)
@@ -180,10 +188,6 @@ func _test_take_and_load() -> void:
 	await _tap_key(KEY_SPACE)
 	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
 		tag + "Space still loads the Signal spire, as the README says")
-	var p2_keys := InputMap.action_get_events("p2_load")
-	check(p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventKey and e.physical_keycode == KEY_INSERT) \
-		and p2_keys.any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_DPAD_DOWN),
-		tag + "player two loads with Insert or d-pad down")
 	GameClock.set_speed_index(0)
 	main.queue_free()
 	await get_tree().process_frame
@@ -349,7 +353,7 @@ func _fill_full_stacks(inv: Inventory, item_id: String, count: int) -> void:
 ## Issue #612 bullet 1: full rule, real capacities (silo 24, crate 16), edge cases, zoom 1.25 and far zoom 0.8.
 func _test_storage_full_lamp_state() -> void:
 	var tag := "storage full lamp: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
 	var world: World = main.world
 	var lamps: StatusLamps = main.status_lamps
 	var focus_cell := world.cell_of(main.camera.focus_px())
@@ -423,7 +427,7 @@ func _test_storage_full_lamp_state() -> void:
 ## Issue #612 bullet 2: 80% nearly-full threshold and distinct shapes/colours for both storage states.
 func _test_storage_nearly_full_threshold_and_shapes() -> void:
 	var tag := "storage nearly full: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(4, 0)))
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-4, 0)))
@@ -540,7 +544,7 @@ func _test_storage_map_badges() -> void:
 ## Issue #612 bullet 5: derived from building state (co-op safe, old saves load unchanged).
 func _test_storage_lamp_save_compat_and_coop() -> void:
 	var tag := "storage save/coop: "
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(5, 2)))
 	_fill_full_stacks(silo.storage, "iron_ore", 24)

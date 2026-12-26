@@ -5,6 +5,7 @@ extends Node
 ## `setup`, call `refresh()` (new run) or `from_save()` (loaded run).
 ## Event and make/collect counters count for every unfinished goal, so nothing done early is lost;
 ## a goal can only finish once its chapter is open. Optional goals never hold a chapter back.
+## A finished chapter stays finished: a goal added to it by a later version is an optional extra for that colony.
 
 ## A goal finished. `reward` is what was handed out ({} for none); not emitted while loading an old save.
 signal goal_done(goal: Dictionary, reward: Dictionary)
@@ -21,6 +22,7 @@ const POLL_SECONDS := 1.0  # real seconds between checks of goals that watch sto
 var world: World
 var done := {}  # goal id -> day it was finished (day number plus fraction of the day)
 var progress := {}  # goal id -> counter of collect/make/event goals
+var chapters_closed := {}  # finished chapter (as text, a JSON key) -> day its last goal was finished
 var medals_done := {}  # medal id -> day it was earned (day number plus fraction of the day)
 var medal_progress := {}  # medal id -> counter of collect/make/event/daily medals
 var _night_min := 1.0
@@ -117,13 +119,15 @@ func _on_weather_ended(id: String) -> void:
 ## The chapter being worked on (1-based); chapter_count() + 1 once every goal is done.
 func current_chapter() -> int:
 	for c in range(1, Goals.chapter_count() + 1):
+		if chapters_closed.has(str(c)):
+			continue
 		for g in Goals.in_chapter(c):
 			if not done.has(g.id) and not Goals.is_optional(g):
 				return c
 	return Goals.chapter_count() + 1
 
 
-## Unfinished goals of the open chapter in table order, then optional ones left open by earlier chapters.
+## Unfinished goals of the open chapter in table order, then those left open by earlier chapters (see `left_over_goals`).
 func active_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g in Goals.in_chapter(current_chapter()):
@@ -133,7 +137,7 @@ func active_goals() -> Array[Dictionary]:
 	return out
 
 
-## Unfinished optional goals of the chapters already finished.
+## Unfinished goals of the chapters already finished: optional ones, and those added after the chapter was finished.
 func left_over_goals() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for c in range(1, current_chapter()):
@@ -151,6 +155,28 @@ func next_goal() -> Dictionary:
 
 func is_done(id: String) -> bool:
 	return done.has(id)
+
+
+## Is goal `id` still to do, with its chapter reached?
+func is_waiting(id: String) -> bool:
+	return not done.has(id) and int(Goals.row(id).chapter) <= current_chapter()
+
+
+## `Goals.hint_of`, led by who asks for what while the wish goal is open and a wish is up. The wish that lapses
+## first is named: host and co-op client hold the same settlers, not always in the same order.
+func hint_of(g: Dictionary) -> String:
+	var hint := Goals.hint_of(g)
+	if g.id != "first_wish" or done.has(g.id):
+		return hint
+	var asker: Settler = null
+	for s in world.colony.settlers:
+		if s.wish != "" and (asker == null or s.wish_until < asker.wish_until
+				or (s.wish_until == asker.wish_until and s.settler_name < asker.settler_name)):
+			asker = s
+	if asker == null:
+		return hint
+	var wanted: String = Wishes.row(asker.wish).text
+	return "%s asks for %s%s. %s" % [asker.settler_name, wanted.left(1).to_lower(), wanted.substr(1), hint]
 
 
 func is_medal_done(id: String) -> bool:
@@ -175,13 +201,19 @@ func day_done(id: String) -> int:
 
 ## Day the last goal of a chapter was finished on (0 while it is open).
 func chapter_day(chapter: int) -> int:
+	if chapters_closed.has(str(chapter)):
+		return int(chapters_closed[str(chapter)])
+	var required: Array = Goals.in_chapter(chapter).filter(func(g: Dictionary) -> bool: return not Goals.is_optional(g))
+	return _last_day(required.map(func(g: Dictionary) -> String: return g.id), done)
+
+
+## Day the last of the goals `ids` was finished on by `finished` (goal id -> day), 0 while one is missing.
+static func _last_day(ids: Array, finished: Dictionary) -> int:
 	var last := 0.0
-	for g in Goals.in_chapter(chapter):
-		if Goals.is_optional(g):
-			continue
-		if not done.has(g.id):
+	for id: String in ids:
+		if not finished.has(id):
 			return 0
-		last = maxf(last, float(done[g.id]))
+		last = maxf(last, float(finished[id]))
 	return int(floorf(last))
 
 
@@ -189,7 +221,18 @@ func chapter_day(chapter: int) -> int:
 
 ## Something happened that a goal may be waiting for (`GoalTracker.note("settler_arrived")`).
 func note(event: String, n := 1) -> void:
+	_reset_on(event)
 	_count_where(func(c: Dictionary) -> bool: return Goals.counts(c, "event", event), n)
+
+
+## Starts the count of every unfinished goal that `event` resets over.
+func _reset_on(event: String) -> void:
+	if paused or world.mirror_mode:
+		return
+	for g in Goals.GOALS:
+		if not done.has(g.id) and g.check.get("reset") == event and int(progress.get(g.id, 0)) > 0:
+			progress[g.id] = 0  # not erased: a co-op client only takes over the entries it is sent
+			changed.emit()
 
 
 func _on_mined(_cell: Vector2i, item: String) -> void:
@@ -267,6 +310,8 @@ func _set_counter(counts_table: Dictionary, id: String, value: int, target: int)
 
 ## The current value of a goal's counter.
 func _measure(g: Dictionary) -> int:
+	if g.id == "first_wish" and world != null and world.colony.wishes.none_possible():
+		return Goals.count_of(g)  # nothing is left to ask for, so the chapter must not wait for it
 	return _measure_check(g.check, str(g.id), progress)
 
 
@@ -281,6 +326,8 @@ func _measure_check(c: Dictionary, counter_id: String, counts_table: Dictionary)
 			return _built([c.id])
 		"build_any":
 			return _built(c.ids)
+		"grid":
+			return 1 if _on_pod_grid(c.id) else 0
 		"settlers":
 			return world.colony.settlers.size() if world != null else 0
 		"stock":
@@ -325,6 +372,14 @@ func _stored(item: String) -> int:
 	return n
 
 
+## Does a building `id` share a power network with the crash pod?
+func _on_pod_grid(id: String) -> bool:
+	if world == null:
+		return false
+	var net := world.power.net_of(world.find_building("crash_pod"))
+	return net != null and net.members.any(func(b: Building) -> bool: return Buildings.counts_as(b.id, id))
+
+
 func _built(ids: Array) -> int:
 	if world == null:
 		return 0
@@ -351,6 +406,7 @@ func refresh() -> void:
 				_finish(g)
 				any = true
 				again = true  # may have opened a chapter whose goals are already true
+	_close_chapters()
 	for m: Dictionary in Medals.MEDALS:
 		var id: String = str(m.id)
 		if not medals_done.has(id) and _measure_medal(m) >= Medals.count_of(m):
@@ -358,6 +414,13 @@ func refresh() -> void:
 			any = true
 	if any:
 		changed.emit()
+
+
+## Records the chapters before the open one as finished.
+func _close_chapters() -> void:
+	for c in range(1, current_chapter()):
+		if not chapters_closed.has(str(c)):
+			chapters_closed[str(c)] = chapter_day(c)
 
 
 func _finish(g: Dictionary) -> void:
@@ -381,7 +444,7 @@ func _earn_medal(m: Dictionary) -> void:
 
 # --- Mirroring ----------------------------------------------------------------
 
-## A co-op client takes over the host's `entries` (goal or medal id -> value) of one `to_save` table. A goal or medal
+## A co-op client takes over the host's `entries` (goal id, medal id or chapter -> value) of one `to_save` table. A goal or medal
 ## that is new here is announced as on the host, where its reward was paid.
 func mirror(table: String, entries: Dictionary) -> void:
 	match table:
@@ -399,6 +462,8 @@ func mirror(table: String, entries: Dictionary) -> void:
 				medals_done[id] = float(entries[id])
 				if is_new:
 					medal_earned.emit(Medals.row(id))
+		"chapters_closed":
+			chapters_closed.merge(entries, true)
 		"progress":
 			progress.merge(entries, true)
 		"medal_progress":
@@ -411,6 +476,7 @@ func mirror(table: String, entries: Dictionary) -> void:
 func to_save() -> Dictionary:
 	return {
 		"done": done.duplicate(),
+		"chapters_closed": chapters_closed.duplicate(),
 		"progress": progress.duplicate(),
 		"medals_done": medals_done.duplicate(),
 		"medal_progress": medal_progress.duplicate(),
@@ -421,10 +487,14 @@ func to_save() -> Dictionary:
 ## already true from world state are ticked off quietly.
 func from_save(d: Dictionary) -> void:
 	done.clear()
+	chapters_closed.clear()
 	progress.clear()
 	medals_done.clear()
 	medal_progress.clear()
 	var saved: Dictionary = d.get("done", {})
+	var closed: Dictionary = d.get("chapters_closed", _closed_before(saved))
+	for chapter: String in closed:
+		chapters_closed[chapter] = int(closed[chapter])
 	for id: String in saved:
 		if not Goals.row(id).is_empty():
 			done[id] = float(saved[id])
@@ -440,7 +510,22 @@ func from_save(d: Dictionary) -> void:
 	for id: String in m_counts:
 		if not Medals.row(id).is_empty():
 			medal_progress[id] = int(m_counts[id])
+	for g in Goals.GOALS:
+		var medal: String = g.get("medal", "")
+		if medals_done.has(medal) and not done.has(g.id):
+			done[g.id] = medals_done[medal]
 	_silent = d.is_empty() or not d.has("medals_done")
 	refresh()
 	_silent = false
 	changed.emit()
+
+
+## The finished chapters of a save from before they were saved (#927), from its finished goals. `finished` still holds
+## ids this version no longer has.
+static func _closed_before(finished: Dictionary) -> Dictionary:
+	var out := {}
+	for i in Goals.REQUIRED_BEFORE_CLOSING.size():
+		var day := _last_day(Goals.REQUIRED_BEFORE_CLOSING[i], finished)
+		if day > 0:
+			out[str(i + 1)] = day
+	return out

@@ -2,14 +2,18 @@ class_name ColonyLog
 extends GlassPanel
 ## The Colony log, opened with L: the open chapter's goals with ticks and one-line hints, finished
 ## chapters folded into a line, the next chapter as a locked line. Sits on the right edge, never
-## pauses the game. The player owns the open flag (`Player.log_open`); this panel only shows it.
-## Opened from the bulletin board (`Player.board_open`) it lists the daily tasks with claim buttons.
+## pauses the game. The player holds it as a `LogScreen`; this panel only shows that.
+## Opened from the bulletin board (`LogScreen.is_board`) it lists the daily tasks with claim buttons.
 
+const HUD_PANEL := {
+	"name": "ColonyLog", "when": "goals", "order": 2000, "takes": "set_tracker", "first_player": "bind",
+	"gives": ["DepositList.colony_log", "PinnedPanel.colony_log"],
+}
 const WIDTH := 400.0
 const MARGIN := float(UiSpace.M)  # distance from the screen edge
-const TOP := 88.0  # below the clock, power readout, and toast
+const TOP := 88.0  # below the help badge and the last-event chip
 const BOTTOM_GAP := float(UiSpace.S)  # clearance above the bottom-right minimap
-const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + BOTTOM_GAP  # keeps the minimap clear
+const BOTTOM := Minimap.FRAME_PX + Minimap.MARGIN_PX + StatusBlock.MAX_H + BOTTOM_GAP  # keeps the status and minimap clear
 const PAD := UiSpace.M
 const TITLE_SIZE := 21
 const CHAPTER_SIZE := 13
@@ -20,6 +24,7 @@ const TICK_W := 22.0
 const MEDAL_COLS := 11  # three rows of pins
 const MEDAL_PIN_SIZE := 24.0
 const MEDAL_GAP := UiSpace.S
+const TABS: Array[String] = ["goals", "letters", "vents", "fish"]
 const COL_DONE := Color(0.55, 0.95, 0.70)
 const COL_MEDAL_LOCKED := Color(0.32, 0.36, 0.48, 0.55)
 const COL_MEDAL_HIDDEN := Color(0.18, 0.21, 0.30, 0.65)
@@ -33,7 +38,7 @@ var _scroll_box := VBoxContainer.new()
 var _footer_box := VBoxContainer.new()
 var claim_buttons := {}  # task index -> its Claim button, while the board is shown
 var letter_buttons := {}  # letter index -> its Read button, while the letters tab is shown
-var journal_tab := "goals"  # "goals" or "letters"
+var journal_tab := "goals"  # one of TABS
 var medal_pins: Array[Control] = []  # one pin control per medal on the shelf
 var _dirty := true
 var _shown_board := ""  # "open:picked task:tab" the rows were built for
@@ -59,16 +64,22 @@ func _ready() -> void:
 	add_child(_box)
 
 
+func bind(_world: World, p_player: Player) -> void:
+	player = p_player
+
+
 func set_tracker(t: GoalTracker) -> void:
 	tracker = t
 	t.changed.connect(func() -> void: _dirty = true)
 	t.world.daily.changed.connect(func() -> void: _dirty = true)
 	t.world.letters.changed.connect(func() -> void: _dirty = true)
+	t.world.vents.changed.connect(func() -> void: _dirty = true)
 	t.world.trade.changed.connect(func() -> void: _dirty = true)
+	t.world.fish_discovered.connect(func(_item: String) -> void: _dirty = true)
 
 
 func set_journal_tab(tab: String) -> void:
-	if tab != "goals" and tab != "letters":
+	if not tab in TABS:
 		return
 	if journal_tab != tab:
 		journal_tab = tab
@@ -76,19 +87,20 @@ func set_journal_tab(tab: String) -> void:
 
 
 func _process(delta: float) -> void:
-	var want := player != null and player.log_open
+	var screen := player.screen as LogScreen if player != null else null
+	var want := screen != null
 	if want != visible:
 		visible = want
 		_dirty = true
 	if not visible or tracker == null:
 		return
-	var board := "%s:%d:%s:%s" % [player.board_open, player.board_index, journal_tab, tracker.world.trade.is_visiting()]
+	var board := "%s:%d:%s:%s" % [screen.is_board, screen.index, journal_tab, tracker.world.trade.is_visiting()]
 	if board != _shown_board:
 		_shown_board = board
 		_dirty = true
 	if _dirty:
 		_dirty = false
-		_rebuild()
+		_rebuild(screen)
 	var view := get_viewport_rect().size
 	var max_h := maxf(160.0, view.y - TOP - BOTTOM)
 	var fixed_h := float(PAD * 2) + _footer_box.get_combined_minimum_size().y
@@ -105,7 +117,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 
 
-func _rebuild() -> void:
+func _rebuild(screen: LogScreen) -> void:
 	for c in _box.get_children():
 		if c != _scroll and c != _footer_box:
 			_box.remove_child(c)
@@ -119,8 +131,8 @@ func _rebuild() -> void:
 	claim_buttons.clear()
 	letter_buttons.clear()
 	medal_pins.clear()
-	if player.board_open:
-		_rebuild_board()
+	if screen.is_board:
+		_rebuild_board(screen.index)
 		return
 	var title := MenuTheme.title_row("Colony log", TITLE_SIZE)
 	_box.add_child(title)
@@ -130,6 +142,12 @@ func _rebuild() -> void:
 	_box.move_child(tabs, 1)
 	if journal_tab == "letters":
 		_rebuild_letters()
+		return
+	if journal_tab == "vents":
+		_rebuild_vents()
+		return
+	if journal_tab == "fish":
+		_rebuild_fish()
 		return
 	_add_trade_offers()
 	var open := tracker.current_chapter()
@@ -182,7 +200,42 @@ func _tab_row() -> Control:
 	letters_btn.disabled = journal_tab == "letters"
 	letters_btn.pressed.connect(func() -> void: set_journal_tab("letters"))
 	row.add_child(letters_btn)
+	var vents_btn := Button.new()
+	vents_btn.text = "Vents"
+	vents_btn.focus_mode = Control.FOCUS_NONE
+	vents_btn.disabled = journal_tab == "vents"
+	vents_btn.pressed.connect(func() -> void: set_journal_tab("vents"))
+	row.add_child(vents_btn)
+	var fish_btn := Button.new()
+	fish_btn.text = "Fish"
+	fish_btn.focus_mode = Control.FOCUS_NONE
+	fish_btn.disabled = journal_tab == "fish"
+	fish_btn.pressed.connect(func() -> void: set_journal_tab("fish"))
+	row.add_child(fish_btn)
 	return row
+
+
+func _rebuild_vents() -> void:
+	var lines := VentJournal.lines(tracker.world)
+	if lines.is_empty():
+		_scroll_box.add_child(_wrapped(VentJournal.EMPTY_TEXT, HINT_SIZE, MenuTheme.DIM))
+	for line in lines:
+		_scroll_box.add_child(_wrapped(line, GOAL_SIZE - 1, MenuTheme.TEXT))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
+
+
+## Every species: where and when it bites once you have caught one, else only that it is out there.
+func _rebuild_fish() -> void:
+	for id: String in Items.FISH:
+		var caught := tracker.world.caught_fish.has(id)
+		_scroll_box.add_child(_wrapped(Items.item_name(id) if caught else "???", GOAL_SIZE, MenuTheme.TEXT if caught else MenuTheme.DIM))
+		_scroll_box.add_child(_wrapped(fish_note(id) if caught else "Not caught yet", HINT_SIZE, MenuTheme.TEAL if caught else MenuTheme.DIM))
+	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
+
+
+static func fish_note(id: String) -> String:
+	var water := "Lakes" if Items.FISH[id].region == WorldGen.Region.LAKE else "Ocean"
+	return "%s  ·  bites %s" % [water, Fishing.window_text(id)]
 
 
 func _rebuild_letters() -> void:
@@ -213,14 +266,14 @@ func _rebuild_letters() -> void:
 		read_btn.text = "Read"
 		read_btn.focus_mode = Control.FOCUS_NONE
 		read_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		read_btn.pressed.connect(func() -> void: player.open_mailbox(i))
+		read_btn.pressed.connect(func() -> void: MailboxScreen.open(player, i))
 		letter_buttons[i] = read_btn
 		row.add_child(read_btn)
 		_scroll_box.add_child(row)
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{toggle_log} or {cancel} to close"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
-func _rebuild_board() -> void:
+func _rebuild_board(picked: int) -> void:
 	var daily := tracker.world.daily
 	var title := MenuTheme.title_row("Bulletin board", TITLE_SIZE)
 	_box.add_child(title)
@@ -228,11 +281,11 @@ func _rebuild_board() -> void:
 	_scroll_box.add_child(MenuTheme.label("Streak: %d  (bonus every %d days)" % [daily.current_streak(), DailyTasks.STREAK_DAYS],
 		CHAPTER_SIZE, MenuTheme.TEAL, 2, 0.3))
 	for i in daily.tasks.size():
-		_scroll_box.add_child(_task_row(daily, i))
+		_scroll_box.add_child(_task_row(daily, i, i == picked))
 	_footer_box.add_child(_wrapped(InputSetup.with_keys("{up}/{down} pick, {use} claims, {cancel} closes"), HINT_SIZE - 1, MenuTheme.DIM))
 
 
-func _task_row(daily: DailyTasks, index: int) -> Control:
+func _task_row(daily: DailyTasks, index: int, picked: bool) -> Control:
 	var task := daily.tasks[index]
 	var done := DailyTasks.is_done(task)
 	var row := HBoxContainer.new()
@@ -247,9 +300,9 @@ func _task_row(daily: DailyTasks, index: int) -> Control:
 	var title := DailyTasks.text_of(task)
 	if not done:
 		title += "   %d / %d" % [task.progress, task.count]
-	if index == player.board_index:
+	if picked:
 		title = "> " + title
-	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.SUN if index == player.board_index else MenuTheme.TEXT))
+	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.SUN if picked else MenuTheme.TEXT))
 	var note := "Reward: " + Goals.reward_text(DailyTasks.row(task.id).reward)
 	if task.claimed:
 		note = "Claimed"
@@ -261,7 +314,7 @@ func _task_row(daily: DailyTasks, index: int) -> Control:
 		button.text = "Claim"
 		button.focus_mode = Control.FOCUS_NONE  # Space is handled by the player, once
 		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		button.pressed.connect(player.claim_task.bind(index))
+		button.pressed.connect(LogScreen.claim_task.bind(player, index))
 		claim_buttons[index] = button
 		col.add_child(button)
 	row.add_child(col)
@@ -295,7 +348,7 @@ func _goal_row(g: Dictionary) -> Control:
 		title += "   %d / %d" % [tracker.progress_of(g), count]
 	col.add_child(_wrapped(title, GOAL_SIZE, MenuTheme.DIM if done else MenuTheme.TEXT))
 	if not done:
-		col.add_child(_wrapped(InputSetup.with_keys(Goals.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
+		col.add_child(_wrapped(InputSetup.with_keys(tracker.hint_of(g)), HINT_SIZE, MenuTheme.DIM))
 		var reward := Goals.reward_of(g)
 		if not reward.is_empty():
 			col.add_child(_wrapped("Reward: " + Goals.reward_text(reward), HINT_SIZE, MenuTheme.SUN))

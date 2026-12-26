@@ -4,7 +4,9 @@ extends Node2D
 ## what the other end wants more (Logistics.find_load). HaulRoutes owns and steps it on game time; TruckView draws it.
 ## On a co-op client it only shows where the host's truck is (see MoverStream).
 
-const SPEED := 4.0 * World.TILE  # px per game second: 4 cells
+static var SPEED: float:  # px per game second
+	get:
+		return Tuning.num("truck_speed") * World.TILE
 const STACKS := 24  # it carries this many full stacks
 const DWELL := 2.0  # game seconds at a depot before it unloads and loads, and between two looks for a load
 const WORK_LIGHT := 0.5  # daylight it needs to work: 06:00 to 20:00

@@ -1,7 +1,8 @@
 class_name CatchCard
 extends GlassPanel
 ## The card shown for a landed fish: a drawn icon in the species' colour (stopgap until the fish models,
-## #305), the name, the length and "New!" for the first of its species. Closes by itself or on a key press.
+## #305), the name, the length and, for the first of its species, "New!"
+## or, when it only bites at certain times, "Rare catch!" and when that is. Closes by itself or on a key press.
 
 const SECONDS := 5.0  # how long the card stays without a key press
 const WIDTH := 300.0
@@ -43,10 +44,20 @@ func close() -> void:
 
 ## The lines the card shows, for the tests.
 func lines() -> PackedStringArray:
-	var out: PackedStringArray = ["New!"] if first else []
+	var out: PackedStringArray = [_badge()] if first else []
 	out.append(Items.item_name(item))
 	out.append("%d cm" % cm)
+	if first and Fishing.is_choosy(item):
+		out.append(_when())
 	return out
+
+
+func _badge() -> String:
+	return "Rare catch!" if Fishing.is_choosy(item) else "New!"
+
+
+func _when() -> String:
+	return "Only bites " + Fishing.window_text(item)
 
 
 func _process(delta: float) -> void:
@@ -71,7 +82,7 @@ func _rebuild() -> void:
 		_box.remove_child(c)
 		c.queue_free()
 	if first:
-		_box.add_child(_centred(MenuTheme.label("New!", BADGE_SIZE, MenuTheme.TEAL, 3, 0.4)))
+		_box.add_child(_centred(MenuTheme.label(_badge(), BADGE_SIZE, MenuTheme.TEAL, 3, 0.4)))
 	var icon := Control.new()
 	icon.custom_minimum_size = ICON
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -79,6 +90,10 @@ func _rebuild() -> void:
 	_box.add_child(icon)
 	_box.add_child(_centred(MenuTheme.label(Items.item_name(item), NAME_SIZE, MenuTheme.SUN, 3, 0.4)))
 	_box.add_child(_centred(MenuTheme.label("%d cm" % cm, TEXT_SIZE, MenuTheme.TEXT, 1)))
+	if first and Fishing.is_choosy(item):
+		var when := _centred(MenuTheme.label(_when(), TEXT_SIZE, MenuTheme.TEAL, 1))
+		when.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_box.add_child(when)
 
 
 func _centred(label: Label) -> Label:

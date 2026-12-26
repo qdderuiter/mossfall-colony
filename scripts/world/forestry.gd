@@ -6,6 +6,12 @@ extends RefCounted
 ## A sapling or stump at `cell` appeared, changed stage or went away.
 signal changed(cell: Vector2i)
 
+const WORLD_PART := {"key": "forestry", "setup": [World.Setup.ON_WORKER, 50],
+	"tick": [World.Tick.ON_HOST, 50, World.Clock.GAME],
+	"blocks": [40, 30],
+	"phase": World.Phase.BEFORE_BUILDINGS, "order": 40, "default": {},
+	"shape": {"trees?": [[SnapshotShape.NUMBER, SnapshotShape.NUMBER, SnapshotShape.TEXT, SnapshotShape.NUMBER]],
+		"saplings?": [SnapshotShape.TIMED_CELL], "stumps?": [SnapshotShape.TIMED_CELL]}}
 const SAPLING_ITEM := "sapling"
 const SAPLING_CHANCE := 0.4  # share of felled trees that drop a sapling
 const GROW_DAYS := 4.0  # game days from sprout to tree in dry weather
@@ -30,6 +36,10 @@ func setup(p_world: World) -> void:
 	_rng.seed = world.gen.seed_value * SEED_FACTOR
 
 
+func build_error(cell: Vector2i, _rule: String) -> String:
+	return "A sapling grows there" if saplings.has(cell) else ""
+
+
 ## Whether a dice `roll` (0..1) yields a sapling.
 static func drops_sapling(roll: float) -> bool:
 	return roll < SAPLING_CHANCE
@@ -50,7 +60,8 @@ func fell(cell: Vector2i) -> void:
 func can_plant(cell: Vector2i) -> bool:
 	return world.gen.in_bounds(cell) and world.gen.region_at(cell) in PLANT_REGIONS and not world.gen.is_water(cell) \
 		and not saplings.has(cell) and not world.gen.deposits.has(cell) and world.building_at(cell) == null \
-		and not world.forage.plants.has(cell) and not world.poi.spots.has(cell)
+		and not world.forage.plants.has(cell) and not world.poi.spots.has(cell) \
+		and not world.vents.covers(cell)
 
 
 func plant(cell: Vector2i) -> void:
@@ -112,7 +123,7 @@ func update(seconds: float) -> void:
 			changed.emit(cell)
 	if saplings.is_empty() or seconds <= 0.0:
 		return
-	var days := seconds / GameClock.DAY_LENGTH * Weather.grow_mult_now()
+	var days := seconds / GameClock.day_seconds() * Weather.grow_mult_now()
 	for cell: Vector2i in saplings.keys():
 		var before := stage(cell)
 		saplings[cell] += days

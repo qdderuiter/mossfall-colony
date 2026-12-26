@@ -7,6 +7,8 @@ extends GlassPanel
 signal closed(event_key: String)
 signal show_requested(cell: Vector2i)
 
+## This panel's row in the HUD: see PANEL_SHAPE in hud.gd.
+const HUD_PANEL := {"name": "EventDialog", "when": "start", "order": 400, "anchor": Control.PRESET_CENTER, "at": Vector2(-WIDTH * 0.5, -110.0)}
 const WIDTH := 460.0
 const TITLE_SIZE := 22
 const BODY_SIZE := 16
@@ -93,7 +95,7 @@ func _btn_box(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
+	sb.set_corner_radius_all(UiSpace.RADIUS_CONTROL)
 	sb.content_margin_left = UiSpace.M
 	sb.content_margin_right = UiSpace.M
 	sb.content_margin_top = UiSpace.S

@@ -24,9 +24,6 @@ static var menu_notice := ""
 ## The next run starts open to another player online (main menu, Multiplayer); `main.gd` consumes and clears it.
 static var host_online := false
 
-## The next run seats a second player at this screen (main menu, Multiplayer, Same screen); `main.gd` consumes and clears it.
-static var same_screen := false
-
 ## The next run is the tutorial level (see Tutorial); `main.gd` consumes and clears it.
 static var tutorial := false
 
@@ -56,7 +53,7 @@ static var world_seed: int = 0
 static func mode_title() -> String:
 	if host_online:
 		return "HOST A GAME"
-	return "SAME SCREEN" if same_screen else "SINGLE PLAYER"
+	return "SINGLE PLAYER"
 
 
 static func set_rules(raw: Dictionary) -> void:

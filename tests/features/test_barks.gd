@@ -5,7 +5,67 @@ extends "res://tests/test_base.gd"
 func run() -> bool:
 	print("Settler speech bubbles")
 	await _test_barks()
+	await _test_new_building_talk()
 	return true
+
+
+## #921: settlers talk about a building type for two days after the first one goes up.
+func _test_new_building_talk() -> void:
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
+	var world: World = main.world
+	var bubbles: SettlerBubbles = main.settler_bubbles
+	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", hab.cell + Vector2i(4, 0)))
+	var s := world.colony.spawn_settler(hab)
+	s.at_home = false
+	s.global_position = smelter.global_position
+	var built_at := GameClock.elapsed
+	var news := Barks.line_by_id("new_smelter")
+	var talks := func() -> bool: return Barks.eligible_lines(Barks.context_for(s, world)).has(news)
+
+	var at_once: bool = talks.call()
+	s.global_position = smelter.global_position + Vector2((Barks.NEW_BUILDING_CELLS + 1.0) * World.TILE, 0.0)
+	var far_off: bool = talks.call()
+	s.global_position = smelter.global_position
+	GameClock.elapsed = built_at + GameClock.DAY_LENGTH * 1.9
+	world.place_building("smelter", _spot_near(world, "smelter", smelter.cell + Vector2i(4, 0)))
+	var second_day: bool = talks.call()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	GameClock.elapsed = built_at + GameClock.DAY_LENGTH * 2.1
+	var third_day: bool = talks.call()
+	check(at_once and not far_off and second_day and not third_day,
+		"settlers near a new building type have a line about it for 2 days, a second one does not restart it (%s)" % [[at_once, far_off, second_day, third_day]])
+
+	var types := {}
+	for row in Barks.LINES:
+		if row.has("new_building") and Buildings.DEFS.has(str(row.new_building)):
+			types[row.new_building] = row.text
+	var texts := {}
+	for text: String in types.values():
+		texts[text] = true
+	check(types.size() >= 15 and texts.size() == types.size(), "at least 15 building types have their own line (%d)" % types.size())
+
+	bubbles.clear()
+	GameSettings.chatter = true
+	var only_news := {"traits": [], "mood": Mood.NEUTRAL, "weather": ["none"], "hour": 12.0, "near_buildings": [], "new_buildings": ["smelter"]}
+	var said := false
+	for i in 30:  # the pick is weighted, so ask until the news comes up
+		bubbles.trigger_line(s, 100.0 + i * Barks.SETTLER_COOLDOWN, only_news)
+		said = said or bubbles.active_bubbles().any(func(e: Dictionary) -> bool: return e.text == news.text)
+	check(said, "the line about a new building shows in a speech bubble")
+
+	world.restore(saved)
+	var kept := world.hours_since_first_built("smelter")
+	saved.erase("first_built")
+	world.restore(saved)
+	world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(-8, 6)))
+	var third_smelter := world.hours_since_first_built("smelter")
+	world.place_building("refinery", _spot_near(world, "refinery", world.gen.spawn_cell + Vector2i(-8, -6)))
+	check(kept < Barks.NEW_BUILDING_HOURS and kept > 0.0 and third_smelter > Barks.NEW_BUILDING_HOURS and world.hours_since_first_built("refinery") == 0.0,
+		"what is new survives save and load; in an older save only a type it did not have yet is new (%.1f h)" % kept)
+
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func _test_barks() -> void:
@@ -22,7 +82,7 @@ func _test_barks() -> void:
 		"line selection is deterministic per (settler, day, seed) (%s)" % [str(first.get("id", ""))])
 
 	# 2. Rate limit: 25 s per settler and 6 bubbles total.
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals", "camera", "lamps"])
 	var world: World = main.world
 	var bubbles: SettlerBubbles = main.settler_bubbles
 	var hab := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(8, 6))) as Habitat

@@ -11,6 +11,7 @@ const ID := "signal_spire"
 const NEEDS := {"frame": 10, "circuit": 6, "hull_panel": 8, "power_cell": 4, "focus_lens": 2, "isotope_pellet": 3}
 const CHARGE_DAYS := 2.0  # game days of charging at full power
 const CHARGE_POWER := 20.0  # drawn only while charging
+const MAX_BOOST := 1.0  # extra speed from spare power: up to this much on top of 1x
 const MESSAGE := "Signal sent. More settlers are on their way."
 const RING_SPIN := 1.6  # rad/s while charging
 const RING_SPIN_DONE := 0.25  # slow turn once the signal is out
@@ -29,7 +30,7 @@ var signal_sent := false
 ## `keep_free` are cells it must not cover: the players of a save, who are not in the world yet.
 static func stand_broken(world: World, keep_free: Array[Vector2i] = []) -> void:
 	var pod := world.find_building("crash_pod")
-	if pod == null or world.find_building(ID) != null:
+	if world.mirror_mode or pod == null or world.find_building(ID) != null:  # a co-op client gets the host's
 		return
 	var to_middle := (Buildings.size_of(ID, 0) - Vector2i.ONE) / 2
 	for ring in range(NEAREST_RING, world.gen.grid):  # a big colony may only have room far out
@@ -38,6 +39,7 @@ static func stand_broken(world: World, keep_free: Array[Vector2i] = []) -> void:
 				var anchor := pod.cell + Vector2i(dx, dy) - to_middle
 				if maxi(absi(dx), absi(dy)) == ring and _has_room(world, anchor, keep_free):
 					world.place_building(ID, anchor)
+					world.first_built.erase(ID)  # settlers talk about it once it is repaired
 					return
 
 
@@ -76,7 +78,7 @@ func _announce_signal() -> void:
 
 
 func charge_seconds() -> float:
-	return CHARGE_DAYS * GameClock.DAY_LENGTH
+	return CHARGE_DAYS * GameClock.day_seconds()
 
 
 func remaining() -> Dictionary:
@@ -100,6 +102,11 @@ func power_use() -> float:
 	return CHARGE_POWER if is_charging() else 0.0
 
 
+## Charge seconds gained per game second. Spare power equal to CHARGE_POWER doubles it, e.g. 10 spare -> 1.5.
+func charge_speed() -> float:
+	return power_ratio() * (1.0 + minf(world.power.spare_of(self) / CHARGE_POWER, MAX_BOOST))
+
+
 func wants() -> Dictionary:
 	return remaining() if repaired else {}
 
@@ -120,7 +127,7 @@ func deliver(item: String, amount: int) -> int:
 func _tick(dt: float) -> void:
 	if not is_charging():
 		return
-	charge += dt * power_ratio()
+	charge += dt * charge_speed()
 	if charge >= charge_seconds():
 		charge = charge_seconds()
 		signal_sent = true
@@ -130,7 +137,7 @@ func _tick(dt: float) -> void:
 
 func _run_clocks(dt: float) -> void:
 	if is_charging():
-		charge = minf(charge + dt * power_ratio(), charge_seconds())  # the host says when the signal is out
+		charge = minf(charge + dt * charge_speed(), charge_seconds())  # the host says when the signal is out
 
 
 func _repair_cost() -> Dictionary:
@@ -139,10 +146,11 @@ func _repair_cost() -> Dictionary:
 
 ## Pays for the base from the player's bag, then the colony's crates and silos.
 func _repair(player: Player) -> String:
-	var short := player.pay_for(self, _repair_cost())
+	var short := player.payment.pay_for(self, _repair_cost())
 	if short != "":
 		return "%s to repair the spire's base" % short
 	repaired = true
+	world.first_built[ID] = GameClock.absolute_hours()
 	parts_changed.emit()
 	PlacePulse.spawn(world, self)
 	return "Spire base repaired. It takes parts now"
@@ -203,7 +211,11 @@ func info_text() -> String:
 	if not repaired:
 		return "Broken signal spire. Its base needs %s" % Buildings.list_text(_repair_cost())
 	if is_full():
-		return "Signal spire: charging %d%%%s" % [_charge_percent(), "  [Low power]" if power_ratio() < 0.99 else ""]
+		var note := "  [Low power]" if power_ratio() < 0.99 else ""
+		var speed := snappedf(charge_speed(), 0.1)  # the precision shown, so "x1.0" never appears
+		if speed > 1.0:
+			note = " (x%.1f)" % speed
+		return "Signal spire: charging %d%%%s" % [_charge_percent(), note]
 	var parts: PackedStringArray = []
 	for item: String in remaining():
 		parts.append("%d %s" % [remaining()[item], Items.item_name(item)])

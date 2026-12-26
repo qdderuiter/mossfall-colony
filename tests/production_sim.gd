@@ -191,6 +191,7 @@ func run_line(minutes: float) -> Dictionary:
 	place_near(world, "solar", iron + Vector2i(3, 2))
 	place_near(world, "solar", iron + Vector2i(4, 2))
 	check(drill != null and hub != null and smelter != null and crate != null, "the scripted line fits next to the iron")
+	_wire_to_pod(world)
 	var frames := int(minutes * 60.0 / FRAME_GAME_SECONDS)
 	var min_ratio := 1.0
 	for i in frames:
@@ -198,7 +199,7 @@ func run_line(minutes: float) -> Dictionary:
 		min_ratio = minf(min_ratio, world.power.ratio)
 	var pod := world.find_building("crash_pod")
 	var plates := 0
-	for b: Building in [crate, pod, smelter, hub]:
+	for b: Building in [crate, pod, smelter]:  # a hub holds nothing (#1123)
 		plates += b.storage.count("iron_plate")
 	var per_min := plates / minutes
 	print("    line: %d plates in %.0f game min = %.1f/min, power %s, lowest ratio %.2f" % [plates, minutes, per_min, world.power.summary(), min_ratio])
@@ -228,7 +229,7 @@ func _build_mid_base(world: World) -> void:
 
 
 ## Lays power poles from the crash pod until every generator, battery and machine shares its grid, as a
-## player would: the copper drill and the shore pump stand far outside the pod's reach.
+## late-game player would: most of them stand far from the pod. The pod needs a pole within reach, not link range.
 func _wire_to_pod(world: World) -> void:
 	var pod := world.find_building("crash_pod")
 	var unwired := 0
@@ -237,20 +238,21 @@ func _wire_to_pod(world: World) -> void:
 			continue
 		var from := pod
 		while from != null and world.power.net_of(b) != world.power.net_of(pod):
-			from = _place_pole_towards(world, from.cell, b.cell)
+			from = _place_pole_towards(world, from, b.cell)
 		unwired += 0 if from != null else 1
 	check(unwired == 0, "mid base: every generator and machine is wired to the crash pod (%d unwired)" % unwired)
 
 
-## A pole within link range of `from`, as close to `target` as it fits; null when none gets any closer.
-func _place_pole_towards(world: World, from: Vector2i, target: Vector2i) -> Building:
-	var best := from
-	for dy in range(-Buildings.POLE_LINK, Buildings.POLE_LINK + 1):
-		for dx in range(-Buildings.POLE_LINK, Buildings.POLE_LINK + 1):
-			var c := from + Vector2i(dx, dy)
+## A pole that joins `from`, as close to `target` as it fits; null when none gets any closer.
+func _place_pole_towards(world: World, from: Building, target: Vector2i) -> Building:
+	var best := from.cell
+	var span := Buildings.POLE_LINK if from is PowerPole else Buildings.POLE_REACH
+	for dy in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			var c := from.cell + Vector2i(dx, dy)
 			if c.distance_squared_to(target) < best.distance_squared_to(target) and world.placement_error("power_pole", c) == "":
 				best = c
-	return world.place_building("power_pole", best) if best != from else null
+	return world.place_building("power_pole", best) if best != from.cell else null
 
 
 ## The mid base (2 drills, pump, 2 smelters, refinery, fabricator, 2 hubs) on 4 solar, 2 batteries and a burner through a night.

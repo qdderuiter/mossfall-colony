@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const LOOPBACK := "127.0.0.1"
 const UNUSED_PORT := 9  # nobody answers there
+const TIP_OFF_CENTRE_PX := 2.0  # a tip row has a whole px width and place, and room for letter spacing after its last letter
 
 
 
@@ -10,6 +11,7 @@ func run() -> bool:
 	await _test_menus()
 	await _test_loading_screen()
 	await _test_brand()
+	await _test_loading_tip()
 	await _test_frame_rate_limits()
 	return true
 
@@ -35,14 +37,14 @@ func _test_menus() -> void:
 	check(not menu.buttons.has("continue") and not menu.buttons.has("load"), "no Continue or Load game without a save")
 	check(menu.buttons.values().all(func(b: NeonButton) -> bool: return b.subtitle != ""), "every main menu button has a subtitle")
 	check(menu._panel == null and menu._menu.get_child(0) is OrbitPath, "the orbit line sits behind the main menu buttons")
-	for action in InputSetup.ACTIONS:
-		var bindings := InputMap.action_get_events("p2_" + action)
-		check(not bindings.is_empty(), "player two binding: " + action)
+	check(InputSetup.ACTIONS.all(func(action: String) -> bool: return InputMap.action_get_events("p2_" + action).is_empty()),
+		"no key or pad button drives another player's colonist")
 	await _test_multiplayer_gamepad(menu)
 	await _test_multiplayer_join_failures(menu)
-	await _test_multiplayer_same_screen(menu)
 	await _test_multiplayer_texts(menu)
 	_test_spacing_scale()
+	_test_radius_scale()
+	_test_settings_hover_keeps_text_still()
 	menu._on_settings()
 	await get_tree().process_frame
 	check(menu._panel is GlassPanel and not menu._menu.visible, "settings panel opens in place of the menu")
@@ -627,52 +629,17 @@ func _emit_joined_without_a_run(session: NetSession) -> void:
 		session.joined.connect(c.callable, c.flags)
 
 
-## Same screen, with a gamepad: a new or a saved colony for two, and B steps back page by page.
-func _test_multiplayer_same_screen(menu: Control) -> void:
-	SaveSystem.write(1, {"world": {"seed": 42}, "players": [], "summary": {}})
-	menu._on_multi()
-	var panel: MultiplayerPanel = menu._multiplayer
-	var opened: Array = []
-	for chosen: Signal in [panel.screen_new_requested, panel.screen_slot_chosen, panel.host_slot_chosen]:
-		for c: Dictionary in chosen.get_connections():
-			chosen.disconnect(c.callable)  # it would swap the test runner's scene away
-	panel.screen_new_requested.connect(func() -> void: opened.append("new"))
-	panel.screen_slot_chosen.connect(func(slot: int) -> void: opened.append(slot))
-	panel.host_slot_chosen.connect(func(_slot: int) -> void: opened.append("hosted"))
-	await _frames()
-	var reached := panel.screen_button in _reachable(panel.host_new_button)
-	panel.screen_button.grab_focus()
-	await _pad(JOY_BUTTON_A)
-	await _frames()
-	await _pad(JOY_BUTTON_A)  # focus starts on New colony
-	await _pad(JOY_BUTTON_DPAD_DOWN)
-	await _pad(JOY_BUTTON_A)  # Saved colony opens the slots
-	await _frames()
-	await _pad(JOY_BUTTON_A)
-	var pages: Array[String] = [panel.page]
-	for step in 2:
-		await _pad(JOY_BUTTON_B)
-		pages.append(panel.page)
-	menu._close_panel()
-	await _frames()
-	check(reached and opened == ["new", 1]
-		and pages == ([MultiplayerPanel.PAGE_SAVES, MultiplayerPanel.PAGE_SCREEN, MultiplayerPanel.PAGE_MAIN] as Array[String]),
-		"Multiplayer, Same screen opens a new or saved colony for two, all with a gamepad (%s)" % [[reached, opened, pages]])
-	SaveSystem.delete(1)
-
-
-## #601 AC3: the old promises are gone and local co-op says how to join.
+## Multiplayer offers hosting and joining, and no old promise or second player on this screen.
 func _test_multiplayer_texts(menu: Control) -> void:
 	menu._on_multi()
-	menu._multiplayer.screen_button.pressed.emit()
 	await _frames()
 	var texts: Array = menu._panel.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	texts.append_array(menu._panel.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text))
 	texts.append(menu.buttons.multi.subtitle)
 	var all := " ".join(texts)
-	var how := "pick Join player 2 in the pause menu, or press %s on a free gamepad" % InputSetup.PAD_JOIN_TEXT
-	check(not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "" and all.contains(how),
-		"\"Soon: bring a friend\" and \"Local co-op is on the way\" are gone, and local co-op says how to join in a run")
+	check(all.containsn("host") and all.containsn("join") and not all.containsn("screen") and not all.containsn("player 2")
+		and not all.contains("bring a friend") and not all.contains("on the way") and menu.buttons.multi.tag == "",
+		"the multiplayer menu offers hosting and joining only, with no button for two players on this computer (%s)" % all)
 	menu._close_panel()
 	await _frames()
 
@@ -716,11 +683,18 @@ func _test_loading_screen() -> void:
 	Transition.go(self, Transition.GAME_SCENE)
 	check(get_tree().root.get_child_count() == covers and Transition.loading == planet,
 		"a second launch while a run loads is ignored")
-	var done: Array[bool] = [false]
-	planet.finished.connect(func() -> void: done[0] = true)
-	var main: Node = load("res://scenes/main.tscn").instantiate()
+	ResourceLoader.load_threaded_request(Transition.GAME_SCENE)  # as the first launch did
+	var scene := await Transition.loaded_run(get_tree())
+	check(scene != null and scene.resource_path == Transition.GAME_SCENE, "the game scene comes from the thread that loads it during the fade")
+	var main: Node = scene.instantiate()
 	main.world_seed = 42
+	var done: Array[bool] = [false]
+	var settled: Array[bool] = [false]
+	planet.finished.connect(func() -> void:
+		done[0] = true
+		settled[0] = _settled_for_camera(main))
 	add_child(main)
+	var reading_ahead := PropView._ahead_task != PropView.NO_TASK and main.views == null
 	var frames := 0
 	var worst_ms := 0
 	var last := Time.get_ticks_msec()
@@ -735,6 +709,11 @@ func _test_loading_screen() -> void:
 	Transition.loading = null
 	check(frames > 10 and turned > 0.0 and main.meadow.instance_count() > 1000 and main.process_mode == Node.PROCESS_MODE_INHERIT,
 		"the planet keeps turning while the run is built (%d frames, longest %d ms)" % [frames, worst_ms])
+	check(settled[0], "the models and the vein glimmer stand ready for the camera before the loading screen lifts")
+	var let_go := PropView._ahead_task == PropView.NO_TASK and PropView._ahead_models.is_empty()
+	check(reading_ahead and let_go and Array(PropView.model_paths()).all(_holds_mesh.bind(main.views.props)),
+		"a worker thread reads the %d deposit models while the map is made, and they are let go once the props have their meshes"
+		% PropView.model_paths().size())
 	planet.boost = 0.0
 	planet.progress = 0.0
 	var slow := planet.spin()
@@ -752,6 +731,19 @@ func _test_loading_screen() -> void:
 	main.queue_free()
 	planet.queue_free()
 	await get_tree().process_frame
+
+
+## True if `props` draws nothing with the model `path`, or has its mesh.
+func _holds_mesh(path: String, props: PropView) -> bool:
+	return not props._prop_meshes.has(path) or props._prop_meshes[path] != null
+
+
+## True when the models of `main` have the detail tier its camera asks for and its rare veins glimmer: what the
+## first frame in view of the player would otherwise have to do.
+func _settled_for_camera(main: Node) -> bool:
+	var veins: Array = main.world.gen.rare_veins.keys()
+	var seen_px_per_m: float = main.views.get("_view_ppm")  # 0 until the views were told about a camera
+	return is_equal_approx(seen_px_per_m, Space.px_per_metre(main.camera)) and veins.any(main.vein_sparkle.has_glint)
 
 
 ## #740: our own icon and boot splash, and the loading screen shows the same mark centred above the tip.
@@ -778,7 +770,65 @@ func _test_brand() -> void:
 		var logo := logos[0] as GameLogo
 		centred = absf(logo.get_global_rect().get_center().x - get_viewport().get_visible_rect().get_center().x) < 1.0
 	check(FileAccess.file_exists(splash) and centred, "the boot splash is ours and the loading screen shows the logo, centred")
+	check(ProjectSettings.get_setting("application/config/name") == "Mossfall Colony"
+		and preset.get_value("preset.0.options", "application/product_name") == "Mossfall Colony",
+		"the window and the Windows .exe are named Mossfall Colony")
 	layer.queue_free()
+
+
+## The tip on the loading screen stands in the middle like the logo above it, whether it fills one line or two.
+func _test_loading_tip() -> void:
+	print("Loading tip")
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(centre)
+	var tips := Tips.unlocked({})  # the tips a loading screen can show: no colony is loaded yet
+	var short_off := INF
+	var worst_off := 0.0
+	var rewrapped := 0
+	var wrapped := 0
+	for tip in tips:
+		var row := TipViews.row(tip, Tips.LOADING_PREFIX, true)
+		var full_width := TipViews.row(tip, Tips.LOADING_PREFIX)
+		centre.add_child(row)
+		centre.add_child(full_width)
+		await _frames()
+		var lines := (row.get_child(1) as Label).get_line_count()
+		wrapped += int(lines > 1)
+		rewrapped += int(lines != (full_width.get_child(1) as Label).get_line_count())
+		var off := absf(_tip_off_centre(row))
+		worst_off = maxf(worst_off, off)
+		if tip.id == Tips.SAVE_TIP:
+			short_off = off
+		row.free()
+		full_width.free()
+	check(short_off <= TIP_OFF_CENTRE_PX, "the short tip about quick saves stands in the middle of the loading screen (%.1f px off)" % short_off)
+	check(worst_off <= TIP_OFF_CENTRE_PX and wrapped > 0 and rewrapped == 0,
+		"so does every other loading tip, and the %d of %d that need two lines still wrap as before (at most %.1f px off, %d wrap differently)" % [
+			wrapped, tips.size(), worst_off, rewrapped])
+	centre.queue_free()
+	var layer := Transition.cover(true)
+	add_child(layer)
+	await _frames()
+	var shown := layer.find_children("*", "CenterContainer", true, false)[0].get_child(0) as HBoxContainer
+	var logo := layer.find_children("*", "GameLogo", true, false)[0] as GameLogo
+	var under_logo := absf(_tip_off_centre(shown) - _off_centre(logo.get_global_rect().get_center().x))
+	check(under_logo <= TIP_OFF_CENTRE_PX, "the loading screen shows its tip that way, under the middle of the logo (%.1f px off)" % under_logo)
+	layer.queue_free()
+
+
+## Px the drawn part of a tip row, its picture and the ink of its text, stands right of the middle of the screen.
+func _tip_off_centre(row: HBoxContainer) -> float:
+	var label := row.get_child(1) as Label
+	var ink_end := 0.0  # right edge of the longest line, in the label
+	for i in label.text.length():
+		ink_end = maxf(ink_end, label.get_character_bounds(i).end.x)
+	var left := (row.get_child(0) as Control).get_global_rect().position.x
+	return _off_centre((left + label.get_global_rect().position.x + ink_end) / 2.0)
+
+
+func _off_centre(x: float) -> float:
+	return x - get_viewport().get_visible_rect().get_center().x
 
 
 ## #729: off-screen machines get no status tag, and a big screen renders the 3D view smaller.
@@ -813,6 +863,28 @@ func _test_frame_rate_limits() -> void:
 	await get_tree().process_frame
 
 
+## A toggled button under the mouse draws its "hover_pressed" box: with another inset its text jumps.
+func _test_settings_hover_keeps_text_still() -> void:
+	var host := VBoxContainer.new()
+	host.theme = MenuTheme.make()
+	add_child(host)
+	var panel := SettingsPanel.build_into(host, func() -> void: pass, func(_tab: int) -> void: pass)
+	var moved: Array[String] = []
+	for tab in SettingsPanel.TAB_NAMES.size():
+		panel.select_tab(tab)
+		for button: Button in host.find_children("*", "Button", true, false):
+			var resting := button.get_theme_stylebox("pressed" if button.button_pressed else "normal")
+			var hovered := button.get_theme_stylebox("hover_pressed" if button.button_pressed else "hover")
+			if hovered.get_margin(SIDE_LEFT) != resting.get_margin(SIDE_LEFT):
+				moved.append("%s %s" % [button.name, button.text])
+		for option: OptionButton in host.find_children("*", "OptionButton", true, false):
+			# open, it is toggled on and can still be under the mouse
+			if option.get_theme_stylebox("hover_pressed").get_margin(SIDE_LEFT) != option.get_theme_stylebox("normal").get_margin(SIDE_LEFT):
+				moved.append("open %s" % option.name)
+	check(moved.is_empty(), "hovering a settings button, selected or not, leaves its text in place (%s)" % [moved])
+	host.queue_free()
+
+
 ## #802: every gap and padding in a menu, dialog or panel comes from UiSpace, so no screen drifts.
 func _test_spacing_scale() -> void:
 	var raw := RegEx.create_from_string(
@@ -831,3 +903,21 @@ func _test_spacing_scale() -> void:
 			if raw.search(code) or (file in panels and raw_const.search(code)):
 				found.append(file)
 	check(found.is_empty(), "menus, dialogs and panels take their spacing from UiSpace (raw numbers in %s)" % [found])
+
+
+## #1043: every corner radius comes from UiSpace; a capsule keeps half its height.
+func _test_radius_scale() -> void:
+	var raw := RegEx.create_from_string(
+		"set_corner_radius_all\\([0-9]|corner_radius_[a-z_]+ = [0-9]|_(glass|box)\\([0-9]|0\\.[0-9]+\\), [0-9]+, Ui|draw_(gradient|dashed)_box\\(\\w+, \\w+, [0-9]")
+	var raw_const := RegEx.create_from_string(
+		"(?m)^const ([A-Z_]*CORNER[A-Z_]*|([A-Z_]*(SLOT|PILL|CHIP|BUTTON|KEY|STATUS|HOVER)_)?RADIUS)(: float)? :?= ?[0-9]")
+	var skipped := ["loading_planet.gd"]  # RADIUS is the size of the planet
+	var found: Array[String] = []
+	for dir: String in ["res://scripts/ui", "res://scripts/ui/menu", "res://scripts/ui/dev", "res://scripts/features/upgrade_card"]:
+		for file: String in DirAccess.get_files_at(dir):
+			if not file.ends_with(".gd") or file in skipped:
+				continue
+			var code := FileAccess.get_file_as_string(dir + "/" + file)
+			if raw.search(code) or raw_const.search(code):
+				found.append(file)
+	check(found.is_empty(), "the UI takes its corner radius from UiSpace (raw numbers in %s)" % [found])

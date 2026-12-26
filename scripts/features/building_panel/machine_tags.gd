@@ -1,0 +1,82 @@
+class_name MachineTags
+extends Control
+## One MachineTag per local player, over the machine, drill, drone hub, crate or silo they face with free hands or have open. The HUD owns
+## it and lays its name tags around `rects()`.
+
+const GAP_M := 0.5  # metres between the tag and the lamp over the machine
+
+var _tags: Array[MachineTag] = []
+
+
+func _init() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_preset(PRESET_FULL_RECT)
+
+
+## Does `b` have a tag and a panel of its own, which say what a name tag and a prompt would?
+static func has_panel(b: Building) -> bool:
+	return b is Machine or b is Drill or b is DroneHub or StorageScreen.opens(b)
+
+
+## The building with a panel that `p` faces with free hands or has open, null when there is none.
+static func building_of(p: Player) -> Building:
+	var b := p.panel_building
+	if b == null:
+		if p.world == null or p.screen != null or p.build_state != Player.BuildState.NONE or p.rover.is_driving():
+			return null
+		b = p.world.building_at(p.target_cell)
+	return b if has_panel(b) else null
+
+
+func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
+	while _tags.size() < players.size():
+		var tag := MachineTag.new()
+		add_child(tag)
+		_tags.append(tag)
+	for i in _tags.size():
+		var tag := _tags[i]
+		var m := building_of(players[i]) if i < players.size() else null
+		tag.visible = m != null and cam != null
+		if not tag.visible:
+			continue
+		tag.building = m
+		var top := StatusLamps.badge_row(m.id, m.rot).height as float + StatusLamps.LAMP_SIZE_M * 0.5 + GAP_M
+		var hub := m as DroneHub
+		if (m is Machine and (m as Machine).warning_sign() != "") or (m is Drill and (m as Drill).warning_sign() != "") \
+				or (hub != null and hub.warning_sign() != ""):
+			top = StatusLamps.sign_base(m.id, m.rot)  # no lamp under it, so the sign stands where the others do
+		var anchor := Space.to_3d(m.global_position, m.world.terrain_view.height_at_px(m.global_position) + top)
+		tag.visible = not cam.is_position_behind(anchor)
+		if not tag.visible:
+			continue
+		if m is Machine or m is Drill:
+			tag.show_producer(m, players[i], icons, players[i].panel_building == m)
+		elif hub != null:
+			tag.show_hub(hub, icons, players[i].panel_building == m)
+		else:
+			tag.show_open(players[i].panel_building == m)
+		tag.size = tag.get_combined_minimum_size()
+		tag.position = (cam.unproject_position(anchor) - Vector2(tag.size.x * 0.5, tag.size.y)) \
+			.clamp(Vector2.ZERO, (get_viewport_rect().size - tag.size).max(Vector2.ZERO))
+
+
+## The buildings whose tag is up, so the warning signs in the world leave those to their tag.
+func buildings() -> Array[Building]:
+	var out: Array[Building] = []
+	for t in _tags:
+		if t.visible:
+			out.append(t.building)
+	return out
+
+
+func tag(player: int) -> MachineTag:
+	return _tags[player] if player < _tags.size() and _tags[player].visible else null
+
+
+## The screen space the shown tags take.
+func rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for t in _tags:
+		if t.visible:
+			out.append(t.get_rect())
+	return out

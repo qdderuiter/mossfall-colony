@@ -6,6 +6,11 @@ extends RefCounted
 ## Delivered list, read state, or gift claims changed (mailbox flag, dialog, and log redraw).
 signal changed
 
+const WORLD_PART := {"key": "letters", "setup": [World.Setup.BEFORE_MAP, 60],
+	"tick": [World.Tick.ON_HOST, 80, World.Clock.REAL],
+	"phase": World.Phase.AFTER_BUILDINGS, "order": 40, "default": {},
+	"after_load": &"place_mailbox",
+	"shape": {}}
 const MAILBOX_ID := "mailbox"
 const MAILBOX_MIN_RING := 2  # keep ring 1 clear to walk around the crash pod
 const MAILBOX_MAX_RING := 12
@@ -223,7 +228,7 @@ func place_mailbox() -> void:
 
 
 ## Delivers every letter whose day has arrived and whose trigger is satisfied.
-func update() -> void:
+func update(_delta := 0.0) -> void:
 	if world == null:
 		return
 	var day := GameClock.day_number()

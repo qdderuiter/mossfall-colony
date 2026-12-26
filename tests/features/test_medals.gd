@@ -145,7 +145,7 @@ func _test_hidden_and_shelf_layout() -> void:
 
 func _test_legacy_save_compute() -> void:
 	print("Medals: legacy save computation (#246)")
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var tracker: GoalTracker = main.goals
 	var earned_ids: Array[String] = []

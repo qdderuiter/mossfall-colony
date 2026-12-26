@@ -44,7 +44,6 @@ You crash-land, mine by hand, then slowly hand the work to machines: a drill or 
 | `place` | String | "land" (or "deposit" when `needs_deposit`) | `land`, `deposit`, `water_edge`, `zone_vein` |
 | `machine` | String | "" | Recipe group the building runs (`smelter`, `refinery`, `fabricator`, `grow_dome`) |
 | `unlock` | Dictionary | {} | `{"item": "glass"}`: unlocked once the colony has seen that item; {} = from the start |
-| `rotatable` | bool | true when size is not square | R allowed in placement |
 | `zone_bonus` | Dictionary | {} | `{"zone": "sunny", "mult": 1.25}` |
 
 New consts: `Buildings.CATEGORIES := ["extraction", "processing", "logistics", "power", "life", "colony"]` with display names; `Buildings.ORDER` is replaced by `Buildings.in_category(cat) -> Array[String]` (menu order = key order in DEFS). Helpers: `size_of(id, rot)`, `footprint(id, anchor, rot) -> Array[Vector2i]`.

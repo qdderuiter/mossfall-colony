@@ -3,8 +3,8 @@ extends Node
 ## The one source of icons: `icon_for` takes any item or building id, and every place that draws one asks it.
 ## Items come from the shared atlas (StatusLamps.item_icon). Each building model is rendered once, at the game's
 ## camera pitch and with the game's sun direction, into a transparent SubViewport and cached as a texture.
-## A few render per frame so the menu never hitches. Where rendering is unavailable (headless) or the
-## picture is not ready yet, `icon_for` returns a swatch of the building's colour.
+## A few render per frame and a worker thread paints their rims, so the game never hitches. Where rendering is
+## unavailable (headless) or the picture is not ready yet, `icon_for` returns a swatch of the building's colour.
 
 const SIZE := 128  # px, square
 const MARGIN := 0.04  # empty border around the model, as a fraction of its framed size
@@ -19,12 +19,30 @@ const KEY_ENERGY := WorldLight.SUN_ENERGY
 const FILL_ENERGY := 0.3  # soft light from the opposite side so the shaded faces keep their shape
 const FILL_YAW := 45.0
 const FILL_PITCH := -30.0
+const SATURATION := 0.7  # building icons are toned down a little
+const PAVING := Color(0.56, 0.52, 0.46)  # ROAD_STONE in terrain3d.gdshader
+const PAVING_TILES: Array[Rect2] = [Rect2(-0.5, -0.5, 0.56, 0.46), Rect2(0.1, -0.5, 0.4, 0.46), Rect2(-0.5, 0.0, 0.36, 0.5), Rect2(-0.1, 0.0, 0.6, 0.5)]  # metres
 const CAMERA_DISTANCE := 40.0  # metres back from the model; orthographic, only clipping matters
 
 var _cache := {}  # id -> rendered Texture2D
 var _swatches := {}  # id -> placeholder Texture2D
 var _queue: Array[String] = []
+var _grays := {}  # colour texture -> its greyscale copy
 var _jobs: Array[Dictionary] = []  # {id, viewport, frames}
+var _rims: Array[Dictionary] = []  # {id, image, task}: rendered pictures whose rim a worker thread is painting
+
+
+func _init() -> void:
+	# Also while the run stands still behind the loading screen and the intro: the pictures are then done when the
+	# game shows, where they used to take 30 ms and more out of each of its first frames.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Every task has to be waited for once, also the ones whose picture nobody will see.
+func _exit_tree() -> void:
+	for rim in _rims:
+		WorkerThreadPool.wait_for_task_completion(rim.task)
+	_rims.clear()
 
 
 ## The icon of an item or building. A building's is its rendered picture, or a colour swatch while that is
@@ -38,6 +56,17 @@ func icon_for(id: String) -> Texture2D:
 		return _swatch(id)
 	request(id)
 	return _swatch(id)
+
+
+## `icon_for` without its colour, for what the colony cannot pay for. Keyed by the colour texture, so a swatch
+## that has since been replaced by the render is greyed again.
+func gray_icon_for(id: String) -> Texture2D:
+	var colored := icon_for(id)
+	if not _grays.has(colored):
+		var img := colored.get_image()
+		img.convert(Image.FORMAT_LA8)  # luminance + alpha
+		_grays[colored] = ImageTexture.create_from_image(img)
+	return _grays[colored]
 
 
 ## The square an icon fills inside a square `slot`.
@@ -81,7 +110,7 @@ static func add_rim(img: Image, radius: float) -> void:
 
 ## Queues the render of one building (no-op when done, queued or impossible).
 func request(id: String) -> void:
-	if not _can_render() or _cache.has(id) or id in _queue or _jobs.any(func(j: Dictionary) -> bool: return j.id == id):
+	if not _can_render() or _cache.has(id) or id in _queue or (_jobs + _rims).any(func(j: Dictionary) -> bool: return j.id == id):
 		return
 	_queue.append(id)
 	set_process(true)
@@ -106,11 +135,16 @@ func _process(_delta: float) -> void:
 		job.frames += 1
 		if job.frames >= WARMUP_FRAMES:
 			_finish(job)
+	for rim in _rims.duplicate():
+		if WorkerThreadPool.is_task_completed(rim.task):
+			WorkerThreadPool.wait_for_task_completion(rim.task)
+			_cache[rim.id] = ImageTexture.create_from_image(rim.image)
+			_rims.erase(rim)
 	var started := 0
 	while started < PER_FRAME and not _queue.is_empty():
 		_start(_queue.pop_front())
 		started += 1
-	set_process(not _jobs.is_empty() or not _queue.is_empty())
+	set_process(not _jobs.is_empty() or not _queue.is_empty() or not _rims.is_empty())
 
 
 func _swatch(id: String) -> Texture2D:
@@ -133,17 +167,56 @@ func _in_rounded_square(x: int, y: int) -> bool:
 
 func _start(id: String) -> void:
 	var path: String = Buildings.def(id).get("model", "")
-	if path == "":
+	var model := ModelLoader.instance(path) if path != "" else _stand_in(id)
+	if model == null:
 		return
+	if Buildings.def(id).has("tint"):
+		BuildingView.tint_model(model, Buildings.def(id).tint)
+	_jobs.append({"id": id, "viewport": open_studio(model, SATURATION), "frames": 0})
+
+
+## The code-built look of a building without a model file, as BuildingView shows it in the world, or null.
+static func _stand_in(id: String) -> Node3D:
+	if id == Roads.ID:
+		return _paving()
+	if id == "wind_turbine":
+		return BuildingView.make_turbine()
+	var script: String = Buildings.def(id).get("script", "")
+	if script == "":
+		return null
+	var building: Building = (load(script) as GDScript).new()
+	building.id = id
+	var model := building.stopgap_model()
+	building.free()
+	return model
+
+
+## A few flat stones: a road is drawn in the terrain shader and has no mesh.
+static func _paving() -> Node3D:
+	var root := Node3D.new()
+	for i in PAVING_TILES.size():
+		var tile := PAVING_TILES[i]
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(tile.size.x, 0.1, tile.size.y)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = PAVING.lightened(0.08 * (i % 2))
+		mesh.material = mat
+		var stone := MeshInstance3D.new()
+		stone.mesh = mesh
+		stone.position = Vector3(tile.get_center().x, 0.05, tile.get_center().y)
+		root.add_child(stone)
+	return root
+
+
+## A transparent viewport, added as a child, that renders `model` lit and framed as an icon.
+## The caller reads its texture after WARMUP_FRAMES and frees it.
+func open_studio(model: Node3D, saturation: float) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(SIZE, SIZE)
 	vp.own_world_3d = true
 	vp.transparent_bg = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	vp.msaa_3d = Viewport.MSAA_4X
-	var model := ModelLoader.instance(path)
-	if Buildings.def(id).has("tint"):
-		BuildingView.tint_model(model, Buildings.def(id).tint)
 	vp.add_child(model)
 	var key := DirectionalLight3D.new()
 	key.light_energy = KEY_ENERGY
@@ -161,7 +234,7 @@ func _start(id: String) -> void:
 	env.ambient_light_energy = WorldLight.DAY_AMBIENT_ENERGY
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.7
+	env.adjustment_saturation = saturation
 	var we := WorldEnvironment.new()
 	we.environment = env
 	vp.add_child(we)
@@ -174,7 +247,7 @@ func _start(id: String) -> void:
 	vp.add_child(cam)
 	add_child(vp)
 	_frame(cam, model)
-	_jobs.append({"id": id, "viewport": vp, "frames": 0})
+	return vp
 
 
 ## Aims the camera at the model's bounding box and sizes the view so the whole box fits with a margin.
@@ -205,8 +278,15 @@ func _finish(job: Dictionary) -> void:
 	if img == null or img.is_empty():
 		_cache[job.id] = _swatch(job.id)
 	else:
-		img.convert(Image.FORMAT_RGBA8)
-		add_rim(img, StatusLamps.ICON_OUTLINE * SIZE * 0.5)  # the same rim as item icons
-		_cache[job.id] = ImageTexture.create_from_image(img)
+		_take_picture(job.id, img)
 	vp.queue_free()
 	_jobs.erase(job)
+
+
+## Takes the rendered picture of `id`. Its rim is painted pixel by pixel, 30 ms and more a picture, so a worker
+## thread does that and `_process` makes the texture once it is done.
+func _take_picture(id: String, img: Image) -> void:
+	img.convert(Image.FORMAT_RGBA8)
+	var paint := func() -> void: add_rim(img, StatusLamps.ICON_OUTLINE * SIZE * 0.5)  # the same rim as item icons
+	_rims.append({"id": id, "image": img, "task": WorkerThreadPool.add_task(paint)})
+	set_process(true)

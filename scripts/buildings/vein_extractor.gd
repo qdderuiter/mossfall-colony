@@ -2,7 +2,9 @@ class_name VeinExtractor
 extends Building
 ## Sits in a vein zone and mines the zone's ore forever into its own storage.
 
-const INTERVAL := 1.5  # game seconds per ore
+static var INTERVAL: float:  # game seconds per ore
+	get:
+		return Tuning.num("vein_interval")
 const CAPACITY := 40
 
 var ore := "iron"  # deposit type of the vein this stands in
@@ -25,6 +27,10 @@ func purity() -> String:
 
 func is_full() -> bool:
 	return storage.count(item_id()) >= CAPACITY
+
+
+func hums() -> bool:
+	return not is_full() and power_ratio() > 0.0
 
 
 func _save_fields() -> Dictionary:

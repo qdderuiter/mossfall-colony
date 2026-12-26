@@ -227,7 +227,7 @@ func _test_after_spire() -> void:
 	check(both.get("id", "") in ["meteor_shower", "dust_storm"], "one warning at a time, a storm before a shower")
 	check(Weather.status_text(42, Weather.start_hour("meteor_shower", shower_day) + 1.0).begins_with("Meteor shower until"), "and says when it is on")
 
-	var main := await _fresh_run()
+	var main := await _fresh_run(["world", "players", "goals"])
 	var world: World = main.world
 	var tracker: GoalTracker = main.goals
 	var hours := Weather.start_hour("meteor_shower", shower_day) + 0.5
@@ -309,7 +309,7 @@ func _test_after_spire() -> void:
 	check(int(tracker.progress.get("plate_day", 0)) == 65, "old plates leave the window but the best day stays")
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(4, 6)))
 	crate.storage.add("iron_plate", 100)
-	check(tracker.progress_of(Goals.row("stock_plates")) >= 100, "stored plates count for the stockpile goal")
+	check(tracker._measure_medal(Medals.row("well_stocked")) >= 100, "stored plates count for the stockpile medal")
 
 	# Drone goal: only fresh output counts, never stock moved between buildings.
 	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell + Vector2i(6, 6))) as Machine

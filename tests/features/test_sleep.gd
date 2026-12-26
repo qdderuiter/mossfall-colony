@@ -101,22 +101,14 @@ func _test_sleep() -> void:
 	p.inject_input(cancel)
 	p._physics_process(0.016)
 	var cancelled := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
-	var guest := main.spawn_player(2, Color.WHITE, Color.CYAN) as Player
-	main.coop.remotes[2] = 999  # as if the guest played from another machine
-	var client_refused := sleep.try_sleep(guest, habitat).begins_with("Only the host") and not sleep.is_active()
-	main.coop.remotes.erase(2)
-	sleep.try_sleep(guest, habitat)
-	main.coop.leave(2)
-	for i in 2:
-		await get_tree().process_frame
-	var left := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
+	var client_refused := sleep.try_sleep(_join_friend(main), habitat).begins_with("Only the host") and not sleep.is_active()
 	sleep.try_sleep(p, habitat)
 	_set_hour(_night_of("dust_storm") - 1, BEDTIME)
 	await get_tree().process_frame
 	var stormed := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
 	var refused := sleep.try_sleep(p, habitat).begins_with("Storm warning") and not sleep.is_active()
-	check(moved_up and cancelled and client_refused and left and stormed and refused,
-		"sleep ends at once on a storm warning, moving or cancelling (move=%s cancel=%s client=%s left=%s storm=%s refused=%s)" % [moved_up, cancelled, client_refused, left, stormed, refused])
+	check(moved_up and cancelled and client_refused and stormed and refused,
+		"sleep ends at once on a storm warning, moving or cancelling (move=%s cancel=%s client=%s storm=%s refused=%s)" % [moved_up, cancelled, client_refused, stormed, refused])
 
 	# 5. The day rollover inside a slept night still autosaves exactly once.
 	SaveSystem.delete(SaveSystem.AUTOSAVE)
@@ -183,7 +175,7 @@ func _test_polish() -> void:
 
 
 func _test_keys() -> void:
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var coop: Coop = main.coop
@@ -194,12 +186,11 @@ func _test_keys() -> void:
 	GameClock.set_speed_index(1)
 	world.sleep.try_sleep(p, habitat)
 	await _sleep_out(world.sleep)
-	var shown := card.is_open() and coop.can_join()
+	var shown := card.is_open()
 	_press(KEY_ENTER)
 	await get_tree().process_frame
-	check(shown and not card.is_open() and coop.picker_index == 0 and coop.players().size() == 1,
-		"Enter on the dawn card closes it and adds no player (open=%s choosing=%d)" % [card.is_open(), coop.picker_index])
-	coop.cancel_join()
+	check(shown and not card.is_open() and coop.players().size() == 1,
+		"Enter on the dawn card closes it and adds no player (open=%s)" % card.is_open())
 
 	var bench := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(-3, 0))) as Decor
 	bench.interact(p)

@@ -1,7 +1,7 @@
 class_name PowerGrid
 extends RefCounted
-## The colony's power networks. Buildings join a network by standing at most one tile apart, by standing within reach of a
-## power pole, or by standing within reach of the crash pod (a free hub). Each network runs its own
+## The colony's power networks. Buildings join a network through power cable laid against them, or by standing within reach
+## of a power pole. Standing side by side does nothing, and the crash pod needs a cable too. Each network runs its own
 ## supply, demand, battery and `ratio`. The aggregate fields (`supply`, `demand`, `capacity`, `ratio`)
 ## sum or take the worst of the networks that can run, for the HUD, goals and shortage hints.
 ## While `legacy_shared_grid` is set (old saves) every building shares one network, as before poles existed.
@@ -18,12 +18,13 @@ class Net extends RefCounted:
 	var capacity := 0.0
 	var stored := 0.0
 	var ratio := 1.0
+	var spare := 0.0  # supply nothing uses: above 0 only while the batteries are full
 	var has_source := false  # at least one producer or battery: without one the machines are "unlinked"
 	var linked := true  # false for a network with no source (its consumers show "No power link")
 	var consumers := 0
 
-const AUTO_LINK := 2  # footprint distance that joins by itself: 1 is touching, 2 leaves one empty tile
-const NO_POWER_HINT := "No power: place it next to a powered structure, or run a cable"
+const NO_POWER_HINT := "No power: run a cable to it from a generator or the crash pod"
+const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 ## Tests set this so worlds made after it start on the old single shared grid.
 static var new_world_legacy := false
@@ -66,7 +67,7 @@ static func cell_distance(a: Building, b: Building) -> int:
 	return maxi(_gap(a.cell.x, a.size.x, b.cell.x, b.size.x), _gap(a.cell.y, a.size.y, b.cell.y, b.size.y))
 
 
-## Do two buildings share a network? At most one empty tile apart, or within the reach of a pole or the pod.
+## Do two buildings share a network? One is a cable laid against the other's side, or a pole reaches it.
 static func connects(a: Building, b: Building) -> bool:
 	return _connects(a.id, a.cell, a.size, b.id, b.cell, b.size)
 
@@ -75,8 +76,6 @@ static func _connects(id_a: String, cell_a: Vector2i, size_a: Vector2i, id_b: St
 	var gx := _gap(cell_a.x, size_a.x, cell_b.x, size_b.x)
 	var gy := _gap(cell_a.y, size_a.y, cell_b.y, size_b.y)
 	var d := maxi(gx, gy)
-	if d <= AUTO_LINK:
-		return true
 	var la := Buildings.power_link_of(id_a)
 	var lb := Buildings.power_link_of(id_b)
 	if la > 0 and lb > 0:
@@ -85,12 +84,8 @@ static func _connects(id_a: String, cell_a: Vector2i, size_a: Vector2i, id_b: St
 		return d <= Buildings.power_reach_of(id_a)
 	if lb > 0:
 		return d <= Buildings.power_reach_of(id_b)
-	return false
-
-
-## `connects` for two buildings that do not stand yet.
-static func would_connect(id_a: String, cell_a: Vector2i, rot_a: int, id_b: String, cell_b: Vector2i, rot_b: int) -> bool:
-	return _connects(id_a, cell_a, Buildings.size_of(id_a, rot_a), id_b, cell_b, Buildings.size_of(id_b, rot_b))
+	# A side, not a corner: along one axis the footprints touch (gap 1), along the other they overlap (gap 0).
+	return (id_a == Buildings.CABLE or id_b == Buildings.CABLE) and gx + gy == 1
 
 
 ## What placing `id` at `anchor` would join: {"links": the buildings it would connect to, "hint": what is
@@ -112,16 +107,6 @@ func preview(id: String, anchor: Vector2i, rot: int) -> Dictionary:
 	return {"links": links, "hint": hint}
 
 
-## Would `id` placed at `anchor` be on a network at once: within reach of a pole or the pod, or a tile
-## from a linked building? A pole counts even before anything feeds it. Always true on the old shared grid.
-func would_join(id: String, anchor: Vector2i, rot: int) -> bool:
-	if legacy_shared_grid:
-		return true
-	var size := Buildings.size_of(id, rot)
-	return _all.any(func(b: Building) -> bool:
-		return (Buildings.power_link_of(b.id) > 0 or is_linked(b)) and _connects(id, anchor, size, b.id, b.cell, b.size))
-
-
 ## Works out which buildings share a network (union-find). Call after any building is placed or removed.
 func rebuild(buildings: Array) -> void:
 	if defer:
@@ -141,7 +126,8 @@ func rebuild(buildings: Array) -> void:
 			for c: Vector2i in _all[i].cells():
 				at[c] = i
 		for i in n:
-			_join_neighbours(parent, at, i)
+			if _all[i].id == Buildings.CABLE:
+				_join_cable(parent, at, i)
 			if Buildings.power_link_of(_all[i].id) > 0:
 				_join_hub(parent, at, i)
 	var by_root := {}
@@ -171,19 +157,15 @@ func rebuild(buildings: Array) -> void:
 	_refresh_totals()
 
 
-## Joins building `i` of `_all` to those at most AUTO_LINK away to its right or below it; the ones on its left and above it
-## find it the same way. `at` is cell -> index.
-func _join_neighbours(parent: Array[int], at: Dictionary, i: int) -> void:
-	var b: Building = _all[i]
-	var end := b.cell + b.size
-	for y in range(b.cell.y, end.y + AUTO_LINK):
-		for x in range(end.x if y < end.y else b.cell.x - AUTO_LINK, end.x + AUTO_LINK):
-			var j: int = at.get(Vector2i(x, y), -1)
-			if j >= 0:
-				_union(parent, i, j)
+## Joins cable `i` of `_all` to whatever stands against its four sides. `at` is cell -> index.
+func _join_cable(parent: Array[int], at: Dictionary, i: int) -> void:
+	for side in SIDES:
+		var j: int = at.get(_all[i].cell + side, -1)
+		if j >= 0:
+			_union(parent, i, j)
 
 
-## Joins hub `i` of `_all` (a pole or the pod) to every building in its reach and every hub in its longer link range. The
+## Joins pole `i` of `_all` to every building in its reach and every hub in its longer link range. The
 ## same pairs as `connects`, but found by the cells round the hub (`at`: cell -> index): with sixty poles in a base of
 ## 1,000 buildings, asking `connects` about every building took some 150 ms.
 func _join_hub(parent: Array[int], at: Dictionary, i: int) -> void:
@@ -227,6 +209,12 @@ func ratio_of(b: Building) -> float:
 	return net.ratio
 
 
+## Power `b`'s network makes that no machine draws and no battery still needs.
+func spare_of(b: Building) -> float:
+	var net := net_of(b)
+	return net.spare if net != null and net.linked else 0.0
+
+
 ## Is `b` connected to a network with a source? Always true on the old shared grid.
 func is_linked(b: Building) -> bool:
 	if legacy_shared_grid:
@@ -249,6 +237,7 @@ func _update_net(net: Net, dt: float) -> void:
 	net.capacity = 0.0
 	net.consumers = 0
 	net.stored = 0.0
+	net.spare = 0.0
 	for b in net.sources:
 		net.supply += b.power_output()
 	for b in net.users:
@@ -277,7 +266,13 @@ func _update_net(net: Net, dt: float) -> void:
 			net.ratio = clampf((net.supply * dt + from_battery) / (net.demand * dt), 0.0, 1.0)
 		elif net.stored <= 0.0:
 			net.ratio = clampf(net.supply / net.demand, 0.0, 1.0)  # paused: show what it would be
+	net.spare = _spare_from(net)
 	_spread_charge(net)
+
+
+## A battery that is short of full takes the whole surplus, so nothing is spare until then.
+static func _spare_from(net: Net) -> float:
+	return maxf(0.0, net.supply - net.demand) if is_equal_approx(net.stored, net.capacity) else 0.0
 
 
 ## Spreads a network's charge over its batteries for display.
@@ -321,6 +316,7 @@ func mirror(buildings: Array, legacy: bool, rows: Array) -> void:
 			net.stored = row[3]
 			net.ratio = row[4]
 	for net in nets:
+		net.spare = _spare_from(net)
 		_spread_charge(net)
 	_refresh_totals()
 

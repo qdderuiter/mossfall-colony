@@ -9,7 +9,9 @@ extends RefCounted
 ## 1.0 when missing; how likely an event is to be the one picked for a cycle window, see `Weather.is_on_day`).
 ## Blossom comes first and is only a mild look: a faint pink tint and rainier weather, no solar or growth change.
 
-const DAYS_PER_SEASON := 8
+static var DAYS_PER_SEASON: int:
+	get:
+		return Tuning.count("days_per_season")
 const BLEND_HOURS := 24.0  # the tint eases from the old season's to the new one's over the new season's first day
 const HOURS_PER_DAY := 24.0
 

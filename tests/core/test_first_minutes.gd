@@ -4,10 +4,11 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_first_minutes()
+	await _test_slow_start()
 	return true
 
 
-const PLAYTEST_MINUTES := 2  # game minutes the scripted new player plays inside the main test run
+const PLAYTEST_MINUTES := 3  # game minutes the scripted new player plays inside the main test run
 
 
 ## First-ten-minutes playtest fixes (#135): goal hints name real menu groups, the goal line shows its how-to,
@@ -54,7 +55,7 @@ func _test_first_minutes() -> void:
 	p.build_state = Player.BuildState.NONE
 	check(not line._menu_open(), "and is back when the menu closes")
 	line._on_goal_done(Goals.row("first_plate"), {"iron_plate": 4})
-	check(line.toast_text().ends_with("at the crash pod"), "a reward toast says where the reward is (%s)" % line.toast_text())
+	check(line.toasts.back().detail == "at the crash pod", "a reward notice says where the reward is (%s)" % line.toasts.back().detail)
 	# Power: drill + smelter fit the pod's 6; a drone hub on top is announced.
 	GameClock.elapsed = GameClock.DAY_LENGTH * (0.5 - GameClock.START_TIME)  # noon
 	p.inventory = Inventory.new(8)
@@ -78,6 +79,31 @@ func _test_first_minutes() -> void:
 	failures += sim.failures
 	check(sim.milestones.has("first iron plate") and sim.milestones.has("drill built") and sim.milestones.has("first solar"), "a scripted new player reaches the first plate, drill and solar in %d game minutes" % PLAYTEST_MINUTES)
 	sim.queue_free()
+	await get_tree().process_frame
+
+
+## #853: the early game is slower, hints quote the new costs, and loading a save charges nothing.
+func _test_slow_start() -> void:
+	print("Slow start (#853)")
+	check(Drill.INTERVAL == 4.0 and Items.DEPOSITS.rock.hit_time == 0.65 and Items.DEPOSITS.iron.hit_time == 1.1 \
+		and Buildings.def("drill").cost == {"regolith": 15, "iron_plate": 6} \
+		and Buildings.def("solar").cost == {"regolith": 6, "iron_plate": 9} \
+		and Buildings.def("drone_hub").cost == {"regolith": 18, "iron_plate": 12}, "drill interval, hit times and costs have the new values")
+	check(Goals.row("build_drill").hint.contains("(15 rock, 6 iron plate)") and Goals.row("build_solar").hint.contains("(6 rock, 9 iron plate)"), "goal hints quote the new drill and solar costs")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	world.place_building("drill", _nearest_of(world, "iron"))
+	for id in ["solar", "drone_hub"]:
+		world.place_building(id, _free_cell_near(world, world.gen.spawn_cell, []))
+	var count := world.buildings.size()
+	p.inventory = Inventory.new(8)
+	p.inventory.add("regolith", 40)
+	p.inventory.add("iron_plate", 40)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
+	world.restore(saved)
+	check(world.buildings.size() == count and p.inventory.count("regolith") == 40 and p.inventory.count("iron_plate") == 40, "a loaded save keeps its buildings and charges nothing")
+	main.queue_free()
 	await get_tree().process_frame
 
 

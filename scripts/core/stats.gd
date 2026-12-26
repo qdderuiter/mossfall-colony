@@ -180,7 +180,7 @@ func rate_per_min(table: Dictionary, item: String) -> float:
 	var total := 0
 	for i in range(buffer.size() - n, buffer.size()):
 		total += buffer[i]
-	return float(total) / (float(n) * hour_seconds() / SECONDS_PER_MINUTE)
+	return float(total) / (float(n) * GameClock.day_seconds() / HOURS_PER_DAY / SECONDS_PER_MINUTE)
 
 
 func made_per_min(item: String) -> float:

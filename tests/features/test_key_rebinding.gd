@@ -21,10 +21,10 @@ func _test_key_rebinding() -> void:
 
 	var every_action: Array[String] = []
 	for action: String in InputMap.get_actions():
-		var ours := action.begins_with("p1_") or action.begins_with("p2_") or action.begins_with("hotbar_") \
+		var ours := action.begins_with("p1_") or action.begins_with("hotbar_") \
 				or InputSetup.SHARED_KEYS.has(action)
 		var pad_only := InputSetup.PAD_ONLY.any(func(name: String) -> bool: return action.ends_with("_" + name))
-		if ours and not pad_only and not action.ends_with("_" + InputSetup.LEAVE):
+		if ours and not pad_only:
 			every_action.append(action)
 	var stuck: Array[String] = []
 	for action: String in every_action:
@@ -58,17 +58,26 @@ func _test_key_rebinding() -> void:
 
 	(tab.key_buttons["p1_slow"] as Button).pressed.emit()
 	_press(KEY_CTRL)  # a lone modifier
-	(tab.key_buttons["p2_use"] as Button).pressed.emit()
-	_press(KEY_J)
+	(tab.key_buttons["p1_use"] as Button).pressed.emit()
+	_press(KEY_I)
 	var written := ConfigFile.new()
-	var on_disk := written.load(GameSettings.path) == OK and written.has_section_key("controls", "p2_use")
+	var on_disk := written.load(GameSettings.path) == OK and written.has_section_key("controls", "p1_use")
 	GameSettings.key_bindings.clear()
 	InputSetup.apply_key_bindings()
-	var cleared := _has_key("p2_use", KEY_ENTER)
+	var cleared := _has_key("p1_use", KEY_SPACE)
 	GameSettings.load_and_apply()
-	check(on_disk and cleared and _has_key("p2_use", KEY_J) and _has_key("p1_slow", KEY_CTRL)
-			and InputSetup.device_of(_key_event(KEY_J, true)) == InputSetup.KEYS_RIGHT,
+	check(on_disk and cleared and _has_key("p1_use", KEY_I) and _has_key("p1_slow", KEY_CTRL),
 		"rebound keys are saved in settings.cfg and load back")
+
+	# A settings file written when a second player shared this screen still holds their keys.
+	written.set_value("controls", "p2_use", PackedInt32Array([KEY_K]))
+	written.set_value("controls", "p2_leave", PackedInt32Array([KEY_BACKSPACE]))
+	written.save(GameSettings.path)
+	GameSettings.load_and_apply()
+	var listed := ControlsTab.controls_rows().map(func(row: Array) -> String: return str(row))
+	check(_has_key("p1_use", KEY_I) and InputMap.action_get_events("p2_use").is_empty() and not InputMap.has_action("p2_leave")
+			and not GameSettings.key_bindings.has("p2_use") and not listed.any(func(row: String) -> bool: return "P2" in row or "p2_" in row),
+		"a settings file with p2_ keys loads, and the Controls tab lists no P2 row")
 
 	panel.select_tab(0)
 	host.queue_free()
@@ -103,36 +112,30 @@ func _test_pad_back_while_rebinding() -> void:
 	await get_tree().process_frame
 
 
-## #659: prompts, goal hints and the H help name the keys bound now, each player's own.
+## #659: prompts, goal hints and the H help name the keys bound now.
 func _test_key_hints() -> void:
 	print("Key hints follow rebinding (#659)")
 	var saved_bindings := GameSettings.key_bindings.duplicate()
 	InputSetup.reset_key_bindings()
-	var main := await _fresh_shared_run()
+	var main := await _fresh_run()
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
-	main.coop.join(InputSetup.KEYS_RIGHT)
-	main.coop.finish_join(main.coop.overlay.picker_choice())
-	var p2: Player = main.coop.player(2)
 	InputSetup.rebind("p1_load", KEY_J)
-	InputSetup.rebind("p2_load", KEY_PAGEUP)
 	InputSetup.rebind("toggle_help", KEY_F7)
 	var crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(12, 12)))
 	p.inventory.add("regolith", 1)
-	p2.inventory.add("regolith", 1)
 	var prompt := crate.use_hint(p)
-	var prompt2 := crate.use_hint(p2)
-	var chip: String = main.hud.compact_use_hint(prompt2)
+	var chip: String = main.hud.compact_use_hint(prompt)
 	p.log_open = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var goal_shown: bool = main.hud.colony_log.find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return "press J to auto-load" in label.text)
 	var help: String = main.hud.help_text()
-	check(prompt.begins_with("J: store what you carry") and prompt2.begins_with("PageUp: store what you carry")
-			and chip.begins_with("[PageUp] Store") and goal_shown and "\nJ  load a machine" in help
-			and "F7  close this help" in help and main.hud.badge_text().begins_with("F7 help"),
-		"prompts, goal hints and the H help name each player's bound keys (%s | %s | %s | goal=%s)" % [prompt, prompt2, chip, goal_shown])
+	check(prompt.begins_with("Space: open · J: store what you carry")
+			and chip.begins_with("[Space] open  [J] Store") and goal_shown
+			and "close  F7" in help and main.hud.badge_text().begins_with("F7 help"),
+		"prompts, goal hints and the H help name the bound keys (%s | %s | goal=%s)" % [prompt, chip, goal_shown])
 	var saved_goal_pause := GameSettings.auto_pause_goal
 	GameSettings.auto_pause_goal = true
 	InputSetup.rebind("toggle_zones", KEY_F8)

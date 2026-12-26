@@ -1,6 +1,13 @@
 extends "res://tests/test_base.gd"
 ## Building, production, survival and drone logistics, sharing one main scene.
 
+const BLOCKING_PART := preload("res://tests/fixtures/blocking_part/blocking_part.gd")
+const ANIMAL := "An animal is standing there"
+const SITE := "Something old lies here"
+const VENT := "A vent steams there"
+const SAPLING := "A sapling grows there"
+const DROP := "Collect what fell from the sky first"
+
 
 func run() -> bool:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
@@ -15,6 +22,8 @@ func run() -> bool:
 	await _test_click_mining(main)
 	print("Production: recipes, machines, unlocks")
 	await _test_production(main)
+	print("Machine panel")
+	await _test_machine_panel(main)
 	print("Machine states")
 	_test_machine_states(main)
 	print("Machine turns")
@@ -31,6 +40,7 @@ func run() -> bool:
 	_test_crafting_queue(main)
 	main.queue_free()
 	await get_tree().process_frame
+	await _test_part_blocks()
 	return true
 
 
@@ -224,7 +234,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().process_frame
 	menu.focus = menu.card_ids().find("crate")
 	check(GameClock.speed() == speed_before and GameClock.elapsed > elapsed, "game time keeps running while the panel is open")
-	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot", "the make group lists the machines in progression order")
+	check(",".join(Buildings.in_category("make")) == "smelter,refinery,fabricator,grow_dome,garden_plot,road,depot", "the make group lists the machines in progression order, then the road and depot")
 	world.seen_items.erase("glass")
 	check(menu.is_locked("refinery") and menu._pick("refinery") == "", "a locked building can't be picked from the panel")
 	world.note_item("glass")
@@ -245,13 +255,13 @@ func _test_build_menu(main: Node) -> void:
 	Input.action_release("p1_use")
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "choosing a card starts placement of that building")
 	await get_tree().process_frame
-	check(not menu.visible, "the panel is hidden while placing")
+	check(menu.visible, "the bar stays while placing from it")
 	Input.action_press("p1_cancel")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	Input.action_release("p1_cancel")
-	check(p.build_state == Player.BuildState.NONE, "Esc ends placement")
-	p.open_menu()
+	await get_tree().physics_frame
+	check(p.build_state == Player.BuildState.MENU, "Esc goes back to the bar")
 	Input.action_press("p1_cancel")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -261,6 +271,7 @@ func _test_build_menu(main: Node) -> void:
 	await get_tree().physics_frame
 	await _test_placement(main)
 	await _test_faced_footprint(main)
+	await _test_rotate_preview(main)
 
 
 ## Shore pump, silo and burner generator.
@@ -390,6 +401,78 @@ func _test_faced_footprint(main: Node) -> void:
 	p.close_build()
 
 
+## One rotate press turns the preview a quarter turn, for square footprints too, and the building keeps it (#851).
+func _test_rotate_preview(main: Node) -> void:
+	print("Rotate preview")
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var ghost: BuildGhost = null
+	for g: BuildGhost in get_tree().get_nodes_in_group("build_ghosts"):
+		if g.player == p:
+			ghost = g
+	p.inventory = Inventory.new(8)
+	var stuck: Array[String] = []
+	var yaw_of := func(rot: int) -> float: return wrapf(rot * -PI / 2.0, -PI, PI)
+	for id in Buildings.menu_ids():
+		if id in [Buildings.CABLE, Roads.ID] or Buildings.upgrade_from(id) != "" or not Buildings.def(id).has("model"):
+			continue
+		p.start_placing(id)
+		var turns_ok := true
+		for press in range(1, 5):
+			await _press_rotate()
+			turns_ok = turns_ok and p.placing_rot == press % 4 and is_equal_approx(wrapf(ghost._model.rotation.y, -PI, PI), yaw_of.call(press % 4))
+		if not turns_ok:
+			stuck.append(id)
+	check(stuck.is_empty(), "each press of rotate turns the preview 90 degrees, four return it (stuck: %s)" % [stuck])
+
+	p.inventory.add("wood", 4)
+	var free := _find_anchor(world, "bench", 0, world.gen.spawn_cell + Vector2i(0, 16), func(fp: Array[Vector2i]) -> bool:
+		return world.placement_error("bench", fp[0]) == "" and world.gen.is_walkable(fp[0] + Vector2i(0, -1)))
+	p.global_position = world.center_of(free + Vector2i(0, -1))
+	p.facing = Vector2.DOWN
+	p.start_placing("smelter")
+	await _press_rotate()
+	var smelter_rot := p.placing_rot
+	p.start_placing("bench")
+	await _press_rotate()
+	Input.action_press("p1_use")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_use")
+	var placed := world.building_at(free)
+	var placed_yaw: float = main.views.buildings._buildings[placed].rotation.y if placed != null else 0.0
+	var preview_yaw: float = ghost._model.rotation.y
+	world.restore(JSON.parse_string(JSON.stringify(world.snapshot())))
+	var loaded := world.building_at(free)
+	check(smelter_rot == 1 and placed != null and is_equal_approx(placed_yaw, preview_yaw) and loaded != null and loaded.rot == 1
+			and is_equal_approx(main.views.buildings._buildings[loaded].rotation.y, preview_yaw), "the placed building faces like the preview, also after save and load")
+	world.remove_building(free)
+
+	var block := _find_block(world, world.gen.spawn_cell + Vector2i(0, 20), 3, 4)
+	p.global_position = world.center_of(block + Vector2i(1, -1))
+	p.start_placing("burner_gen")
+	await _press_rotate()
+	var cells := p.ghost_cells()
+	var crate := world.place_building("crate", cells[1])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var shown: Array = ghost._cells.map(func(m: MeshInstance3D) -> Vector2i: return world.cell_of(Vector2(m.global_position.x, m.global_position.z) / Space.PX_TO_M))
+	var colours: Array = ghost._cells.map(func(m: MeshInstance3D) -> Color: return (m.material_override as StandardMaterial3D).albedo_color)
+	check(cells[1] - cells[0] == Vector2i(0, 1) and shown == Array(cells) and colours == [BuildGhost.WAITING_CELL, BuildGhost.BLOCKED_CELL],
+		"a turned 2x1 shows turned footprint cells and their validity colours (%s %s)" % [shown, colours])
+	world.remove_building(crate.cell)
+	p.close_build()
+
+
+func _press_rotate() -> void:
+	Input.action_press("p1_rotate")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("p1_rotate")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 ## Placing with the ghost: validity, mouse fallback, rotation, keeping the tool, Esc and placing while paused.
 func _test_placement(main: Node) -> void:
 	print("Placement ghost")
@@ -428,13 +511,10 @@ func _test_placement(main: Node) -> void:
 	check(p.pick_cursor(wet) == p.target_cell, "the water cell is out of range from here")
 	p.cursor_cell = wet
 	check(not p.ghost_valid() and p.ghost_error() == "Can't build on water", "the ghost on water is invalid")
-	# Rotation: a 2x1 turns, a 1x1 does not.
+	# Rotation: a 2x1 turns its footprint.
 	p.start_placing("_g2x1")
 	p.rotate_placing()
 	check(p.placing_rot == 1 and Buildings.size_of("_g2x1", p.placing_rot) == Vector2i(1, 2), "R turns a 2x1 building")
-	p.start_placing("crate")
-	p.rotate_placing()
-	check(p.placing_rot == 0, "R does not turn a 1x1 building")
 	# The cursor sits in the middle of a 3x3 footprint and at the top-left of a 2x2.
 	Buildings.test_defs["_g3x3"] = {"name": "g", "cost": {}, "size": Vector2i(3, 3), "script": crate_def.script, "model": "", "color": Color.WHITE}
 	p.start_placing("_g3x3")
@@ -675,12 +755,15 @@ func _zone_cell(world: World, type: String, taken: Array) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## A free land cell in no zone at all.
+## The first free land cell near the pod in no zone at all, with another one to its right for a second building.
 func _no_zone_cell(world: World, taken: Array) -> Vector2i:
-	for dx in range(-12, 13):
-		var c := world.gen.spawn_cell + Vector2i(dx, 6)
-		if world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c):
-			return c
+	var free := func(c: Vector2i) -> bool:
+		return world.gen.zone_at(c).is_empty() and world.placement_error("crate", c) == "" and not taken.has(c)
+	for dy in range(-30, 31):
+		for dx in range(-30, 31):
+			var c := world.gen.spawn_cell + Vector2i(dx, dy)
+			if free.call(c) and free.call(c + Vector2i.RIGHT):
+				return c
 	return Vector2i(-1, -1)
 
 
@@ -788,16 +871,14 @@ func _test_production(main: Node) -> void:
 	# Data
 	var plate: Dictionary = Recipes.RECIPES.iron_plate
 	check(plate.machine == "smelter" and plate["in"] == {"iron_ore": 1} and plate.out == {"iron_plate": 1}, "iron plate is a 1-to-1 smelter recipe")
-	var smelter_info: String = Buildings.def("smelter").info
-	check("1 iron ore makes 1 iron plate" in smelter_info and "pick a recipe" in smelter_info, "smelter card teaches the first recipe")
-	const DOCK_W := 960.0  # px, a dock this wide must show each text on one line
-	var info_w := DOCK_W - 2.0 * BuildMenu.PAD  # the text width of its info strip
+	var info_w := BuildMenu.CARD_W - 2.0 * BuildMenu.CARD_PAD.x  # the text width of the card
 	var info_font := ThemeDB.fallback_font
-	var info_fits := true
-	for id in Buildings.menu_ids():  # the info strip shows one line of the focused building's text
-		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_INFO).y
-		info_fits = info_fits and lines_h <= info_font.get_height(BuildMenu.FONT_INFO) + 1.0
-	check(info_fits, "every building's info text fits in one line of the build dock info strip")
+	var too_long: Array[String] = []
+	for id in Buildings.menu_ids():  # the card shows the focused building's text on one line
+		var lines_h := info_font.get_multiline_string_size(String(Buildings.def(id).get("info", "")), HORIZONTAL_ALIGNMENT_LEFT, info_w, BuildMenu.FONT_TEXT).y
+		if lines_h > info_font.get_height(BuildMenu.FONT_TEXT) + 1.0:
+			too_long.append("%s %.0f" % [id, lines_h])
+	check(too_long.is_empty(), "every building's info text fits in one line of the build card %s" % [too_long])
 	for r in Recipes.RECIPES:
 		var rec: Dictionary = Recipes.RECIPES[r]
 		if rec.machine == Recipes.HAND:
@@ -890,15 +971,84 @@ func _test_production(main: Node) -> void:
 	_run_machine(fb, 6.25)
 	check(fb.storage.count("frame") == 1, "fabricator makes a frame in 6 s")
 	check(world.seen_items.has("frame"), "made items count as seen")
-	# Panel: using a machine with nothing to load opens the recipe panel
+	# Panel: using a machine with nothing to take opens its panel
 	p.inventory = Inventory.new(8)
 	check(fb.interact(p) == "Took 1 Frame" or fb.interact(p) == "", "interact collects goods")
 	p.open_panel(fb)
-	check(p.panel_machine == fb, "recipe panel opens")
-	p.close_panel()
-	check(p.panel_machine == null, "recipe panel closes")
+	check(p.panel_building == fb, "machine panel opens")
+	p.screen.close()
+	check(p.panel_building == null, "machine panel closes")
 	for c in [c1, c2, c3]:
 		world.remove_building(c)
+
+
+func _test_machine_panel(main: Node) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var smelter := world.place_building("smelter", _spot_near(world, "smelter", world.gen.spawn_cell)) as Machine
+	var list := smelter.available_recipes()
+	smelter.set_recipe(list[1])
+	var sides: Array[Vector2i] = [Vector2i.LEFT, Vector2i.UP]
+	var side := sides[sides.find_custom(func(s: Vector2i) -> bool: return world.colony.is_open(smelter.cell + s))]
+	p.global_position = world.center_of(smelter.cell + side)
+	p.facing = Vector2(-side)
+	p.velocity = Vector2.ZERO
+	var away := Vector2(side)
+
+	var closed_reads := [p.panel_building, p.building_panel.focused]
+	await _panel_frame(p, ["use"])
+	var opened := p.panel_building == smelter  # had the same press also picked a recipe, the panel would be closed again
+	var spot := p.global_position
+	await _panel_frame(p, [], away)
+	var stood := p.global_position == spot
+	await _panel_frame(p, ["cancel"])
+	var closed := p.panel_building == null and not p.has_own_cancel()
+	await _panel_frame(p, [], away)
+	check(opened and stood and closed and p.global_position != spot,
+		"machine panel: the use press that opens it picks nothing in it, a held direction moves nobody while it is open, and one cancel press closes it (%s)"
+		% [[opened, stood, closed, p.global_position != spot]])
+
+	p.open_panel(smelter)
+	await _panel_frame(p, [])
+	await get_tree().process_frame
+	var first := p.building_panel.focused
+	var open_reads := [p.panel_building, first != null]
+	await _panel_frame(p, ["up"])
+	var moved_reads := [p.panel_building, p.building_panel.focused != null and p.building_panel.focused != first]
+	var shown := func() -> Array[bool]: return [p.panel_building == smelter, p.board_open, p.mailbox_open, p.trade_open]
+	var screens := [shown.call()]
+	for open: Callable in [LogScreen.open_board, MailboxScreen.open, TradeScreen.open]:
+		open.call(p)
+		screens.append(shown.call())
+	p.screen = null
+	screens.append(shown.call())
+	check(closed_reads == [null, null] and open_reads == [smelter, true] and moved_reads == [smelter, true] and screens == [
+			[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true],
+			[false, false, false, false]],
+		"machine panel: panel_building and the focus follow the open panel, and panel, board, mailbox and trade each read as open only while the one field holds them (focus %s, %s, %s, open %s)"
+		% [closed_reads[1], open_reads[1], moved_reads[1], screens])
+
+	var source: String = (load("res://scripts/player/player.gd") as GDScript).source_code
+	var named: Array[String] = []
+	for function: String in ["_physics_process", "_process_in_place"]:
+		var from := source.find("\nfunc %s(" % function)
+		var body := source.substr(from, source.find("\nfunc ", from + 1) - from)
+		for word: String in ["panel", "MachineScreen", "board", "mailbox", "trade", "log_open", "LogScreen"]:
+			if from < 0 or body.containsn(word):
+				named.append("%s: %s" % [function, word])
+	check(named.is_empty(), "machine panel: no branch of the player's frame loop names one of the four screens %s" % [named])
+	world.remove_building(smelter.cell)
+
+
+## One physics step in which `p` presses `keys` and holds `direction`.
+func _panel_frame(p: Player, keys: Array[String], direction := Vector2.ZERO) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed = keys
+	frame.held = keys.duplicate()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 
 func _test_machine_states(main: Node) -> void:
@@ -1260,32 +1410,32 @@ func _test_survival(main: Node) -> void:
 	GameClock.set_speed_index(1)
 
 
-## Crafting queue (#224): batch of 10 stops, next starts on finish/10s starvation, save/load, UI summary, cancel refund.
+## Crafting queue (#224): batch of 10 stops, next starts on finish/10s starvation, save/load, UI summary, cancel.
 func _test_crafting_queue(main: Node) -> void:
 	var world: World = main.world
 	var p: Player = main.get_node("Logic/Objects/Player1")
 	world.power.ratio = 1.0
 	var spot := _open_block(world, Vector2i(3, 3), 2)
 	var m := world.place_building("smelter", spot) as Smelter
-	check(m.queue.is_empty() and m.queue_lines().is_empty(), "new machine starts with empty crafting queue")
+	check(m.queue.is_empty() and m.queue_remaining() == 0 and MachinePage.queue_entries(m, p).is_empty(), "new machine starts with empty crafting queue")
 
 	# 1. Queue of 10 iron plates completes 10 and stops.
 	check(m.queue_recipe("iron_plate", 10), "queued 10 iron_plate")
 	m.inputs["iron_ore"] = 15
-	var lines := m.queue_lines()
-	check(lines.size() == 1 and lines[0].contains("0/10") and lines[0].contains("10 left"), "card summary shows count and remaining (%s)" % [lines])
+	var entries := MachinePage.queue_entries(m, p)
+	check(entries == [["iron_plate", 10, false]], "the panel's queue shows the product and how many remain (%s)" % [entries])
 	for _i in 45:
 		m._tick(1.0)
 	check(m.storage.count("iron_plate") == 10, "queue of 10 completes exactly 10 plates (%d)" % m.storage.count("iron_plate"))
 	check(m.queue.is_empty() and m.status() == "Queue done" and not m.working(), "machine stops after completing queue of 10")
 
-	# 2. Second queued recipe starts when first finishes, and card shows Next recipe.
+	# 2. Second queued recipe starts when first finishes, and the panel shows the next recipe.
 	m.storage.clear()
 	m.inputs.clear()
 	check(m.queue_recipe("iron_plate", 1) and m.queue_recipe("copper_wire", 2), "queued two recipes")
 	check(m.queue_recipe("glass", 1) and not m.queue_recipe("gold_bar", 1), "queue caps at 3 distinct recipes")
-	var two_lines := m.queue_lines()
-	check(two_lines.size() == 2 and two_lines[1].contains("Copper wire"), "card summary shows next queued recipe (%s)" % [two_lines])
+	var order := MachinePage.queue_entries(m, p).map(func(entry: Array) -> String: return entry[0])
+	check(order == ["iron_plate", "copper_wire", "glass"], "the panel's queue shows the recipes in order (%s)" % [order])
 	m.inputs["iron_ore"] = 1
 	m.inputs["copper_ore"] = 2
 	for _i in 12:
@@ -1317,14 +1467,14 @@ func _test_crafting_queue(main: Node) -> void:
 	m.from_save(old_snap)
 	check(m.queue.is_empty() and not m._queue_stopped, "old save without queue loads with empty queue")
 
-	# 5. Cancel clears queue and returns buffered inputs without losing items.
+	# 5. Cancel clears the queue and keeps the inputs of the recipe that goes on (#838); test_machine_queue has the rest.
 	p.inventory.clear()
 	m.inputs.clear()
 	m.queue_recipe("iron_plate", 5)
 	m.inputs["iron_ore"] = 4
 	m.cancel_queue(p)
-	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 4 and m.inputs.is_empty(),
-		"cancel clears queue and returns buffered inputs with nothing lost")
+	check(m.queue.is_empty() and p.inventory.count("iron_ore") == 0 and m.inputs == {"iron_ore": 4},
+		"cancel clears the queue and keeps the inputs its recipe goes on with")
 
 	# 6. Count clamps to 1..99 and manual set_recipe clears active queue without reverting.
 	m.queue_recipe("iron_plate", 0)
@@ -1340,3 +1490,99 @@ func _test_crafting_queue(main: Node) -> void:
 	check(m.recipe == "copper_wire" and m.queue.is_empty(),
 		"manual set_recipe clears active queue and sticks after _tick")
 	world.remove_building(spot)
+
+
+## A world part says from its row why nothing can be built on a cell (#1054).
+func _test_part_blocks() -> void:
+	print("World parts that block building")
+	var own_roots := World.part_roots
+	World.part_roots = own_roots + PackedStringArray(["res://tests/fixtures/blocking_part"])
+	var main := await _fresh_run(["world", "players", "goals"])
+	var world: World = main.world
+
+	var stub_cell := BLOCKING_PART.CELL
+	for cell in Buildings.footprint("lodge", stub_cell - Vector2i(2, 0), 0):
+		world.gen.regions[cell.y * world.gen.grid + cell.x] = WorldGen.Region.RED_PLAINS  # the corner of the map is sea
+		world.gen.deposits.erase(cell)
+	var cottage := world.place_building("cottage", stub_cell - Vector2i(2, 0))
+	var placing := world.placement_error("crate", stub_cell)
+	var growing := world.upgrade_error(cottage)
+	check(placing == "Stub in the way" and growing == placing and world.placement_error("crate", stub_cell + Vector2i.DOWN) == "",
+		"a part whose row blocks cell (10, 10) stops a crate there and a cottage growing into it: \"%s\", \"%s\"" % [placing, growing])
+
+	_check_blocking_texts(world)
+
+	var blocking := World.block_keys(World.Build.PLACE)
+	var names: Array[String] = blocking.duplicate()
+	for property in world.get_property_list():
+		var value: Variant = world.get(property.name)
+		if blocking.any(func(key: String) -> bool: return is_same(value, world.part(key))):
+			names.append(property.name)
+	names.append_array(blocking.map(func(key: String) -> String: return world.part(key).get_script().get_global_name()))
+	var source: String = (World as Script).source_code
+	var named: Array[String] = []
+	for method: String in ["placement_error", "upgrade_error"]:
+		var body := source.get_slice("\nfunc %s(" % method, 1).get_slice("\nfunc ", 0)
+		check("_part_error(" in body, "%s asks the parts" % method)
+		named.append_array(names.filter(func(part_name: String) -> bool:
+			return part_name != "" and RegEx.create_from_string("\\b%s\\b" % part_name).search(body) != null))
+	check(blocking.size() == 6 and "SkyDrops" in names and named.is_empty(),
+		"placement_error and upgrade_error name none of the %d parts that block building (named: %s)" % [blocking.size(), named])
+	World.part_roots = own_roots
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Puts an animal, a site, a vent, a sapling and a sky drop on open ground, alone and all on one cell.
+func _check_blocking_texts(world: World) -> void:
+	for item in ["frame", "glass"]:  # unlocks the tap and the spring
+		world.note_item(item)
+	var animal := world.fauna.animals[0]
+	world.fauna.animals.assign([animal])
+	var corner := _open_block(world, Vector2i(7, 5), 8)
+	var cottage := world.place_building("cottage", corner)
+	var cell := corner + Vector2i(2, 0)  # the first cell a lodge covers beside the cottage
+	var away := animal.cell
+	var put := {
+		ANIMAL: func(there: bool) -> void:
+			animal.cell = cell if there else away
+			animal.tail = animal.cell
+			animal.next = Fauna.NO_CELL,
+		SITE: func(there: bool) -> void: _set_cell(world.poi.spots, cell, there, "ruin_ring"),
+		VENT: func(there: bool) -> void: world.vents.spots = {cell: true} if there else {},
+		SAPLING: func(there: bool) -> void: _set_cell(world.forestry.saplings, cell, there, 0.0),
+		DROP: func(there: bool) -> void: _set_cell(world.sky_drops.drops, cell, there, {"kind": SkyEvents.CRATE}),
+	}
+	put[VENT].call(false)
+	var errors := func() -> Array[String]: return [world.placement_error("crate", cell), world.upgrade_error(cottage)]
+	check(errors.call() == ["", ""], "with nothing on the cell a crate fits there and the cottage can grow")
+	for text: String in put:
+		put[text].call(true)
+		var got: Array[String] = errors.call()
+		check(got == [text, text], "one reason on the cell gives its own text: \"%s\"" % got[0])
+		put[text].call(false)
+
+	var orders: Array[Array] = [[], []]
+	for i in orders.size():
+		for text: String in put:
+			put[text].call(true)
+		while orders[i].size() < put.size():
+			var first: String = errors.call()[i]
+			if not put.has(first):
+				break
+			orders[i].append(first)
+			put[first].call(false)
+	check(orders == [[ANIMAL, SITE, VENT, SAPLING, DROP], [SITE, VENT, SAPLING, DROP, ANIMAL]],
+		"with every reason on one cell an animal comes first for a new building and last for an upgrade")
+
+	world.remove_building(corner)
+	put[VENT].call(true)
+	check(world.placement_error("geothermal_tap", cell) == "" and world.placement_error("hot_spring", cell + Vector2i(2, 0)) == "",
+		"a tap can be placed on the vent and a hot spring next to it")
+
+
+func _set_cell(cells: Dictionary, cell: Vector2i, there: bool, value: Variant) -> void:
+	if there:
+		cells[cell] = value
+	else:
+		cells.erase(cell)
