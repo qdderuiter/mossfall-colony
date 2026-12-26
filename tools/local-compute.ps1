@@ -1,5 +1,6 @@
 # Runs local Blender/Godot jobs on the owner's PC with multi-lane scheduling, live logs, and resource limits.
-# All jobs share one CPU pool of 80% of the logical processors; the RAM cap follows free memory.
+# All jobs share one CPU pool of 80% of the logical processors, spread over all cores (job-affinity.ps1); the RAM cap
+# follows free memory.
 # At most 6 jobs run at once on 12 logical processors, all lanes together (lane-slots.ps1); more wait.
 # Lanes (auto-detected unless -Lane is passed):
 #   fast      (1 slot)  - Blender exports and standalone Godot --import; a full suite leaves room for one
@@ -51,7 +52,8 @@ $Logical = [Environment]::ProcessorCount
 # Rounded down to stay under the ceiling, e.g. 12 logical processors -> 9. One affinity mask holds at most 62.
 $JobThreads = [Math]::Max(1, [Math]::Min(62, [int][Math]::Floor($Logical * $MaxShare)))
 # The same processors for every job, so all jobs together never exceed the pool.
-$JobAffinity = [IntPtr](([int64]1 -shl $JobThreads) - 1)
+$Cores = [int](Get-CimInstance Win32_Processor -Property NumberOfCores | Measure-Object NumberOfCores -Sum).Sum
+$JobAffinity = [IntPtr][int64](& (Join-Path $PSScriptRoot 'job-affinity.ps1') -Logical $Logical -Cores $Cores -JobThreads $JobThreads)
 $TotalRamBytes = [int64](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 $MaxRamBytes = [int64]($TotalRamBytes * $MaxShare)
 $ReserveRamBytes = [int64][Math]::Min($OwnerRamBytes, $TotalRamBytes * $SmallPcReserveShare)
