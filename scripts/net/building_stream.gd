@@ -154,6 +154,7 @@ func _update(world: World) -> Dictionary:
 
 
 ## The fields that differ, running timers aside. When one does, the timers go along so the client's line up again.
+## A `growth` that went down is a change: a plot was harvested and sown again since the last update.
 static func _changed(before: Dictionary, now: Dictionary) -> Dictionary:
 	var out := {}
 	for key: String in now:
@@ -162,6 +163,8 @@ static func _changed(before: Dictionary, now: Dictionary) -> Dictionary:
 	for key: String in before:
 		if not now.has(key):
 			out[key] = null  # e.g. a request that was cleared
+	if now.get("growth", 0.0) < before.get("growth", 0.0):
+		out.growth = now.growth
 	if not out.is_empty():
 		for key: String in Building.CLOCKS:
 			if now.has(key):

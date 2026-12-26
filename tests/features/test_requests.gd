@@ -413,6 +413,20 @@ func _test_garden_panel(main: Node) -> void:
 	await _ask("do panel_button Close")
 	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
 		"co-op: a client's planting, use and Harvest on a garden plot reach the host (missing: %s)" % [missing])
+	plot.crop = "moss_berry"
+	plot.growth = plot.days_needed()
+	await _second()
+	var seeds := Inventory.new(1)
+	seeds.add("moss_berry_seed", 1)
+	plot.harvest()  # a farmer's two turns, both between two building updates
+	plot.plant_from([seeds])
+	await _second()
+	await _ask("do press use" + _on(plot.cell))
+	await _panel_is("Garden plot")
+	var state := str((await _ask("screen")).get("panel_state", ""))
+	check(plot.crop == "moss_berry" and not plot.is_ripe() and state == "Growing",
+		"co-op: a plot harvested and sown again between two updates is growing for a client (got %s)" % state)
+	await _ask("do panel_button Close")
 	world.remove_building(plot.cell)
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
