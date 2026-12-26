@@ -31,7 +31,6 @@ func run() -> bool:
 	await _test_drill_tag()
 	await _test_drill_page()
 	await _test_upgrade()
-	await _test_card_gone()
 	await _test_drill_inputs()
 	_main.queue_free()
 	await get_tree().process_frame
@@ -193,20 +192,6 @@ func _test_upgrade() -> void:
 	check(_drill.id == "drill_mk3" and _panel.focused == _panel.close_button,
 		"upgrade: when the button goes with the last tier the focus moves to Close (%s)" % _drill.id)
 	_player.screen = null
-
-
-func _test_card_gone() -> void:
-	await _fresh_drill()
-	_player.target_cell = _spot
-	var cards: UpgradeCards = _main.hud.upgrade_cards
-	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
-	var over_drill := cards.card(0)
-	var home := _place("cottage")
-	_player.target_cell = home.cell
-	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
-	check(over_drill == null and cards.card(0) != null,
-		"card gone: the upgrade card no longer appears over a drill, and another building keeps it")
-	_world.remove_building(home.cell)
 
 
 func _test_drill_inputs() -> void:

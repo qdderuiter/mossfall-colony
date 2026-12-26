@@ -33,7 +33,6 @@ func run() -> bool:
 	await _test_no_storage()
 	await _test_no_batch_setting()
 	await _test_old_save()
-	await _test_hub_card_gone()
 	await _test_hub_inputs()
 	_main.queue_free()
 	await get_tree().process_frame
@@ -285,19 +284,6 @@ func _test_old_save() -> void:
 		% [_everywhere(PLATE) - before_plate, _everywhere("coal") - before_coal, dropped.size()])
 	_hub = hub
 	_smelter_by_hub = null
-
-
-func _test_hub_card_gone() -> void:
-	await _fresh_hub()
-	var cards: UpgradeCards = _main.hud.upgrade_cards
-	_player.target_cell = _hub.cell
-	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
-	var over_hub := cards.card(0)
-	var cottage := _world.place_building("cottage", _spot_near(_world, "cottage", _hub.cell + Vector2i(-3, 0)))
-	_player.target_cell = cottage.cell
-	cards.update(get_viewport().get_camera_3d(), _main.hud.players, _main.hud.icons)
-	check(over_hub == null and cards.card(0) != null,
-		"card gone: the upgrade card no longer appears over a drone hub, and a home keeps it")
 
 
 func _test_hub_inputs() -> void:

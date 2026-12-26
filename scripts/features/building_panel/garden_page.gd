@@ -45,7 +45,7 @@ func _init(p_screen: GardenScreen) -> void:
 	texts.size_flags_horizontal = SIZE_EXPAND_FILL
 	_bar.custom_minimum_size = Vector2(0, BAR_HEIGHT)
 	_bar.mouse_filter = MOUSE_FILTER_IGNORE
-	_bar.draw.connect(_draw_bar)
+	_bar.draw.connect(func() -> void: BuildingPage.draw_bar(_bar, growth, MenuTheme.TEAL))
 	for part: Control in [crop_name, _bar, days]:
 		texts.add_child(part)
 	top.add_child(_picture)
@@ -119,14 +119,6 @@ func _start_crop() -> String:
 func _plant(id: String) -> void:
 	GardenScreen.plant(player, plot, id)
 	screen.close()
-
-
-func _draw_bar() -> void:
-	var radius := BAR_HEIGHT * 0.5
-	MenuTheme.draw_gradient_box(_bar, Rect2(Vector2.ZERO, _bar.size), radius, MenuTheme.BUTTON, MenuTheme.BUTTON)
-	if growth > 0.0:
-		var done := Vector2(maxf(BAR_HEIGHT, _bar.size.x * growth), _bar.size.y)
-		MenuTheme.draw_gradient_box(_bar, Rect2(Vector2.ZERO, done), radius, MenuTheme.TEAL, MenuTheme.TEAL)
 
 
 func state_text() -> String:

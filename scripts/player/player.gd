@@ -1085,6 +1085,9 @@ func use_building(b: Building, keys: Array[String], shift: bool) -> void:
 			if b is GardenPlot:
 				GardenScreen.use(self, b as GardenPlot)
 				return
+			if b is Habitat:
+				HabitatScreen.open(self, b as Habitat)
+				return
 			if StorageScreen.opens(b):
 				StorageScreen.open(self, b as StorageScreen.CRATE)
 				return

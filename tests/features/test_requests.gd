@@ -62,6 +62,7 @@ func _test_requests() -> void:
 	await _test_drill_panel(main)
 	await _test_hub_panel(main)
 	await _test_garden_panel(main)
+	await _test_habitat_panel(main)
 	await _test_cheats(main)
 	GameClock.set_speed_index(0)  # nobody hauls anything while the panels are compared
 	await _test_panels(main, crate)
@@ -373,6 +374,62 @@ func _test_hub_panel(main: Node) -> void:
 	for i in bag.size():
 		guest.inventory.slots[i] = bag[i]
 	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Use, "Add biomass" and Upgrade of a habitat, pressed by the client, whose panel then shows what the host has.
+func _test_habitat_panel(main: Node) -> void:
+	var world: World = main.world
+	var guest: Player = main.coop.player(GUEST)
+	var near := world.find_building("crash_pod").cell + Vector2i(5, 5)
+	var home := world.place_building("habitat", _spot_near(world, "habitat", near)) as Habitat
+	var bag := guest.inventory.slots.duplicate(true)  # the tests after this one use what is in it
+	guest.inventory.clear()
+	guest.inventory.add(Habitat.FOOD, 4)
+	var cost := Buildings.price(Buildings.upgrade_of("habitat").cost)
+	for item: String in cost:
+		guest.inventory.add(item, cost[item])
+	await _place_guest(main, home.cell + Vector2i.LEFT, Vector2.RIGHT)
+	var missing: Array[String] = []
+	await _ask("do press use" + _on(home.cell))
+	if not await _panel_shows("Habitat dome", "Food 0 / 10"):
+		missing.append("use opens")
+	if not await _panel_shows("Habitat dome", "Only the host can sleep"):
+		missing.append("only the host sleeps")
+	await _second()
+	await _ask("do panel_button add_button")
+	if not await _soon(func() -> bool: return home.pantry == 4):
+		missing.append("add biomass reaches the host")
+	if not await _panel_shows("Habitat dome", "Food 4 / 10"):
+		missing.append("food shown")
+	home.pantry = 9
+	if not await _panel_shows("Habitat dome", "Food 9 / 10"):
+		missing.append("host's pantry shown")
+	var settler := world.colony.spawn_settler(home)
+	if not await _panel_shows("Habitat dome", "%s lives here" % settler.settler_name):
+		missing.append("host's resident shown")
+	await _second()
+	await _ask("do panel_button Upgrade")
+	if not await _soon(func() -> bool: return home.id == "cottage"):
+		missing.append("upgrade reaches the host")
+	if not await _panel_shows("Cottage", "Upgrade to Lodge"):
+		missing.append("new tier shown")
+	await _ask("do panel_button Close")
+	check(missing.is_empty() and not _client_log().contains("SCRIPT ERROR"),
+		"co-op: a client's use, Add biomass and Upgrade on a habitat reach the host, and its panel shows the host's state (missing: %s)" % [missing])
+	world.remove_building(home.cell)
+	for i in bag.size():
+		guest.inventory.slots[i] = bag[i]
+	await _place_guest(main, world.find_building("crate").cell + Vector2i.LEFT, Vector2.RIGHT)
+
+
+## Whether the client's panel comes to show `title` in its header and `text` on one of its lines.
+func _panel_shows(title: String, text: String) -> bool:
+	var deadline := Time.get_ticks_msec() + ANSWER_MS
+	while Time.get_ticks_msec() < deadline:
+		var screen: Dictionary = await _ask("screen")
+		if str(screen.get("panel_name", "")) == title and screen.get("panel_texts", []).has(text):
+			return true
+	return false
 
 
 ## Planting, use on a ripe plot and the Harvest button, pressed by the client.
