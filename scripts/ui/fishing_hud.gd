@@ -13,6 +13,7 @@ const CARD_TOP := 124.0  # px from the top of the screen
 
 var players: Array[Player] = []
 var card := CatchCard.new()
+var bars_drawn := 0  # by the last redraw, for tests
 
 
 func _ready() -> void:
@@ -35,6 +36,9 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	bars_drawn = 0
+	if GameClock.is_paused():  # the frozen prompt would cover the pause card
+		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -57,6 +61,7 @@ func _draw() -> void:
 
 ## A bar centred on `at` filled to `ratio` (0..1), with `text` above it.
 func _draw_bar(at: Vector2, ratio: float, color: Color, text: String) -> void:
+	bars_drawn += 1
 	var back := Rect2(at - BAR_SIZE * 0.5, BAR_SIZE)
 	draw_rect(back.grow(BAR_PAD), Color(0.04, 0.07, 0.10, 0.85))
 	draw_rect(Rect2(back.position, Vector2(BAR_SIZE.x * ratio, BAR_SIZE.y)), color)

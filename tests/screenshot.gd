@@ -125,6 +125,7 @@ extends Node
 ## building is not in the game yet (e.g. stand_in=kitchen).
 ## stage=<1|2|3> (with colony=1) adds three habitats and what that colony stage asks for (Milestones); on a revision without
 ## stages it adds the same homes and settlers, with no decoration.
+## halt=1 stops the clock after machine_tag= has staged its scene, so the pause card shows over it.
 ## tutorial=<1..8|done> plays the tutorial level from that step (combine with mine=right for 5, build_menu=1 focus=crate for 7, keys=toggle_zones for 3);
 ## done shows its last card. pad=1 plugs in a gamepad and names its controls, as after a press on it.
 ## tests/capture_colony.sh renders the four comparison shots (zoom 1.25 and 2.0, HUD and clean) plus meta.json.
@@ -387,6 +388,8 @@ func _ready() -> void:
 		_face_plot(main, str(args.plot), args.get("plot_panel", "0") == "1")
 	if args.has("machine_tag"):
 		_face_machine(main, str(args.machine_tag))
+	if args.get("halt", "0") == "1":  # stops the clock as the pause key does, over whatever was just set up
+		GameClock.set_speed_index(0)
 	if args.get("recipe_book", "0") == "1":
 		main.hud.recipe_book.open({"iron_ore": true})
 	if args.get("world_map", "0") == "1":

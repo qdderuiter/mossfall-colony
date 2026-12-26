@@ -12,6 +12,7 @@ func _run_tests() -> bool:
 	await _test_esc_on_postcard()
 	await _test_rules_line()
 	await _test_pause_banner()
+	await _test_pause_card_over_tags()
 	await _test_speed_keys()
 	await _test_auto_pause_once_per_event()
 	await _test_auto_pause_resume_speed()
@@ -248,6 +249,53 @@ func _test_esc_on_postcard() -> void:
 	pm.close()
 	await _free_run(main)
 	GameClock.set_speed_index(0)
+
+
+## #1231: facing a machine, its tag used to draw over the pause card.
+func _test_pause_card_over_tags() -> void:
+	print("Pause card over world tags (#1231)")
+	var main := await _fresh_run()
+	var hud: CanvasLayer = main.hud
+	var p: Player = main.coop.player(1)
+	var world: World = main.world
+	var cell: Vector2i = world.gen.spawn_cell + Vector2i(0, 4)
+	for side: Vector2i in [Vector2i.ZERO, Vector2i.DOWN]:
+		world.gen.deposits.erase(cell + side)
+	var smelter := world.place_building("smelter", cell) as Machine
+	p.global_position = world.center_of(cell + Vector2i.DOWN)
+	p.facing = Vector2.UP
+	GameClock.set_speed_index(1)
+	for i in 3:
+		await get_tree().process_frame
+	var tag := func() -> bool: return hud.machine_tags.get_children().any(
+			func(c: Node) -> bool: return c is MachineTag and (c as MachineTag).visible)
+	GameClock.set_speed_index(0)
+	for i in 2:
+		await get_tree().process_frame
+	var card: Control = hud.pause_card
+	var over: bool = card.is_visible_in_tree() and card.get_index() > hud._panel.get_index() \
+			and card.get_index() > hud.machine_tags.get_index() and card.get_index() < hud.event_dialog.get_index()
+	var bubbles: SettlerBubbles = main.settler_bubbles
+	check(smelter != null and tag.call() and over and not bubbles._canvas.is_visible_in_tree(),
+		"the pause card draws over the world tags and machine tag, and the settler bubbles hide")
+	GameClock.set_speed_index(1)
+	for i in 2:
+		await get_tree().process_frame
+	check(tag.call() and not card.visible and bubbles._canvas.is_visible_in_tree(),
+		"resuming hides the card and keeps the machine tag and settler bubbles showing")
+	var fishing: FishingHud = hud.fishing_hud
+	p.inventory.add(Fishing.ROD, 1)  # without a rod the running game pulls the line in
+	var bars: Array[int] = []
+	for speed: int in [1, 0, 1]:
+		p.fishing.state = Fishing.State.BITE
+		p.fishing._window_left = 60.0  # a staged bite has no window of its own
+		GameClock.set_speed_index(speed)
+		for i in 2:
+			await get_tree().process_frame
+		bars.append(fishing.bars_drawn)
+	p.fishing.state = Fishing.State.IDLE
+	check(bars == ([1, 0, 1] as Array[int]), "the reel-in prompt leaves the screen while paused and returns on resume (%s)" % [bars])
+	await _free_run(main)
 
 
 ## Event pause banner (#386): hidden unless paused by an event, shows reason + Space hint, Space resumes.

@@ -110,7 +110,7 @@ var _signal_shown := false
 var status_block: StatusBlock
 var pause_banner: PanelContainer
 var pause_backdrop: ColorRect  # grays the world, under the rest of the HUD, while the game is paused
-var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, on the backdrop
+var pause_card: GlassPanel  # "GAME PAUSED" and the key that resumes, over the world tags and under dialogs and windows
 var _pause_key: Label
 var creative_label: Label
 var _pause_label: Label
@@ -212,6 +212,7 @@ func _ready() -> void:
 	_panel = _add_canvas(_draw_panel)
 	add_child(machine_tags)
 	_badge_canvas = _add_canvas(_draw_help_badge)
+	_build_pause_card()
 	_build_pause_banner()
 	_build_creative_label()
 	_big_label = Label.new()
@@ -384,13 +385,13 @@ func _build_pause_backdrop() -> void:
 	shade.set_shader_parameter("centre_shade", MenuTheme.PAUSE_SHADE_CENTRE)
 	shade.set_shader_parameter("edge_shade", MenuTheme.PAUSE_SHADE_EDGE)
 	pause_backdrop.material = shade
-	_build_pause_card()
 	add_child(pause_backdrop)
 
 
 func _build_pause_card() -> void:
 	pause_card = GlassPanel.new()
 	pause_card.name = "PauseCard"
+	pause_card.visible = false
 	pause_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var margins := StyleBoxEmpty.new()  # GlassPanel paints the panel itself
 	margins.set_content_margin_all(UiSpace.L)
@@ -422,7 +423,7 @@ func _build_pause_card() -> void:
 	hint.add_child(MenuTheme.label("to resume", PAUSE_HINT_FONT, MenuTheme.DIM))
 	for row: Control in [rows, title, hint]:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pause_backdrop.add_child(pause_card)
+	_place(pause_card, ORDER_NOTICES)
 
 
 ## Centres the pause card, below the goal line and the event banner when they reach that far down.
@@ -470,12 +471,13 @@ func _update_pause_banner() -> void:
 	if pause_banner == null:
 		return
 	pause_backdrop.visible = GameClock.is_paused() and not GameSession.menu_open
+	pause_card.visible = pause_backdrop.visible
 	var by_player := GameClock.is_paused() and not GameClock.paused_by.is_empty()
 	var show_banner: bool = (GameClock.is_event_paused() or by_player) and not GameSession.menu_open
 	pause_banner.visible = show_banner
 	if show_banner:
 		_place_pause_banner()
-	if pause_backdrop.visible:
+	if pause_card.visible:
 		_place_pause_card()
 
 
