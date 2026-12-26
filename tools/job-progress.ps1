@@ -7,7 +7,7 @@
 # owner's PC (2026-12-26). One job can be off by a factor of two, so the areas it finished correct this.
 $PaceOfLane = @{ suite = 1.5; general = 1.1 }
 $BarWidth = 20
-$HistoryFile = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\compute-history.jsonl'  # local-compute.ps1 writes it
+$HistoryFile = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'planet-colony-survivor\compute-history.jsonl'  # local-compute.ps1 writes it
 $CaptureSample = 30                  # the median of this many earlier captures says how long the next one takes
 $script:CaptureSeconds = @{}         # per history file; it is large, so one process reads it once
 $PlainLineSeconds = 60               # output that is not a terminal is mostly an agent's, which pays for every line
