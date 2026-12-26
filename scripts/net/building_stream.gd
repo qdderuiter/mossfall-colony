@@ -165,6 +165,8 @@ static func _changed(before: Dictionary, now: Dictionary) -> Dictionary:
 			out[key] = null  # e.g. a request that was cleared
 	if now.get("growth", 0.0) < before.get("growth", 0.0):
 		out.growth = now.growth
+	if now.get("left", 0.0) > before.get("left", 0.0):  # a new unit burns, though the hopper may hold as many
+		out.left = now.left
 	if not out.is_empty():
 		for key: String in Building.CLOCKS:
 			if now.has(key):

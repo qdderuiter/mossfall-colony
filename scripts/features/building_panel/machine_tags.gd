@@ -1,7 +1,7 @@
 class_name MachineTags
 extends Control
-## One MachineTag per local player, over the machine, drill, drone hub, crate, silo, crash pod, garden plot, home or beacon they
-## face with free hands or have open, and the crash pod's contents while a player is near it. The HUD owns it and lays
+## One MachineTag per local player, over the machine, drill, drone hub, crate, silo, crash pod, garden plot, home, beacon or burner
+## they face with free hands or have open, and the crash pod's contents while a player is near it. The HUD owns it and lays
 ## its name tags around `rects()`.
 
 const GAP_M := 0.5  # metres between the tag and the lamp over the machine
@@ -18,7 +18,7 @@ func _init() -> void:
 
 ## Does `b` have a tag and a panel of its own, which say what a name tag and a prompt would?
 static func has_panel(b: Building) -> bool:
-	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or b is Habitat or b is Beacon or StorageScreen.opens(b)
+	return b is Machine or b is Drill or b is DroneHub or b is GardenPlot or b is Habitat or b is Beacon or b is BurnerGen or StorageScreen.opens(b)
 
 
 ## The building with a panel that `p` faces with free hands or has open, null when there is none.
@@ -57,6 +57,8 @@ func update(cam: Camera3D, players: Array[Player], icons: ModelIcons) -> void:
 			tag.show_sign(warning, icons, players[i].panel_building == m)
 		elif m is GardenPlot:
 			tag.show_garden(m as GardenPlot, players[i], players[i].panel_building == m)
+		elif m is BurnerGen:
+			tag.show_burner(m as BurnerGen, icons, players[i].panel_building == m)
 		else:
 			tag.show_open(players[i].panel_building == m)
 		_stand(tag, cam.unproject_position(anchor))

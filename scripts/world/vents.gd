@@ -49,6 +49,7 @@ static func place(gen: WorldGen, taken := {}) -> Dictionary:
 	rng.seed = gen.seed_value * SEED_FACTOR
 	var highlands: Array[Vector2i] = []
 	var elsewhere: Array[Vector2i] = []
+	taken = taken.merged(PalmFraming.hidden_cells(gen.framing_palms))
 	for cell: Vector2i in Finds.reachable_land(gen):
 		if not _has_room(gen, cell, taken):
 			continue

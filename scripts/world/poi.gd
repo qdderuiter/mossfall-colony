@@ -79,8 +79,9 @@ static func place(gen: WorldGen, taken := {}) -> Dictionary:
 ## Reachable cells far enough from the pod, with open dry ground all round so the model never clips a deposit.
 static func _candidate_cells(gen: WorldGen, taken: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var hidden := PalmFraming.hidden_cells(gen.framing_palms)
 	for cell: Vector2i in Finds.reachable_land(gen):
-		if Vector2(cell).distance_to(Vector2(gen.spawn_cell)) < MIN_POD_CELLS + POD_SPAN_CELLS or taken.has(cell):
+		if hidden.has(cell) or Vector2(cell).distance_to(Vector2(gen.spawn_cell)) < MIN_POD_CELLS + POD_SPAN_CELLS or taken.has(cell):
 			continue
 		if _is_clear_around(gen, cell):
 			out.append(cell)

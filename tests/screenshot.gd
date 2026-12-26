@@ -54,6 +54,8 @@ extends Node
 ## hart=graze|flee|rest stands the player near a Luminant Hart, paused, with the Hart in that state (which=<n> picks one).
 ## beacons=1 (with demo=1) stands the player at the beacon "Home base" with 3 power cells and three others: "North mine"
 ## 34 tiles away, "Lake camp" 60 and "Old crater" about 45 without power. beacon_panel=1 then presses use on it.
+## fuelled=1 (with demo=1) puts a burning burner with 3:30 of fuel beside the player and coal and wood in the bag;
+## burner_panel=1 then presses use on it. burner_empty=1 leaves it without fuel.
 ## beacon=1 (with demo=1) adds two waypoint beacons beside the player; on a revision without the building it adds nothing.
 ## unlinked=1 puts a smelter with no power link beside the player, paused, with the plug marker under its
 ## "No power link" tag, beside its status lamp; on a revision without the marker model it adds nothing.
@@ -331,6 +333,8 @@ func _ready() -> void:
 		_demo_hub(main, args.hub, args.get("hub_panel", "0") == "1")
 	if args.get("beacons", "0") == "1":
 		_demo_beacons(main, args.get("beacon_panel", "0") == "1")
+	if args.get("fuelled", "0") == "1" or args.get("burner_empty", "0") == "1":
+		_demo_burner(main, args.get("fuelled", "0") == "1", args.get("burner_panel", "0") == "1")
 	if args.has("goals"):
 		_mark_goals(main, int(args.goals))
 	if args.get("log", "0") == "1":
@@ -824,6 +828,22 @@ func _face_empty_burner(main: Node) -> void:
 	var cell: Vector2i = main.world.cell_of(p.global_position) + Vector2i(2, 0)
 	main.world.place_building("burner_gen", cell)
 	p.target_cell = cell
+
+
+func _demo_burner(main: Node, fuelled: bool, open_panel: bool) -> void:
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var cell := _free_spot(world, "burner_gen", world.cell_of(p.global_position) + Vector2i(1, 0))
+	var burner := world.place_building("burner_gen", cell) as BurnerGen
+	if fuelled:
+		burner.deliver("coal", 7)
+	p.inventory.add("coal", 8)
+	p.inventory.add("wood", 20)
+	p.global_position = world.center_of(cell + Vector2i.LEFT)
+	p.facing = Vector2.RIGHT
+	p.target_cell = cell
+	if open_panel:
+		p.use_building(burner, ["use"], false)
 
 
 ## A smelter right of player 1 holding output, with ore in the pockets, so the tag shows both keys.
