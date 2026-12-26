@@ -15,8 +15,8 @@ const CORNER := UiSpace.RADIUS_HUD
 const ROW_H := 22.0
 const DIVIDER_H := 11.0
 const BAR_ROW_H := 14.0
-const EXTRA_H := 18.0  # the unlinked and weak-sun row
-const MAX_H := PAD_Y * 2.0 + ROW_H * 4.0 + DIVIDER_H + BAR_ROW_H + EXTRA_H
+const EXTRA_H := 18.0  # the unlinked row and the weak-sun row, one each
+const MAX_H := PAD_Y * 2.0 + ROW_H * 4.0 + DIVIDER_H + BAR_ROW_H + EXTRA_H * 2.0
 const SLOT_GAP := 8.0
 const FORECAST_DAYS := 3
 const FORECAST_SLOT_W := 22.0  # one day's icon
@@ -146,12 +146,13 @@ func _measure() -> void:
 		_lay.power_end = PAD + BOLT_W + _text_width("%s%s%s" % [_lay.made_text, POWER_SLASH, _lay.used_text], FONT_MAIN)
 		_lay.stored_text = short_number(m.stored, BATTERY_MAX) if m.has_battery else NO_BATTERY_TEXT
 		_lay.stored_x = WIDTH - PAD - _text_width(_lay.stored_text, FONT_SMALL)
-		if m.unlinked > 0 or m.solar < 0.99:
-			_lay.extra_y = y
-			y += EXTRA_H
 		if m.unlinked > 0:
+			_lay.unlinked_y = y
+			y += EXTRA_H
 			_lay.unlinked_text = "%d unlinked" % m.unlinked
 		if m.solar < 0.99:
+			_lay.solar_y = y
+			y += EXTRA_H
 			_lay.solar_text = "Sun %d%%" % roundi(m.solar * 100.0)
 	size = Vector2(WIDTH, y + PAD_Y)
 
@@ -220,15 +221,13 @@ func _draw_power() -> void:
 	_draw_text("%s%s%s" % [_lay.made_text, POWER_SLASH, _lay.used_text], PAD + BOLT_W, mid, FONT_MAIN, MenuTheme.CORAL if short else MenuTheme.TEXT)
 	_draw_text(_lay.stored_text, _lay.stored_x, mid, FONT_SMALL, MenuTheme.DIM)
 	_draw_battery()
-	if not _lay.has("extra_y"):
-		return
-	mid = _lay.extra_y + EXTRA_H * 0.5
-	var x := PAD
 	if m.unlinked > 0:
-		_draw_broken_link(Vector2(x + 6.0, mid), MenuTheme.CORAL)
-		_draw_text(_lay.unlinked_text, x + 16.0, mid, FONT_SMALL, MenuTheme.CORAL)
+		mid = _lay.unlinked_y + EXTRA_H * 0.5
+		_draw_broken_link(Vector2(PAD + 6.0, mid), MenuTheme.CORAL)
+		_draw_text(_lay.unlinked_text, PAD + 16.0, mid, FONT_SMALL, MenuTheme.CORAL)
 	if m.solar < 0.99:
-		_draw_text(_lay.solar_text, WIDTH - PAD - _text_width(_lay.solar_text, FONT_SMALL), mid, FONT_SMALL, MenuTheme.GOLD)
+		mid = _lay.solar_y + EXTRA_H * 0.5
+		_draw_text(_lay.solar_text, PAD, mid, FONT_SMALL, MenuTheme.GOLD)
 
 
 func _draw_battery() -> void:
