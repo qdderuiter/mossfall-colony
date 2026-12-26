@@ -46,14 +46,12 @@ func _test_meteor_impact() -> void:
 		"the crater and its deposit survive a save and reload, with no second meteor")
 
 	tracker.paused = false  # restore pauses it; a real load unpauses it through GoalTracker.from_save
-	for g: Dictionary in Goals.GOALS:  # open the last chapter, where the meteor goal sits
-		if g.chapter < Goals.row("meteor_found").chapter:
-			tracker.done[g.id] = 1.0
 	var mined := 0
 	while not world.deposit_at(target).is_empty():
 		world.hit_deposit(target)
 		mined += 1
-	check(mined > 0 and tracker.done.has("meteor_found"), "mining it out completes the meteor_found goal")
+	tracker.refresh()
+	check(mined > 0 and tracker.is_medal_done("meteor_miner"), "mining it out earns the meteor medal")
 	check(fx.crater_decals.has(target) and not fx.glows.has(target), "and the crater stays, without the deposit's glow")
 
 	var spot := world.spawn_meteor(1)

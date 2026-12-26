@@ -110,23 +110,8 @@ func _test_gear() -> void:
 	check(p.equip(0) and p.inventory.slots.size() == 12 and p.inventory.count("regolith") == 7 * Inventory.STACK_MAX,
 		"wearing a backpack adds slots and keeps what was carried")
 
-	# Colony log goals: optional, so they never hold a chapter back
-	var tracker: GoalTracker = main.goals
-	check(int(tracker.progress.get("gear_tool", 0)) > 0 and int(tracker.progress.get("gear_backpack", 0)) > 0 and not tracker.is_done("gear_tool"),
-		"an early upgrade is remembered until its chapter opens")
-	for g in Goals.GOALS:
-		if g.chapter <= 4 and not Goals.is_optional(g):
-			tracker.done[g.id] = 1.0
-	hud.goal_overlay.toasts.clear()
-	tracker.refresh()
-	check(tracker.is_done("gear_tool") and tracker.is_done("gear_backpack") and hud.goal_overlay.toast_text() == "Upgrade your pick",
-		"the first upgrade of a slot ticks a log goal with a toast (%s)" % hud.goal_overlay.toast_text())
-	check(tracker.current_chapter() == 5 and tracker.chapter_day(4) > 0 and not tracker.is_done("gear_boots")
-		and tracker.left_over_goals().map(func(g: Dictionary) -> String: return g.id) == ["first_harvest", "turbine_storm", "zones", "aurora_charge", "build_extractor", "gear_boots"],
-		"missing boots do not hold chapter 4 back and stay open in the log")
 	p.inventory.slots[0] = {"id": "boots_1", "count": 1}
 	p.equip(0)
-	check(tracker.is_done("gear_boots"), "the boots goal still ticks after its chapter")
 
 	# Saving
 	p.inventory.add("iron_plate", 3)

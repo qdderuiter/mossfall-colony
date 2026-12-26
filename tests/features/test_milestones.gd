@@ -28,12 +28,12 @@ func _test_milestones() -> void:
 	var stages: Array[int] = []
 	var decorated := true
 	var visitors: Array[int] = []  # how many arrived with each stage
-	_finish_goals(main.goals, 8)
+	_finish_goals(main.goals, 9)
 	await _frames(2)
-	var at_eight := world.colony.milestones.stage
+	var at_nine := world.colony.milestones.stage
 	for stage in range(1, LAST_STAGE + 1):
 		if stage == 1:
-			_finish_goals(main.goals, 9)
+			_finish_goals(main.goals, 10)
 		var before := world.colony.arrivals
 		var moved_in := 0
 		while world.colony.settlers.size() < SETTLERS_PER_STAGE[stage]:
@@ -62,11 +62,10 @@ func _test_milestones() -> void:
 		return toasts.count(Milestones.announcement(row)) == 1)
 	check(early == 0 and stages == [1, 2, 3] and announced == ["Outpost", "Hamlet", "Village"] and toasted
 		and restored == LAST_STAGE and world.colony.milestones.stage == LAST_STAGE,
-		"three stages come from 9 goals, 3 and 6 settlers, each announced once, also after a save and load (%s)" % [announced])
+		"three stages come from 10 goals, 3 and 6 settlers, each announced once, also after a save and load (%s)" % [announced])
 
-	check(at_eight == 0 and stages[0] == 1 and Goals.in_chapter(1).size() + Goals.in_chapter(2).filter(
-		func(g: Dictionary) -> bool: return not Goals.is_optional(g)).size() == 9,
-		"the first stage asks for the 9 goals of the first two chapters, 8 are not enough")
+	check(at_nine == 0 and stages[0] == 1 and Goals.in_chapter(1).size() + Goals.in_chapter(2).size() == 10,
+		"the first stage asks for the 10 goals of the first two chapters, 9 are not enough")
 
 	check(decorated and decor.cells_of("lamps") == lamps and await _is_only_decoration(world, decor),
 		"each stage adds its decoration, lamps, paths, then banners, and building and walking go on through it (%d lamps, %d path cells, %d banners)"

@@ -140,7 +140,9 @@ func _test_key_hints() -> void:
 	GameSettings.auto_pause_goal = true
 	InputSetup.rebind("toggle_zones", KEY_F8)
 	GameClock.set_speed_index(1)  # an event pause never takes over a manual one
-	main.goals.goal_done.emit(Goals.row("zones"), {})
+	var keyed := Goals.row("build_solar").duplicate()
+	keyed.title = "Open the zone view with {toggle_zones}"  # no goal of the table names a key in its title
+	main.goals.goal_done.emit(keyed, {})
 	await get_tree().process_frame
 	var banner: String = main.hud.pause_banner_text()
 	check(banner == "Paused: Goal complete: Open the zone view with F8",

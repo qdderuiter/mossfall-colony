@@ -33,7 +33,7 @@ func _test_catalog() -> void:
 		match kind:
 			"collect":
 				valid = valid and Items.ITEMS.has(str(c.item))
-			"make", "daily":
+			"make":
 				valid = valid and Items.ITEMS.has(str(c.item)) and made_items.has(str(c.item))
 			"build":
 				valid = valid and Buildings.DEFS.has(str(c.id))

@@ -469,7 +469,7 @@ func hint_font_size() -> int:
 ## "Already done, waiting on this chapter: ..." when something from the next chapter is already built, else "".
 static func waiting_note(t: GoalTracker) -> String:
 	for g in Goals.in_chapter(t.current_chapter() + 1):
-		if g.check.kind in ["build", "build_any", "spire_base"] and not t.is_done(g.id) and t.progress_of(g) > 0:
+		if g.check.kind in ["build", "build_any", "spire_base"] and not t.is_done(g.id) and t.progress_of(g) >= Goals.count_of(g):
 			return "Already done, waiting on this chapter: %s" % InputSetup.with_keys(g.title)
 	return ""
 

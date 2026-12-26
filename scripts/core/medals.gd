@@ -4,7 +4,7 @@ class_name Medals
 ## Row: id, name, text, check, hidden (bool). Hidden medals show no text until earned.
 
 const VALID_CHECKS: Array[String] = [
-	"collect", "make", "build", "build_any", "settlers", "stock", "mood", "daily",
+	"collect", "make", "build", "build_any", "settlers", "stock", "mood",
 	"event", "fish_rare", "fish_all", "finds", "goals", "day",
 ]
 

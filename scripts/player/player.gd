@@ -763,8 +763,6 @@ func equip(index: int) -> bool:
 		message.emit("Inventory full, no room for the %s" % Items.item_name(old))
 		return false
 	message.emit("Equipped %s: %s" % [Items.item_name(item), Gear.row(slot, tier).effect])
-	if world != null:
-		world.goal_event.emit(Gear.GOAL_EVENT + slot, 1)
 	return true
 
 

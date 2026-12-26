@@ -1,7 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #989: the world marker for the current goal. One function per acceptance bullet, one for what the issue left open.
 
-const BEFORE_HANDS_OFF: Array[String] = ["mine_regolith", "mine_iron", "build_smelter", "wire_smelter", "first_plate", "build_drill", "build_hub"]
+const BEFORE_HANDS_OFF: Array[String] = ["mine_regolith", "mine_iron", "build_smelter", "wire_smelter", "first_plate", "build_drill", "build_hub", "build_crate"]
 const ZOOM_OUT := 0.75
 
 
@@ -68,7 +68,7 @@ func _test_no_place_and_done() -> void:
 	var marker: GoalMarker = main.hud.goal_marker
 	await _settle(main)
 	var no_machine: bool = tracker.next_goal().id == "first_plate" and marker.state == GoalMarker.State.HIDDEN
-	for id in ["first_plate", "build_drill", "build_hub", "hands_off", "build_crate", "build_solar", "build_battery"]:
+	for id in ["first_plate", "build_drill", "build_hub", "hands_off", "build_crate", "build_garden", "build_solar", "build_battery", "build_turbine"]:
 		tracker.done[id] = 1.0
 	world.place_building("drone_hub", _spot_near(world, "drone_hub", world.cell_of(p.global_position) + Vector2i(3, -1)))
 	await _settle(main)

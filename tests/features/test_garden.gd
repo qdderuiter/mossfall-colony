@@ -145,13 +145,19 @@ func _test_garden() -> void:
 	check(kept and old_ok, "stage and timer come back from a save; a save without plots loads as before")
 
 	# The colony log.
-	main.goals.from_save({"done": {"mine_regolith": 1.0, "mine_iron": 1.0, "build_smelter": 1.0, "first_plate": 1.0}})
-	var goal := Goals.row("first_harvest")
-	var open: bool = not goal.is_empty() and not main.goals.is_done("first_harvest")
+	var opened := {}
+	for g: Dictionary in Goals.in_chapter(1):
+		opened[g.id] = 1.0
+	main.goals.from_save({"done": opened})
+	main.goals.refresh()
+	var open: bool = not main.goals.is_done("build_garden")
 	var last := world.place_building("garden_plot", _spot_near(world, "garden_plot", pod.cell + Vector2i(4, 2))) as GardenPlot
+	main.goals.refresh()
 	last.from_save({"crop": "moss_berry", "growth": 2.0})
 	last.harvest()
-	check(open and main.goals.is_done("first_harvest") and goal.title == "Harvest your first crop", "the first harvest ticks the colony log goal")
+	main.goals.refresh()
+	check(open and main.goals.is_done("build_garden") and main.goals.is_medal_done("first_harvest"),
+		"placing a garden plot ticks its goal, and the first harvest earns its medal")
 
 	await _free_run(main)
 
