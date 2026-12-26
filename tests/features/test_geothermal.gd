@@ -91,7 +91,7 @@ func _check_tap(main: Node, vent: Vector2i) -> void:
 	GameSettings.confirm_remove = true
 	player.request_removal(vent)
 	var asked := player.removal_cell == vent and world.building_at(vent) == tap
-	player.confirm_removal()
+	player.removal.confirm()
 	check(asked and world.building_at(vent) == null and world.placement_error("geothermal_tap", vent) == "",
 		"removing a tap asks first and frees the vent")
 
@@ -179,8 +179,7 @@ func _check_save(main: Node) -> void:
 	var spots := world.vents.spots.duplicate()
 	var parsed: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	var deposits := JSON.stringify(parsed.deposits)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	var fresh := await _fresh_run()
 	var loaded: World = fresh.world
 	loaded.restore(parsed)

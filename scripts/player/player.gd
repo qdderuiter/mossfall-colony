@@ -1442,18 +1442,6 @@ func request_removal(cell: Vector2i) -> void:
 	removal.request(cell)
 
 
-func removal_name() -> String:
-	return removal.asked_name()
-
-
-func confirm_removal() -> void:
-	removal.confirm()
-
-
-func cancel_removal() -> void:
-	removal.cancel()
-
-
 func demolish_at(cell: Vector2i) -> void:
 	removal.demolish_at(cell)
 

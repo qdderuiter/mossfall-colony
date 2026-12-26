@@ -23,25 +23,15 @@ func run() -> bool:
 
 func _test_panel() -> void:
 	print("Rover panel")
-	_main = await _fresh_run()
+	await _start_panel_run([WOOD, SALT, Rover.KIT])
 	ControlHints.pad_in_use = false  # an earlier area's pad presses would turn the key caps into button names
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in [WOOD, SALT, Rover.KIT]:
-		_world.note_item(item)
 	GameClock.set_speed_index(1)
 	await _test_opens()
 	await _test_drive_and_get_out()
 	await _test_trunk()
 	await _test_store_and_take_all()
 	await _test_panel_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 
 
 ## A newly parked rover with an empty trunk, a player with an empty bag in front of it, and nothing open.
@@ -257,8 +247,7 @@ func _test_rover() -> void:
 	await _check_headlights(main, p, world)
 
 	GameClock.elapsed = elapsed
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## One physics tick with `direction` held and `key` pressed.

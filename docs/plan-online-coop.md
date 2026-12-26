@@ -35,7 +35,6 @@ Status: proposed (issue #522). Investigated on 2026-12-21 at `7d4feb18`; line nu
 | Goals, daily tasks, letters, medals | `scripts/core/goal_tracker.gd` and records in `World.snapshot()` | Snapshot | Event per changed entry |
 | Statistics | `scripts/core/stats.gd` | Snapshot | On request, when the panel opens |
 | Alerts | `scripts/core/alerts.gd` | Recomputed from world state | Recomputed |
-| Fog of war | `scripts/world/fog.gd`, used only by `tests/core/test_save.gd` | Nothing to send today | If it ships: recomputed from player positions |
 | Map pins, camera, open panels, audio | HUD and `GameSettings` | Local to each player | Local |
 
 What this means for the code:

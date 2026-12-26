@@ -162,5 +162,4 @@ func _test_forestry() -> void:
 
 	check(Recipes.used_in("wood").size() >= 2, "wood is used by at least 2 recipes (%s)" % str(Recipes.used_in("wood")))
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

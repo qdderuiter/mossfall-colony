@@ -86,8 +86,7 @@ func _test_earning_and_persistence() -> void:
 	check(tracker.is_medal_done("first_light") and tracker.is_medal_done("rare_fish") and earned_ids.is_empty(),
 		"earned medals persist across save/load without re-emitting")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_hidden_and_shelf_layout() -> void:
@@ -139,8 +138,7 @@ func _test_hidden_and_shelf_layout() -> void:
 		"ColonyLog with 5 Chapter 2 goals and medal shelf clears minimap at 1600x900 (%s vs %s)" % [str(ch2_rect), str(minimap_rect)])
 	get_viewport().get_window().size = prev_size
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_legacy_save_compute() -> void:
@@ -164,5 +162,4 @@ func _test_legacy_save_compute() -> void:
 		and earned_ids.is_empty(),
 		"old saves compute earned medals silently from existing state on load")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

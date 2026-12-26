@@ -111,8 +111,7 @@ func run() -> bool:
 	var dep_cell: Vector2i = w.gen.deposits.keys()[0]
 	p.target_cell = dep_cell
 	check(not cam.can_rotate(), "camera rotation suppressed when facing a deposit")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 	GameSettings.camera_zoom = orig_zoom
 	GameSettings.camera_edge_pan = orig_edge

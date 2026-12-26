@@ -90,7 +90,7 @@ func _test_mood() -> void:
 	var bonus := Building.TEND_BONUS + SettlerTraits.tend_bonus(st.traits, "smelter")
 	st.hungry = true
 	for day in range(2, 12):
-		_set_hour(day, Colony.MEAL_HOUR)
+		_set_day_hour(day, Colony.MEAL_HOUR)
 		colony.update()
 		st.step(1.0)
 	check(steps == [0.9, 0.9, 1.0, 1.0, 1.1, 1.1] and is_equal_approx(tend, bonus * 1.1) and colony.settlers == [st] and is_instance_valid(st.home) and Mood.work_speed(st) >= Mood.LOW_SPEED, "work is 10%% faster from mood 6, 10%% slower from 3 down, and nobody leaves (%s)" % [steps])
@@ -113,8 +113,7 @@ func _test_mood() -> void:
 	var happy := [Mood.average(colony), main.goals._measure(goal)]
 	check(goal.title == "Colony mood above 7" and at_seven == [7.0, 0] and happy[0] > 7.0 and happy[1] == 1, "the colony log goal \"Colony mood above 7\" follows the average (%s, %s)" % [at_seven, happy])
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _ids(s: Settler) -> Array:
@@ -124,8 +123,3 @@ func _ids(s: Settler) -> Array:
 ## Places `id` within reach of the home.
 func _place_by(world: World, id: String, hab: Habitat) -> Building:
 	return world.place_building(id, _spot_near(world, id, hab.door_cell() + Vector2i(0, 1)))
-
-
-func _set_hour(day: int, hour: float) -> void:
-	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	GameClock.sync_day()

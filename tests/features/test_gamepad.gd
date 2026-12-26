@@ -81,8 +81,7 @@ func _test_gamepad_run() -> void:
 		"open map": map_opened, "cancel map": map_closed}
 	var failed := steps.keys().filter(func(step: String) -> bool: return not steps[step])
 	check(failed.is_empty(), "a scripted gamepad run walks, aims, mines, places, steps buildings with the bumpers, opens the log and map and cancels (failed=%s)" % [failed])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #699: the pause menu's pages with A and B only, and the run keeps those buttons once it is closed.
@@ -104,8 +103,7 @@ func _test_pause_menu_pad() -> void:
 	var steps := {"open": opened, "select": picked, "back": back, "resume": resumed, "release": released}
 	var failed := steps.keys().filter(func(step: String) -> bool: return not steps[step])
 	check(failed.is_empty(), "the pause menu is usable with a gamepad: A selects, B goes back (failed=%s)" % [failed])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## As if the pad was plugged in before the run (headless runs have no real pads): player 1 keeps it.

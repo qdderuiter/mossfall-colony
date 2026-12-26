@@ -14,8 +14,7 @@ func run() -> bool:
 	_test_material_icons(main)
 	_test_mineral_icon_sheet()
 	await _test_rim_off_thread()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

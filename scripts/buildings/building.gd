@@ -383,9 +383,18 @@ func can_request() -> bool:
 	return false
 
 
-## Called when a player presses the third action key (Q) on this building. Returns a short message.
-func prev_interact(_player: Player) -> String:
-	return ""
+## Called when a player presses the third action key (Q) on this building: upgrades it when it has a next tier (on
+## the same footprint, so there is no room to check). Returns a short message.
+func prev_interact(player: Player) -> String:
+	var up := Buildings.upgrade_of(id)
+	if up.is_empty():
+		return ""
+	var short := player.payment.pay_for(self, up.cost)
+	if short != "":
+		return short
+	world.upgrade_building(self)
+	PlacePulse.spawn(world, self)
+	return "Upgraded to %s" % display_name()
 
 
 ## What one upgrade press buys here now, "" for nothing. A press names it, so that it buys only what its player saw.

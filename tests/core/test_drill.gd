@@ -56,8 +56,7 @@ func _test_drill() -> void:
 	for i in 8:
 		drill._tick(0.5)
 	check(drill.storage.count(item) == n + 1, "full power still makes one item per 4 s")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Deposit and vein purity over 20 seeds: deterministic, the split, richer deeper in, no poor iron at the start.
@@ -178,8 +177,7 @@ func _test_purity_and_tiers() -> void:
 	loaded = world.building_at(c) as Drill
 	check(loaded.purity() == "normal" and (world.building_at(at) as VeinExtractor).purity() == "normal", "a save from before purity loads as normal")
 	check(JSON.parse_string(JSON.stringify(world.snapshot())).purity == false, "and stays normal when saved again")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Machine ease in/out (0.5 s ± 0.1) and smelter furnace glow when running (#363).
@@ -245,8 +243,7 @@ func _test_machine_ease_and_glow() -> void:
 			break
 	check(absf(ease_out_time - 0.5) <= 0.1, "ease out takes ~0.5 s (%.2f s)" % ease_out_time)
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 
@@ -285,8 +282,7 @@ func _test_effects_on_screen() -> void:
 	check(view._seen_view[-1] == cam.size, "a zoom looks again")
 	world.remove_building(smelter.cell)
 	check(not view._seen.has(smelter), "a removed machine leaves the list")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Pooled smelter chimney steam puffs (#364): <= 6 per machine, 0 when idle, 30-machine frame cost.
@@ -344,6 +340,5 @@ func _test_smelter_steam() -> void:
 	check(extra.size() == 30 and views.buildings.total_steam_count() <= 30 * 6,
 		"30 running smelters stay within pooled limit (%d puffs, %.3f ms/update)" % [views.buildings.total_steam_count(), avg_ms])
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)

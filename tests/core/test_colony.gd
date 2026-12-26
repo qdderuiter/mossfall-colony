@@ -85,8 +85,7 @@ func _test_home_upgrades() -> void:
 	world.upgrade_building(old)
 	check(tracker.is_done("raise_lodge"), "the first lodge completes Raise a Lodge")
 	check(Buildings.counts_as("lodge", "habitat") and not Buildings.counts_as("habitat", "lodge") and tracker._built(["habitat"]) == 1, "a lodge still counts as a habitat for goals")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Habitats, settlers, tending, needs, the Signal spire and save state.
@@ -292,7 +291,7 @@ func _test_colony() -> void:
 
 	print("Drones feed the colony")
 	hab.pantry = 0
-	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
+	world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
 	var stock := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-2, 3)))
 	stock.storage.add("biomass", 20)
 	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)
@@ -303,5 +302,4 @@ func _test_colony() -> void:
 			break
 	GameClock.set_speed_index(0)
 	check(hab.pantry > 0, "drones fill the habitat pantry with biomass from a crate (%d)" % hab.pantry)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

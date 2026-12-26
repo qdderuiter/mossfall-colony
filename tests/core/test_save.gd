@@ -23,7 +23,6 @@ func run() -> bool:
 	await _test_stub_world_parts()
 	await _test_part_setup()
 	await _test_part_tick()
-	await _test_fog()
 	return true
 
 
@@ -120,8 +119,7 @@ func _test_save() -> void:
 		and (world.find_building("habitat") as Habitat).residents.size() == 1 and world.colony.settlers[0].at_home, "the settler comes back asleep in its habitat, still hungry")
 	check(Characters.settler_model(world.colony.settlers[0].settler_name) == appearance, "settler species survives JSON round-trip")
 	check(world.colony.settlers[0].suit_color.to_html(false) == Characters.SETTLER_TINTS[0].suit.to_html(false), "the settler keeps its tint (8-bit)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A save with a format field reads back as written; one without it (older build) reads as layout 1.
@@ -230,8 +228,7 @@ func _test_save_deposits() -> void:
 	var snap := world.snapshot()
 	var parsed = JSON.parse_string(JSON.stringify(snap))
 	check(parsed.version == World.SAVE_VERSION and parsed.deposits.size() == 2, "snapshot lists the two changed deposits")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	var fresh := await _fresh_run()
 	var w2: World = fresh.world
 	check(not w2.deposit_at(emptied).is_empty(), "a fresh world still has the deposit that was used up")
@@ -284,8 +281,7 @@ func _test_world_parts() -> void:
 		return fields[i] != world.part(PART_KEYS[i]) or fields[i].get_script().WORLD_PART.key != PART_KEYS[i])
 	check(fields.size() == PART_KEYS.size() and wrong.is_empty(),
 		"each of the %d typed fields is the instance its row saves (wrong: %s)" % [fields.size(), wrong])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_stub_world_parts() -> void:
@@ -309,8 +305,7 @@ func _test_stub_world_parts() -> void:
 		"loading %d buildings: a part before them sees %d, one after them %d" \
 		% [saved, early.buildings_at_load, late.buildings_at_load])
 	World.part_roots = own_roots
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## `build` sets the parts up by their rows (#1052). It gets the frames of a loading screen here, so that `_fill_map`
@@ -385,48 +380,4 @@ func _test_part_tick() -> void:
 	check("_tick_parts" in body and "haul" in names and named.is_empty(),
 		"_process names none of the %d parts that have a tick in their row (named: %s)" % [ticking.size(), named])
 	World.part_roots = own_roots
-	main.queue_free()
-	await get_tree().process_frame
-
-
-## Fog of war (#295): 24-cell reveal around player, buildings and settlers; compact RLE round trip (< 10 KB).
-func _test_fog() -> void:
-	print("Fog of war (#295)")
-	var main := await _fresh_run()
-	var world: World = main.world
-	var p: Player = main.get_node("Logic/Objects/Player1")
-	var fog := Fog.new()
-	var spawn := world.gen.spawn_cell
-	var hab_cell := _open_block(world, Vector2i(3, 3), 2)
-	var hab := world.place_building("habitat", hab_cell) as Habitat
-	var far_spot := spawn + Vector2i(80, 0)
-	var settler := world.colony.spawn_settler(hab)
-	settler.global_position = world.center_of(far_spot)
-	p.global_position = world.center_of(spawn + Vector2i(-40, 0))
-
-	var added := fog.reveal_world(world, [p])
-	check(added > 0, "reveal_world marks cells around player, buildings and settlers (%d)" % added)
-	check(fog.is_revealed(spawn + Vector2i(-40 + Fog.REVEAL_RADIUS, 0)), "player reveals at 24 cells")
-	check(not fog.is_revealed(spawn + Vector2i(-40 - Fog.REVEAL_RADIUS - 2, 0)), "beyond 24 cells stays hidden")
-	check(fog.is_revealed(hab_cell + Vector2i(0, Fog.REVEAL_RADIUS)), "building reveals at 24 cells")
-	check(fog.is_revealed(far_spot + Vector2i(Fog.REVEAL_RADIUS, 0)), "settler reveals at 24 cells")
-
-	# Compact RLE JSON round trip (< 10 KB even with multiple revealed disks).
-	var saved_json := JSON.stringify(fog.to_save())
-	var byte_len := saved_json.to_utf8_buffer().size()
-	check(byte_len < Fog.MAX_SAVE_BYTES, "fog save is compact (%d bytes < %d)" % [byte_len, Fog.MAX_SAVE_BYTES])
-	var loaded := Fog.new()
-	loaded.from_save(JSON.parse_string(saved_json))
-	var match_all := loaded.revealed_count() == fog.revealed_count()
-	if match_all:
-		for y in range(0, Fog.SIZE, 4):
-			for x in range(0, Fog.SIZE, 4):
-				if loaded.is_revealed(Vector2i(x, y)) != fog.is_revealed(Vector2i(x, y)):
-					match_all = false
-					break
-	check(match_all, "fog round-trips identically through JSON")
-	loaded.from_save({})
-	check(loaded.revealed_count() == 0, "empty legacy fog save loads cleared")
-
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

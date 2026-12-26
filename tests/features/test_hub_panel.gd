@@ -10,16 +10,7 @@ var _smelter_by_hub: Machine
 
 func run() -> bool:
 	print("Drone hub panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	_world.power.legacy_shared_grid = true  # everything is linked
 	for i in 3:
 		_place("solar")
@@ -34,8 +25,7 @@ func run() -> bool:
 	await _test_no_batch_setting()
 	await _test_old_save()
 	await _test_hub_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 
@@ -263,7 +253,6 @@ func _test_old_save() -> void:
 	_world.upgrade_building(_hub)
 	var cell := _hub.cell
 	var far_cell := far.cell
-	var crate_cell := crate.cell
 	var before_plate := _everywhere(PLATE)
 	var before_coal := _everywhere("coal")
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(_world.snapshot()))
@@ -276,7 +265,6 @@ func _test_old_save() -> void:
 	var hub := _world.building_at(cell) as DroneHub
 	var dropped := get_tree().get_nodes_in_group("pickups").filter(func(p: Node) -> bool: return p.item_id == PLATE or p.item_id == "coal")
 	var beside := dropped.all(func(p: Node2D) -> bool: return p.global_position.distance_to(hub.global_position) < 3 * World.TILE)
-	var moved := _world.building_at(crate_cell).storage.count(PLATE) - (crate.storage.count(PLATE) if is_instance_valid(crate) else 0)
 	check(hub.storage == null and _everywhere(PLATE) == before_plate + 25 and _everywhere("coal") == before_coal + 7
 		and dropped.size() == 15 + 7 and beside and _world.building_at(far_cell).storage.count(PLATE) == 0
 		and not hub.to_save().has("restock_batches"),

@@ -138,3 +138,36 @@ func _open_block(world: World, size: Vector2i, gap: int) -> Vector2i:
 				if ok:
 					return o
 	return Vector2i(-1, -1)
+
+
+## Ends a run and waits until it is gone.
+func _free_run(main: Node) -> void:
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Presses `key` for `p` for one frame.
+func _press_player(p: Player, key: String) -> void:
+	var frame := PlayerInput.new()
+	frame.pressed.append(key)
+	frame.held.append(key)
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+## How far a frame with `direction` held moves `p`.
+func _walk_player(p: Player, direction: Vector2) -> float:
+	var from := p.global_position
+	var frame := PlayerInput.new()
+	frame.direction = direction
+	p.inject_input(frame)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return from.distance_to(p.global_position)
+
+
+## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
+func _set_day_hour(day: int, hour: float) -> void:
+	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
+	GameClock.sync_day()

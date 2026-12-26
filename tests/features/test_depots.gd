@@ -50,7 +50,7 @@ func _test_route() -> void:
 	check(a.size == Vector2i(2, 2) and filtered and gap_breaks and world.haul.partner_of(a) == b and world.haul.partner_of(b) == a
 		and world.haul.route_of(b).size() == ROUTE_CELLS and world.haul.trucks().size() == 1,
 		"two 2x2 depots with the drones' filter list become a route over %d road cells; a gap in the road makes none" % world.haul.route_of(b).size())
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_trip() -> void:
@@ -83,7 +83,7 @@ func _test_trip() -> void:
 		and slept and truck.global_position != evening and first.track.size() > ROUTE_CELLS and first == second,
 		"a truck brings %d stacks at %.1f cells/s, stands still at night, and the same trip twice takes the same %d steps"
 		% [first.delivered / Inventory.STACK_MAX, cells, first.track.size()])
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_blocked_alert() -> void:
@@ -120,7 +120,7 @@ func _test_blocked_alert() -> void:
 	check(quiet and raised and built_over and cleared and b.storage.count("iron_ore") == 10,
 		"a gap or a building on the road raises '%s' and holds the truck; fixing the road clears it and the load arrives" % Alerts.text_of("route_blocked", 1))
 	GameSettings.muted_alerts.assign(muted)
-	await _end(main)
+	await _free_run(main)
 
 
 ## One request slot of #180 on the second depot, served by the truck, by a drone, and by both without doubling it.
@@ -156,7 +156,7 @@ func _test_shared_request() -> void:
 	var by_priority: bool = logistics.find_load(a, b, TRUCK_STACKS) == {"iron_ore": a.storage.count("iron_ore")}
 	check(by_truck == asked and by_drone and truck_stays and drone_stays and idle and by_priority,
 		"a request for %d is met by the truck or by a drone, and what one brings the other leaves; a higher priority draws the rest" % asked)
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_save() -> void:
@@ -189,7 +189,7 @@ func _test_save() -> void:
 	world.haul.update(0.0)
 	check(fits and same_place and same_state and linked and arrives and world.haul.trucks().size() == 1,
 		"a save keeps the depots' route, and the truck's place on the road and its load, which then arrives")
-	await _end(main)
+	await _free_run(main)
 
 
 ## Removing a depot asks first (#743), loses no cargo and can be undone; a copied depot pastes as a plain one (#760).
@@ -209,8 +209,8 @@ func _test_remove_and_paste() -> void:
 	GameSettings.confirm_remove = true
 	var ore_before := _ore_in_world(world)
 	p.request_removal(cell)
-	var asked := world.building_at(cell) == a and p.removal_cell == cell and p.removal_name() == "Depot"
-	p.confirm_removal()
+	var asked := world.building_at(cell) == a and p.removal_cell == cell and p.removal.asked_name() == "Depot"
+	p.removal.confirm()
 	world.haul.update(0.0)
 	var gone := world.building_at(cell) == null and world.haul.trucks().is_empty() and ends[1].partner == Depot.NO_PARTNER
 	var kept := _ore_in_world(world) == ore_before
@@ -230,7 +230,7 @@ func _test_remove_and_paste() -> void:
 	var pasted := world.building_at(to) as Depot
 	check(copied.size() == 1 and pasted != null and pasted.partner == Depot.NO_PARTNER and world.haul.partner_of(back) == ends[1],
 		"a copied depot pastes as a depot of its own and leaves the route alone")
-	await _end(main)
+	await _free_run(main)
 
 
 ## A co-op client's truck is made from the roster, before its depot is here, and goes when the host drops it.
@@ -245,7 +245,7 @@ func _test_mirror() -> void:
 	var stays := world.haul.trucks() == [copy]
 	world.haul.drop_unlisted({})
 	check(once and stays and world.haul.trucks().is_empty(), "a client has one copy per host truck and drops it with the host's")
-	await _end(main)
+	await _free_run(main)
 
 
 ## Two depots joined by a road at noon, the first with the home end: [home, away].
@@ -319,8 +319,3 @@ func _ore_in_world(world: World) -> int:
 ## Sets today's clock to `hour`.
 func _set_hour(hour: float) -> void:
 	GameClock.elapsed = GameClock.DAY_LENGTH * (hour / 24.0 - GameClock.START_TIME)
-
-
-func _end(main: Node) -> void:
-	main.queue_free()
-	await get_tree().process_frame

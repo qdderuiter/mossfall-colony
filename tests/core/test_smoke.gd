@@ -9,8 +9,7 @@ func run() -> bool:
 	add_child(main)
 	await get_tree().process_frame
 	await _test_mining(main)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	await _test_save_run()
 	return true
 
@@ -71,8 +70,7 @@ func _test_save_run() -> void:
 	check(player_data.character == Characters.PRESETS[1].id and not player_data.has("oxygen"), "player save has the character and no oxygen %s" % [player_data])
 	var pos := p.global_position
 	check(main.save_to(1), "main saves into slot 1")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.set_character(1, Characters.PRESETS[0].id)
 	GameClock.elapsed = 0.0
 	GameSession.pending_load = SaveSystem.read(1)

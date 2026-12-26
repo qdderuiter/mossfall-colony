@@ -32,8 +32,7 @@ func _test_on_screen() -> void:
 	await _settle(main)
 	check(shown == [GoalMarker.State.ON_SCREEN, "Drone hub", "0 / 10"] and above and marker.target == hub.global_position and marker.detail == "3 / 10",
 		"with 'hands_off' current, a diamond and 'Drone hub 0 / 10' sit above the nearest hub and follow the count (%s, %s)" % [shown, marker.detail])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_off_screen() -> void:
@@ -58,8 +57,7 @@ func _test_off_screen() -> void:
 			bad.append("%s state %d inside %s clear %s points %s '%s' vs '%s'" % [away, marker.state, inside, clear, points, marker.detail, metres])
 	check(bad.is_empty() and marker.hud_rects().size() >= 3,
 		"with the hub out of view the marker stays on screen, clear of the HUD, points at it and shows whole metres (%s)" % ", ".join(bad))
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_no_place_and_done() -> void:
@@ -85,8 +83,7 @@ func _test_no_place_and_done() -> void:
 	await _settle(main)
 	check(no_machine and no_place and ticked and marker.state == GoalMarker.State.HIDDEN,
 		"no marker for 'night_power' or a missing smelter; a finished goal gets a tick, hidden under a chapter title (%s %s %s)" % [no_machine, no_place, ticked])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A status tag that meets the marker gives way; one away from it is painted.
@@ -110,8 +107,7 @@ func _test_status_tags() -> void:
 	check(marker.target == near.global_position and not over.call(near) and over.call(other),
 		"the status tag that meets the goal marker is not painted, the one away from it is (%s)" % [painted.map(func(t: Dictionary) -> String: return t.text)])
 	GameSettings.machine_lamps = lamps
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Menus hide the marker, and a friend on another machine does not move it.
@@ -141,8 +137,7 @@ func _test_menus_and_coop() -> void:
 	var own := marker.detail == "%d m" % roundi(40.0 * World.TILE * Space.PX_TO_M)
 	check(hidden == [true, true, true] and own,
 		"the marker hides for menus and the map, and measures from this screen's colonist (%s %s)" % [hidden, marker.detail])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A fresh run with `done` already ticked off.

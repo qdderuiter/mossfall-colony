@@ -75,8 +75,7 @@ func run() -> bool:
 	var back := world.building_at(cell) as Machine
 	check(undone and back.sparkle_left == 0.0, "undoing a removal brings the machine back without its sparkle")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

@@ -40,5 +40,4 @@ func _test_p1_validation() -> void:
 		world.remove_building(spot)
 	await get_tree().process_frame
 	check(world.buildings.size() == buildings_before, "seed 42: removing placed buildings leaves only the starting buildings")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

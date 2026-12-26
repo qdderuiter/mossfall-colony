@@ -14,8 +14,7 @@ func run() -> bool:
 	_test_every_recipe_output_has_a_tile()
 	_test_one_extra_batch(main)
 	_test_lamps_setting_hides_icons(main)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

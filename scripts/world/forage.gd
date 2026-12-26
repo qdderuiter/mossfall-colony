@@ -52,7 +52,7 @@ static func place(gen: WorldGen) -> Dictionary:
 			if placed == wanted or open.is_empty():
 				break
 			var cell: Vector2i = open[rng.randi() % open.size()]
-			if _far_from_all(out, cell):
+			if WorldGen.is_spaced(out, cell, SPACING):
 				out[cell] = id
 				placed += 1
 	return out
@@ -76,13 +76,6 @@ static func _leafy_cells(gen: WorldGen) -> Dictionary:
 				out[region] = []
 			out[region].append(cell)
 	return out
-
-
-static func _far_from_all(placed: Dictionary, cell: Vector2i) -> bool:
-	for other: Vector2i in placed:
-		if Vector2(cell).distance_to(Vector2(other)) < SPACING:
-			return false
-	return true
 
 
 ## True when a plant stands at `cell` and no building or deposit hides it (picked or not).

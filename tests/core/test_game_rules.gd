@@ -122,16 +122,14 @@ func _test_rules_change_the_world() -> void:
 	var main := await _fresh_run()
 	var host_deposits: Dictionary = main.world.gen.deposits.duplicate(true)
 	var data: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset("challenge")
 	data["mirror"] = true  # how NetSession hands a joining client the host's run
 	GameSession.pending_load = data
 	main = await _fresh_run()
 	check(main.world.gen.deposits == host_deposits and _storm_days() == storms.cozy,
 		"a co-op client loading a Cozy save gets the host's deposits and storm days")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 
 

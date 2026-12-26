@@ -245,8 +245,7 @@ func _test_attachments() -> void:
 
 	DirAccess.remove_absolute(path)
 	chat.queue_free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Is the checkbox of a chat window that nobody touched on?

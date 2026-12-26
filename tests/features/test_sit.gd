@@ -24,7 +24,7 @@ func _test_sit() -> void:
 	var colony := world.colony
 
 	# Pick a calm midday hour on Day 1 (before any dust_storm can occur; first_day = 3).
-	_set_hour(1, 12.0)
+	_set_day_hour(1, 12.0)
 	GameClock.set_speed_index(1)
 
 	var bench_cell := _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))
@@ -48,7 +48,7 @@ func _test_sit() -> void:
 
 	# 2. Time speed returns to the previous value on stand (dusk 4x auto-enable and explicit toggle).
 	GameClock.set_speed_index(2)  # 2x speed before sitting
-	_set_hour(1, 18.0)  # dusk hour
+	_set_day_hour(1, 18.0)  # dusk hour
 	var dusk_msg := bench.interact(p)
 	var dusk_msg_ok := dusk_msg.contains("E toggles") and not dusk_msg.contains("R ")
 	var during_dusk_speed := GameClock.speed()
@@ -64,7 +64,7 @@ func _test_sit() -> void:
 
 	# 2b. Co-op: two players seated at dusk; first standing keeps 4x, second standing restores previous speed.
 	GameClock.set_speed_index(2)
-	_set_hour(1, 18.0)
+	_set_day_hour(1, 18.0)
 	var p2 := _join_friend(main)
 	var bench2_cell := _spot_near(world, "bench", bench.cell + Vector2i(2, 0))
 	var bench2 := world.place_building("bench", bench2_cell) as Decor
@@ -82,7 +82,7 @@ func _test_sit() -> void:
 
 	# 2c. Event pause/resume while seated at dusk keeps 4x override and restores pre-sit speed only on last stand.
 	GameClock.set_speed_index(2)
-	_set_hour(1, 18.0)
+	_set_day_hour(1, 18.0)
 	bench.interact(p)
 	bench2.interact(p2)
 	GameClock.pause_for_event("Test event")
@@ -101,7 +101,7 @@ func _test_sit() -> void:
 		"pause/resume keeps 4x override while seated until last stand (paused=%s resumed=%.1f flags=%s p1_stood=%.1f p2_stood=%.1f idx=%d)" % [paused_ok, resumed_speed, resumed_flags, resumed_p1_stood, resumed_p2_stood, resumed_idx])
 
 	# 3. Mood bonus (+1 social) applied once per hour and triggers a bark near settlers.
-	_set_hour(1, 12.0)
+	_set_day_hour(1, 12.0)
 	GameClock.set_speed_index(1)
 	var hab_cell := _spot_near(world, "habitat", bench.cell + Vector2i(2, 0))
 	var hab := world.place_building("habitat", hab_cell) as Habitat
@@ -119,7 +119,7 @@ func _test_sit() -> void:
 	var after_second_same_hour := Mood.score(st)
 	p.stand()
 	var social_count := Mood.thoughts(st).filter(func(t: Dictionary) -> bool: return t.id == "social_sit").size()
-	_set_hour(1, 13.5)  # next hour
+	_set_day_hour(1, 13.5)  # next hour
 	var applied_next_hour := st.apply_social_sit()
 	p.settler_bark_requested.disconnect(on_bark)
 	check(after_first == base_mood + 1 and after_second_same_hour == after_first and social_count == 1
@@ -127,7 +127,7 @@ func _test_sit() -> void:
 		"mood bonus (+1 social) applies once per hour and triggers a bark (base=%d first=%d second=%d barks=%d)" % [base_mood, after_first, after_second_same_hour, barks_seen.size()])
 
 	# 4. Camera eases to 1.1x while sitting and restores base zoom on stand.
-	_set_hour(1, 12.0)
+	_set_day_hour(1, 12.0)
 	cam.base_zoom = 1.25
 	cam.snap_to_target()
 	var start_zoom := cam.zoom
@@ -152,13 +152,7 @@ func _test_sit() -> void:
 		"does not allow sitting during a storm warning (day=%d msg=%s)" % [storm_day, warn_msg])
 
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
-
-
-func _set_hour(day: int, hour: float) -> void:
-	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	GameClock.sync_day()
+	await _free_run(main)
 
 
 ## Loading a save while seated frees the old Player without stand(); the new run must start at normal speed.
@@ -166,20 +160,18 @@ func _test_reload_while_seated() -> void:
 	var old_run := await _fresh_run(["world", "players", "goals", "camera"])
 	var old_world: World = old_run.world
 	var old_player := old_run.camera.player as Player
-	_set_hour(1, 18.0)
+	_set_day_hour(1, 18.0)
 	GameClock.set_speed_index(1)
 	var bench := old_world.place_building("bench", _spot_near(old_world, "bench", old_world.gen.spawn_cell + Vector2i(3, 0))) as Decor
 	bench.interact(old_player)
 	var seated_speed := GameClock.speed()
-	old_run.queue_free()
-	await get_tree().process_frame
+	await _free_run(old_run)
 	var new_run := await _fresh_run(["world", "players", "goals"])
 	GameClock.set_speed_index(1)
 	check(is_equal_approx(seated_speed, Player.SIT_TIME_SCALE) and is_equal_approx(GameClock.speed(), 1.0),
 		"a new run after loading while seated starts at normal speed (seated=%.1f new=%.1f)" % [seated_speed, GameClock.speed()])
 	GameClock.set_speed_index(0)
-	new_run.queue_free()
-	await get_tree().process_frame
+	await _free_run(new_run)
 
 
 const SEAT_TOLERANCE_M := 0.01  # 1 cm tolerance for mesh/pose contact checks
@@ -339,7 +331,7 @@ func _test_sit_key_actions() -> void:
 	var main := await _fresh_run()
 	var world: World = main.world
 	var p1 := main.camera.player as Player
-	_set_hour(1, 12.0)  # midday: 4x starts OFF so E toggles it ON then OFF
+	_set_day_hour(1, 12.0)  # midday: 4x starts OFF so E toggles it ON then OFF
 	GameClock.set_speed_index(1)
 	var bench1 := world.place_building("bench", _spot_near(world, "bench", world.gen.spawn_cell + Vector2i(3, 0))) as Decor
 
@@ -390,8 +382,7 @@ func _test_sit_key_actions() -> void:
 
 	InputSetup.release_player(1)
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Bench part AABBs in building-local space (front = +Z, Y up), matching tools/blender/building_models.py (_bench).
@@ -493,7 +484,7 @@ func _test_stopgap_views_seat_sync() -> void:
 	var world: World = main.world
 	var p := main.camera.player as Player
 	var views: StopgapViews = main.views
-	_set_hour(1, 12.0)
+	_set_day_hour(1, 12.0)
 	GameClock.set_speed_index(1)
 	var pre_pos := p.global_position
 	var v: Dictionary = views._players[p]
@@ -561,5 +552,4 @@ func _test_stopgap_views_seat_sync() -> void:
 	check(fire_uses_ground_pose and absf(fire_hips_y) <= SEAT_TOLERANCE_M and fire_resumed,
 		"StopgapViews uses procedural ground pose for bonfire instead of floating chair clip (ground_pose=%s hips_y=%.3f resumed=%s)" % [fire_uses_ground_pose, fire_hips_y, fire_resumed])
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

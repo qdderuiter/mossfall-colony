@@ -17,7 +17,7 @@ func _test_reads_the_world() -> void:
 func _test_reads_the_hud() -> void:
 	var main := await _fresh_run()
 	check(main.hud.visible, "the HUD shows")
-	main.queue_free()
+	await _free_run(main)
 
 func _test_hands_the_run_to_a_helper() -> void:
 	var main := await _fresh_run()

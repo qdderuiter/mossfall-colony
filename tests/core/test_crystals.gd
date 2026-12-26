@@ -26,8 +26,7 @@ func run() -> bool:
 	_test_violet_bonus_rate(m)
 	print("Tuning crystals: goal, UI text and drop source")
 	_test_goal_and_source(world, main.goals, m)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

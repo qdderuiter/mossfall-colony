@@ -74,8 +74,7 @@ func _test_milestones() -> void:
 
 	check(visitors == [0, 1, 1], "stages 2 and 3 each bring one visitor (%s)" % [visitors])
 	await _test_old_save(main, saved)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A save from before stages catches up from its own progress, and an arrival waits while someone is in the yard.

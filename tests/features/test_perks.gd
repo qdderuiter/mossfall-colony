@@ -109,8 +109,7 @@ func _test_perk_effects() -> void:
 
 	var missed: Array = got.keys().filter(func(k: String) -> bool: return not got[k])
 	check(missed.is_empty(), "each perk changes the game by its number, only for its colonist (missed: %s)" % [missed])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.character_ids.clear()
 
 

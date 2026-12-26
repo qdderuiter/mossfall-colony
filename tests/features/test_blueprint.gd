@@ -66,8 +66,7 @@ func _test_pipette() -> void:
 	await _key(KEY_Q)
 	check(p.build_state == Player.BuildState.NONE and crate.priority != priority,
 		"after walking, a resting mouse no longer takes Q from the building you face")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Copies solar, pole, smelter and burner beside a vein extractor and the spire, pastes them with one spot taken and
@@ -145,8 +144,7 @@ func _test_copy_paste_undo() -> void:
 	await _key(KEY_Z, true)
 	check(world.buildings.size() == buildings_before and world.building_at(at) == null and p.inventory.to_save() == bag_before,
 		"one Ctrl+Z takes back the whole paste and gives back exactly what it cost")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 	GameSettings.copied_layout = []  # a restart: the game reads the copy back from the settings file
 	GameSettings.load_and_apply()
@@ -194,8 +192,7 @@ func _test_tiers_and_turning() -> void:
 	p.remember_building("crate")
 	await _key(KEY_1)
 	check(p.build_state == Player.BuildState.PLACING and p.placing_id == "crate", "1 still picks from the hotbar while pasting")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The host of a co-op run pastes what a client asks for, making its cable by hand from wood.
@@ -218,8 +215,7 @@ func _test_host_paste() -> void:
 		and p.inventory.count("wood") == 0 and p.inventory.count("cable") == 3,
 		"the host pastes a client's pieces, drops what can't be copied and makes the cable from wood")
 	requests.free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## V pastes (Ctrl+V still does) and C copies the building under the mouse.

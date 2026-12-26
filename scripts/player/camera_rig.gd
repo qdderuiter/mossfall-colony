@@ -267,6 +267,17 @@ func centre_on(px: Vector2, cancel_on_move: bool = false) -> void:
 	_pan_cancel_on_move = cancel_on_move
 
 
+## A click on `map`: centres its camera on the cell of the world nearest to `cell`, until the player moves. Returns
+## that cell.
+static func jump_from_map(map: Control, world: World, cell: Vector2i) -> Vector2i:
+	var target := cell.clampi(0, world.gen.grid - 1)
+	var cam := map.get_viewport().get_camera_3d() as CameraRig if map.is_inside_tree() else null
+	if cam != null:
+		cam.centre_on(world.center_of(target), true)
+	Sfx.trigger("ui_click")
+	return target
+
+
 ## Where the camera is looking, as a logic position (px).
 func focus_px() -> Vector2:
 	return Space.to_2d(_focus)

@@ -227,8 +227,7 @@ func _test_settler_jobs() -> void:
 	world.restore(snap)
 	world.colony.rebalance_if_needed()
 	check(world.colony.settlers.size() == 2 and world.colony.settlers.all(func(s: Settler) -> bool: return s.job_id == "technician"), "an old save keeps its technicians")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Settler identity (#175): traits, arrivals with Accept and Wait, the card, old saves.
@@ -348,8 +347,7 @@ func _test_settler_identity() -> void:
 	var from_name := SettlerTraits.from_name(world.colony.settlers[0].settler_name)
 	check(world.colony.settlers.size() == 2 and old_a == old_b and world.colony.settlers[0].traits.size() == 2 and world.colony.settlers[0].traits == from_name.traits and (world.find_building("habitat") as Habitat).residents.size() == 2, "an old save loads with traits derived from the name (the same every time) and keeps its beds")
 	check(traits_before.size() == 2, "(sanity) traits were set before the save")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #478: custom colonist name in character select, settler rename on card, validation, hotkeys, save/load.
@@ -441,8 +439,7 @@ func _test_rename_colonists() -> void:
 	var restored_name := world.colony.settlers[0].settler_name if not world.colony.settlers.is_empty() else ""
 	check(world.colony.settlers.size() == 1 and restored_name == "Zephyr",
 		"renamed settler survives world snapshot/restore (#478)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #445: needs and mood bars with the two biggest reasons on a resident's card.
@@ -464,14 +461,7 @@ func _test_settler_needs_card() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(bars.Food.value == 1.0 and bars.Comfort.value == 1.0 and is_equal_approx(bars.Mood.value, 0.9) and card.reason_labels[0].text == "+2  Comfortable bed", "the bars and reasons update while the card is open")
-	main.queue_free()
-	await get_tree().process_frame
-
-
-## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
-func _set_day_hour(day: int, hour: float) -> void:
-	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	GameClock.sync_day()
+	await _free_run(main)
 
 
 ## Runs the festival and the settlers for `seconds` game seconds.
@@ -564,5 +554,4 @@ func _test_festival() -> void:
 	_run_festival(world, 60.0)
 	check(colony.settlers.all(func(s: Settler) -> bool: return s.at_home), "dismissed settlers go home to sleep as usual")
 	check(pod.storage.count("crystal") == before + 3, "a dismissed festival gives no items")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

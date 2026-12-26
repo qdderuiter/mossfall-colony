@@ -47,8 +47,7 @@ func _test_saved_and_loaded() -> void:
 	var names: Array = cells.map(func(c: Vector2i) -> String: return world.building_at(c).given_name())
 	check(names == KINDS.map(func(id: String) -> String: return "My " + id) and world.building_at(blank_cell).given_name() == "",
 		"names on a sign post, crate, silo and beacon survive save and load (%s)" % [names])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_max_length() -> void:
@@ -65,8 +64,7 @@ func _test_max_length() -> void:
 	var field: LineEdit = main.hud.name_dialog.input
 	check(cut and Building.NAME_MAX == 24 and field.max_length == 24,
 		"a name is at most 24 characters in the field, when written and when loaded")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_name_tags() -> void:
@@ -89,8 +87,7 @@ func _test_name_tags() -> void:
 		"the written names are the name tags at zoom 1.25, always on and pointed at (%s)" % [shown])
 	hud._queued_tags.clear()
 	GameSettings.always_names = saved
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The texts of `player`'s building panel once it has been drawn again.
@@ -119,8 +116,7 @@ func _test_beacon_list() -> void:
 	check(before.has("Beacon 2") and listed == ["Frost camp"] and after.has("Frost camp") and on_map.has("Frost camp"),
 		"a new beacon name shows at once in the travel list and on the map (%s)" % [after])
 	main.hud.world_map.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_typing() -> void:
@@ -168,8 +164,7 @@ func _test_typing() -> void:
 	await _test_pad_leaves(p, post, hud.name_dialog)
 	GameSettings.always_names = saved
 	GameSettings.save()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A pad opens the field with A but cannot type, so B has to give the player back.
@@ -226,8 +221,7 @@ func _test_pad_writes() -> void:
 		wanted.append_array(["A", "A b"])  # the shift key is back off on the next visit
 	check(written == wanted and not dialog.visible and not GameSession.typing,
 		"with only a gamepad a name is written and changed on a sign post, crate, silo and beacon (%s)" % [written])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A pad unplugged with the field open brings up the pause menu over it, which then has the input: A from another pad
@@ -261,8 +255,7 @@ func _test_menu_over_field() -> void:
 			await get_tree().physics_frame
 	check(resumed == [true, true] and post.given_name() == "My sign_post",
 		"a pause menu over the field keeps its input: another pad's A and Enter resume, nothing is saved (%s)" % [[resumed, post.given_name()]])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The keypad button that reads `key`, in either case.

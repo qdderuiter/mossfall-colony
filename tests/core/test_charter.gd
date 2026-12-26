@@ -64,8 +64,7 @@ func _test_charter_choice() -> void:
 			Charter.GARDEN: {"grow_dome": 1.15, "garden_plot": 1.15}, Charter.SURVEY: {"walk": 1.1, "rover": 1.1}}),
 		"the first habitat opens a permanent choice of three with their bonuses, by mouse %s, keys %s and pad %s, and each speeds up only its own: %s"
 		% [by_mouse, by_keys, by_pad, faster])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #1164: each option is one full-width row that says what it gives, "Decide later" is quiet at the bottom right, and
@@ -126,8 +125,7 @@ func _test_charter_rows() -> void:
 	check(start and str(reached) == str([[0, 1, 2, 3], [0, 1, 2, 3], [2, 1, 0, 3], [2, 1, 0, 3]]),
 		"the focus starts on Decide later and arrows and D-pad move through all four buttons (%s)" % [reached])
 	dialog.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The click after the one that placed the habitat must not pick a charter, nor a click as the dialog appears.
@@ -174,8 +172,7 @@ func _test_charter_second_click() -> void:
 	check(placed and kept and opened and guarded and world.charter.id == Charter.SURVEY,
 		"a second click after placing the habitat picks no charter: placed %s, kept %s, opened %s, guarded %s"
 		% [placed, kept, opened, guarded])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A screen point inside one of `rects` where a click places the habitat `p` is placing.
@@ -238,8 +235,7 @@ func _test_charter_kept() -> void:
 		and line == "Charter: Garden" and bonus == "Grow domes and garden plots 15% faster" and no_button
 		and asked and waits and unchosen == "Charter: Not chosen" and reachable and asked_again,
 		"the charter survives save and load, shows on the pause menu and cannot change; an old save is asked and may answer later")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## In co-op only the host chooses, and clients get the same charter and bonus.

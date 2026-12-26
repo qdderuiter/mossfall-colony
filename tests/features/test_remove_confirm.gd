@@ -113,8 +113,7 @@ func _test_remove_confirm() -> void:
 	GameSettings.save()
 	panel = null
 	box.queue_free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _expect(bad: Array[String], what: String, ok: bool) -> void:

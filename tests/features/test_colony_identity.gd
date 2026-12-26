@@ -66,8 +66,7 @@ func _test_save_slots_and_legacy() -> void:
 		and int(legacy_info.get("colony_palette", -1)) == 0,
 		"legacy save slot summary shows default colony name and flag")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()
 	GameSession.reset_colony_identity()
 
@@ -113,6 +112,5 @@ func _test_banner_and_menus() -> void:
 		and tex_after != null and tex_after != tex_before,
 		"updating colony identity refreshes the banner texture")
 	pm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.reset_colony_identity()

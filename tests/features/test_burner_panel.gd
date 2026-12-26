@@ -7,16 +7,7 @@ var _burner: BurnerGen
 
 func run() -> bool:
 	print("Burner panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	await _test_use_opens()
 	await _test_status()
 	await _test_time_left()
@@ -25,8 +16,7 @@ func run() -> bool:
 	await _test_unavailable()
 	await _test_warning_sign()
 	await _test_burner_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

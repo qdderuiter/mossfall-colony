@@ -150,7 +150,7 @@ def _needs_of(boot: Boot, body: str, reach: str, run: Run) -> None:
         member = use.group(1)
         if member is None:
             before = code[:use.start()].rsplit("\n", 1)[-1]
-            if not re.search(r"\b(?:add_child|remove_child|is_instance_valid)\($", before):
+            if not re.search(r"\b(?:add_child|remove_child|is_instance_valid|_free_run)\($", before):
                 boot.why.append("hands `%s` on" % boot.var)
         elif member in LIFECYCLE:
             continue

@@ -63,5 +63,4 @@ func _test_meteor_impact() -> void:
 		"a cell built over during the fall sends the meteor elsewhere")
 	GameClock.elapsed = 0.0
 	_clear_test_saves()  # the jump to day 5 autosaved, which the menu tests must not see
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

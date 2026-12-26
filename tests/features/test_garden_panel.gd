@@ -9,16 +9,7 @@ var _plot: GardenPlot
 
 func run() -> bool:
 	print("Garden plot panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	for s in _world.colony.settlers:
 		s.set_job("prospector")  # a farmer would sow the bed
 	GameClock.set_speed_index(1)  # the building keys wait while the game is paused
@@ -31,8 +22,7 @@ func run() -> bool:
 	await _test_growing_and_ripe()
 	await _test_pictures()
 	await _test_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

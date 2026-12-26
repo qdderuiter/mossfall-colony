@@ -153,8 +153,7 @@ func _test_garden() -> void:
 	last.harvest()
 	check(open and main.goals.is_done("first_harvest") and goal.title == "Harvest your first crop", "the first harvest ticks the colony log goal")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Steps the clock and `s` until `done` is true, for at most one minute of game time.

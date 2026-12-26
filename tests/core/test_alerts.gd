@@ -27,7 +27,6 @@ func _test_alerts() -> void:
 	var board := Alerts.new()
 	var now := 100.0
 	board.update(world, now)
-	var base_hits := board.hits.size()
 	# Drills full: fires with the drill, clears when emptied; three group into one row.
 	var spots: Array[Vector2i] = []
 	for c in world.gen.deposits:

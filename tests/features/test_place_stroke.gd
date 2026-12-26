@@ -35,8 +35,7 @@ func _test_jump_reproduction() -> void:
 	check(built == 1, "a press and a %d-cell cursor jump place one smelter (%d on the row)" % [JUMP_CELLS, built])
 	check(p.inventory.count("regolith") == cost.regolith * JUMP_CELLS and p.inventory.count("iron_ore") == cost.iron_ore * JUMP_CELLS,
 		"the smelter is paid once (%d Rock, %d Iron ore left)" % [p.inventory.count("regolith"), p.inventory.count("iron_ore")])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Machines: one per press, whatever the cursor or a held key does. Rows only for the opt-in pieces, and only over
@@ -93,8 +92,7 @@ func _test_one_building_per_press() -> void:
 	check(jumped == 2 and world.building_at(row_b + Vector2i(JUMP_CELLS, 0)) == null,
 		"a %d-cell jump lays no crate on the cells it skipped, the stroke goes on after it (%d crates)" % [JUMP_CELLS, jumped])
 	check(p.inventory.count("regolith") == crate_cost.regolith * (ROW_BLOCK.x * 2 - 6), "each of the 6 crates is paid once")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The timing rule on made-up frame times: one spike on a shared runner passes, the slow silo placement of #666 fails.
@@ -139,8 +137,7 @@ func _test_placement_lag() -> void:
 	scatter.rebuild_all()
 	var whole := [scatter.instance_count(), scatter.edge_hash(), scatter.highland_hash()]
 	check(spread == whole, "cover rebuilt over later frames equals a full rebuild (%s, %s)" % [spread, whole])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Undo takes back exactly what a stroke placed and refunds it once; in co-op each player has its own stroke.
@@ -183,8 +180,7 @@ func _test_undo_and_coop() -> void:
 	p1.undo_last()
 	check(_count_on_row(world, "crate", row, ROW_BLOCK.x) == 0 and world.building_at(p2_start) != null, "player 1's undo leaves player 2's crate")
 	check(p2.undo_last() and world.building_at(p2_start) == null, "player 2's undo takes back their own crate")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The first cell of the row on `line` of an open ROW_BLOCK, with `p` standing on its top line, in build range of every cell.

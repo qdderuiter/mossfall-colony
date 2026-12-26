@@ -54,8 +54,7 @@ func _test_host_is_listed() -> void:
 	session.close()
 	session.beacon.port = LanBeacon.PORT
 	listener.free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_expiry_and_bad_packets() -> void:

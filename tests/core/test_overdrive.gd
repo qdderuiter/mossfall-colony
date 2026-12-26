@@ -44,6 +44,5 @@ func run() -> bool:
 	player.press_on(m, "prev", true)
 	check(stopped and stayed_off and m.overdrive, "overdrive goes off on a short grid and stays off until there is power (\"%s\")" % refusal)
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true

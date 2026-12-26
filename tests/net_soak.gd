@@ -57,8 +57,6 @@ class Relay extends RefCounted:
 	var down_bytes := 0  # host to client, payload of every packet the host sent
 	var down_packets := 0
 	var down_dropped := 0
-	var up_packets := 0
-	var up_dropped := 0
 	var first_down_ms := 0
 	var last_down_ms := 0
 	var joined_ms := 0  # when its client was in the run; the numbers below are what had been sent by then
@@ -129,10 +127,7 @@ class Relay extends RefCounted:
 				var packet := _front.get_packet()
 				_client_ip = _front.get_packet_ip()
 				_client_port = _front.get_packet_port()
-				up_packets += 1
-				if _dice.randf() < _loss:
-					up_dropped += 1
-				else:
+				if _dice.randf() >= _loss:
 					_up.append([now + _delay_ms, packet])
 			while _back.get_available_packet_count() > 0:
 				var packet := _back.get_packet()

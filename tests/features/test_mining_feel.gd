@@ -58,8 +58,7 @@ func _test_mining_feel() -> void:
 	await _test_hold_to_walk()
 	GameSettings.camera_nudge = had_nudge
 	GameSettings.save()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 
 
 func _test_rare_vein() -> void:

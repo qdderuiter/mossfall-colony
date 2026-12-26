@@ -93,8 +93,7 @@ func _test_stats() -> void:
 	stats.from_save({})
 	check(stats.samples == 0 and stats.made.is_empty() and stats.power.supply.is_empty(), tag + "an old save starts with empty buffers")
 	check(world.snapshot().has("stats"), tag + "the world snapshot carries the stats")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #525: the last game day is kept per game second, so a big colony's count stays as cheap as a small one's.

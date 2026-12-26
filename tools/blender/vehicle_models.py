@@ -8,7 +8,6 @@ import bpy
 from building_models import AMBER, BRUSHED, CHARCOAL, CYAN, GLASS, IVORY, ORANGE, Kit
 
 ACROSS = (0, math.pi / 2, 0)  # turns a cylinder's axis to X, the axle direction
-ALONG = (math.pi / 2, 0, 0)  # turns a cylinder's axis to Y, front to back
 FPS = 24
 LAND_SECONDS = 5.0  # the ship's descent, ramp included
 LAND_HEIGHT = 9.0  # m above the pad where the descent starts

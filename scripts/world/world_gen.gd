@@ -262,6 +262,14 @@ func _pick_rare_veins() -> void:
 			rare_veins[c] = true
 
 
+## True when `cell` is at least `spacing` cells from every key of `placed`.
+static func is_spaced(placed: Dictionary, cell: Vector2i, spacing: float) -> bool:
+	for other: Vector2i in placed:
+		if Vector2(cell).distance_to(Vector2(other)) < spacing:
+			return false
+	return true
+
+
 func in_bounds(c: Vector2i) -> bool:
 	return c.x >= 0 and c.y >= 0 and c.x < grid and c.y < grid
 

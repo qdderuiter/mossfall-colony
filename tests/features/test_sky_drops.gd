@@ -144,8 +144,7 @@ func _their_cells(theirs: Dictionary) -> Array:
 func _leave(main: Node) -> void:
 	GameClock.elapsed = 0.0
 	_clear_test_saves()  # jumping days autosaves
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _set_hours(hours: float) -> void:

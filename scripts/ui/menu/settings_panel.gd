@@ -566,14 +566,7 @@ func _add_graphics_option(parent: Control, label_text: String, node_name: String
 
 func _add_scale_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, current: float, on_change: Callable, desc: String) -> HSlider:
 	var row := _add_slider_row(parent, label_text, desc)
-	var slider := HSlider.new()
-	slider.name = node_name
-	slider.min_value = min_v
-	slider.max_value = max_v
-	slider.step = step_v
-	slider.value = current
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var slider := _slider(node_name, min_v, max_v, step_v, current)
 	var val_lbl := _value_label("%d%%" % roundi(slider.value * 100.0))
 	val_lbl.name = node_name + "Value"
 	slider.value_changed.connect(func(v: float) -> void:
@@ -587,14 +580,7 @@ func _add_scale_slider(parent: Control, label_text: String, node_name: String, m
 
 func _add_graphics_slider(parent: Control, label_text: String, node_name: String, min_v: float, max_v: float, step_v: float, getter: Callable, fmt: Callable, key: String, desc: String) -> HSlider:
 	var row := _add_slider_row(parent, label_text, desc)
-	var slider := HSlider.new()
-	slider.name = node_name
-	slider.min_value = min_v
-	slider.max_value = max_v
-	slider.step = step_v
-	slider.value = float(getter.call())
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var slider := _slider(node_name, min_v, max_v, step_v, float(getter.call()))
 	var val_lbl := _value_label(String(fmt.call(slider.value)))
 	slider.value_changed.connect(func(v: float):
 		val_lbl.text = String(fmt.call(v))

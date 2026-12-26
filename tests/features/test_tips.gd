@@ -50,8 +50,7 @@ func _test_all_tips_button() -> void:
 	check(hovered and covered and pm._page == "tips",
 		"hover and focus draw the pill around the whole ALL TIPS label, and clicking opens the Tips page")
 	pm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 
@@ -109,6 +108,5 @@ func _test_tips() -> void:
 			var source := FileAccess.get_file_as_string(path)
 			return Tips.TIPS.all(func(tip: Dictionary) -> bool: return not tip.text in source) and not "\"%s\"" % Tips.OPEN_BUTTON in source),
 		"the tips' strings live in tips.gd only")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)

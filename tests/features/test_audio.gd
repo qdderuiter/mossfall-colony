@@ -617,8 +617,7 @@ func _test_adaptive_audio() -> void:
 	GameSession.menu_open = false
 	print("    audio CPU cost: %.4f ms/frame (budget < 1.0000 ms)" % audio_ms)
 	check(audio_ms < 1.0, tag + "audio runtime costs %.4f ms/frame (< 1.0 ms)" % audio_ms)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()
 
 
@@ -670,8 +669,7 @@ func _test_music_tracks() -> void:
 
 	var main := await _fresh_run()
 	check(MenuMusic.current == null and main.get_node("Music").gains.max() == Music.LEVEL, tag + "a run ends the menu track and starts its own")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_ui_and_machine_sfx() -> void:
@@ -974,8 +972,7 @@ func _test_nearby_machine_loops() -> void:
 	GameSettings.sfx_volume = prev_volume
 	GameSettings.apply()
 	GameClock.elapsed = prev_elapsed
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Longer seamless water wave loop and slow soft -> louder -> soft ambience swell (#418).

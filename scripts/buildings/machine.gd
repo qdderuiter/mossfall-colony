@@ -549,11 +549,6 @@ func _batches_left(entry: Dictionary) -> int:
 	return maxi(0, int(entry.count) - int(entry.done))
 
 
-## Remaining batches in the active queued recipe (0 when queue is empty).
-func queue_remaining() -> int:
-	return _batches_left(queue[0]) if not queue.is_empty() else 0
-
-
 ## Picks a recipe. Clears any active queue so `_tick` will not revert the player's choice.
 ## Buffered inputs go back to `player` (or stay in the buffer when it is full).
 func set_recipe(new_recipe: String, player: Player = null) -> void:

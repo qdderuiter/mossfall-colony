@@ -196,8 +196,7 @@ func _test_stories() -> void:
 				wrong.append(Gear.icon(slot, tier))
 		index += 1
 	check(wrong.is_empty(), "hovering an inventory slot or a gear slot shows that piece's story %s" % [wrong])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #747: an icon of its own for every gear slot tier and upgrade item. Readability is checked by capture.

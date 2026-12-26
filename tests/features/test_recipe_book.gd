@@ -68,5 +68,4 @@ func _test_recipe_book() -> void:
 	main.pause_menu._unhandled_input(esc_ev)
 	hud._unhandled_input(esc_ev)
 	check(not hud.recipe_book.is_open and not main.pause_menu.is_open, "Esc closes RecipeBook without opening PauseMenu")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

@@ -15,17 +15,8 @@ func run() -> bool:
 
 func _test_panel() -> void:
 	print("Buddy panel")
-	_main = await _fresh_run()
+	await _start_panel_run([IRON, "coal", "salt", "wood", BuddyBot.KIT_ITEM])
 	ControlHints.pad_in_use = false  # an earlier area's pad presses would turn the key caps into button names
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in [IRON, "coal", "salt", "wood", BuddyBot.KIT_ITEM]:
-		_world.note_item(item)
 	GameClock.set_speed_index(1)
 	_player.add_buddy()
 	_bot = _player.buddy
@@ -35,8 +26,7 @@ func _test_panel() -> void:
 	await _test_all_and_crate()
 	await _test_keeps_still()
 	await _test_panel_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 
 
 ## A player with an empty bag, facing open ground where the bot, with an empty bag too, follows. Nothing is open.
@@ -343,5 +333,4 @@ func _test_buddy_bot() -> void:
 	var back := p.buddy
 	check(back != null and back != bot and back.buddy_name == "Pip" and back.mode == BuddyBot.Mode.HOLD \
 		and back.bag.count("coal") == 1 and back.global_position.distance_to(pos) < 1.0, "name, mode, bag and position come back")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

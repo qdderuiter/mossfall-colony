@@ -43,8 +43,7 @@ func _test_cables() -> void:
 	await _check_pylons(main, pole)
 	await _check_quiet_look(main, hub)  # before _check_wires, whose restores free `hub`
 	await _check_wires(main, pole, hub)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _check_recipe(p: Player) -> void:
