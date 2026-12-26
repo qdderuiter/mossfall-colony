@@ -189,7 +189,11 @@ func _set_focus(to: PanelButton, slot: int) -> void:
 
 
 func _reveal(to: PanelButton) -> void:
-	if is_instance_valid(to) and to == focused and to.is_inside_tree():
+	if not is_instance_valid(to) or to != focused or not to.is_inside_tree():
+		return
+	if to == page.top_control():
+		_scroll.scroll_vertical = 0  # not by its place, which is far off until the page's wrapped texts have settled
+	else:
 		_scroll.ensure_control_visible(to)
 
 
