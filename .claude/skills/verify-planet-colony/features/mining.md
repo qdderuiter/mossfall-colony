@@ -22,5 +22,5 @@ Preconditions: seed 42 (deposits cluster west of the crash pod).
 ## Gotchas
 
 - Use `frames=240` so the label and inventory count are both in the frame.
-- The goal card still reads `0 / 15` after mining iron ore: it counts rock only. Do not read it as a failure.
+- The goal line (top left) still reads `0 / 15` after mining iron ore: it counts rock only. Do not read it as a failure.
 - `-ShotArgs seed=42,mine=right` (commas) is one bad argument: the capture shows the default pod scene with an empty inventory.
