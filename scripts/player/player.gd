@@ -326,6 +326,8 @@ func _physics_process(delta: float) -> void:
 			return
 	if _input_frame.direction.length() > 0.1:
 		_pointer_at = NO_POINTER
+	if not remote and _input_frame.pressed.has("scan_ore"):
+		OreScreen.toggle(self)
 	if _input_frame.pressed.has("cancel") and screen != null:
 		screen.close()
 		return
@@ -680,9 +682,12 @@ func press_slot(index: int) -> void:
 		use_slot(index)
 
 
-## A click on inventory slot `index`: uses a chart or flare up, else wears a piece of gear.
+## A click on inventory slot `index`: opens the ore picker on the scanner, uses a chart or flare up, else wears a piece of gear.
 func use_slot(index: int) -> void:
 	var stack = inventory.slots[index]
+	if stack != null and stack.id == Scanner.ITEM:
+		OreScreen.toggle(self)
+		return
 	if stack == null or not stack.id in Items.USABLE:
 		equip(index)
 		return
@@ -1080,6 +1085,8 @@ func _press_on_host() -> void:
 	var keys := PRESS_KEYS.filter(_input_frame.pressed.has)
 	if keys.is_empty():
 		return
+	if keys.has("scan"):
+		ask_host(Requests.Act.SCAN_FOR, [scanner.choice])  # the host fires the pulse, so it has to know
 	var bits := PlayerInput.to_bits(keys)
 	var b := world.building_at(target_cell)
 	if b != null and keys.has("prev") and not keys.has("use") and not keys.has("next") and b.next_upgrade() != "":
@@ -1372,7 +1379,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		# a click on the world next to the panel closes it too
-		if screen != null and (cancelled or (screen is BuildingScreen and event_frame.mouse_left_pressed)):
+		if screen != null and (cancelled or ((screen is BuildingScreen or screen is OreScreen) and event_frame.mouse_left_pressed)):
 			screen.close()
 			get_viewport().set_input_as_handled()
 			return
@@ -1776,6 +1783,14 @@ func _spawn_pickup(item: String, at: Vector2) -> void:
 	get_parent().add_child(p)
 
 
+## The scan key while the ore picker is up.
+func press_scan() -> void:
+	if ask_host(Requests.Act.SCAN_FOR, [scanner.choice]):
+		ask_host(Requests.Act.KEYS, [PlayerInput.to_bits(["scan"]), false])
+	else:
+		trigger_scan()
+
+
 ## Fires the handheld resource scanner if carried and off cooldown (fitting a carried focus lens first).
 func trigger_scan() -> bool:
 	if world == null or inventory.count(Scanner.ITEM) <= 0:
@@ -1791,6 +1806,10 @@ func trigger_scan() -> bool:
 	show_on_client(Requests.View.SCAN)
 	if fitted:
 		message.emit("Focus lens fitted (%d cells)  -  %d deposits pinged" % [scanner.pulse_range, found.size()])
+	elif scanner.choice != "" and scanner.arrow_target != Scanner.NO_CELL:
+		message.emit(DepositList.mark_text(world, scanner.arrow_target))
+	elif scanner.choice != "":
+		message.emit("No %s left on this map" % OreScreen.ore_name(scanner.choice).to_lower())
 	elif found.is_empty():
 		message.emit("No deposits within %d cells" % scanner.pulse_range)
 	else:
