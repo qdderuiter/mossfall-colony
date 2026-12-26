@@ -44,6 +44,7 @@ const CABLE_PAD_MENU_TEXT := "A machine without a cable stops. {prev} and {next}
 const CABLE_PUT_AWAY_TEXT := "A machine without a cable stops. First press {cancel} to put the {building} away."
 const CABLE_LAYING := {"text": "A machine without a cable stops. Click the crash pod, then the {building}, or face each and press {use}.",
 	"pad_text": "A machine without a cable stops. Face the crash pod and press {use}, then do the same at the {building}."}
+const REFUND_TEXT := "Face what you built and press {demolish} to get the materials back for the {building}."
 const PUT_AWAY_TEXT := "First press {cancel} to put the building away."
 const PAUSED_TEXT := "Nothing moves now. Press {game_pause} again to go on."
 
@@ -182,7 +183,7 @@ func _is_step_done() -> bool:
 		"open_dock":
 			return _player.build_state != Player.BuildState.NONE or _has_built
 		"place":
-			return _has_built
+			return not _smelters().is_empty()
 		"cable":
 			return _smelters().any(_is_on_pod_grid)
 		"load":
@@ -203,6 +204,10 @@ func _step_text() -> String:
 		return TURN_BLOCKED_TEXT
 	if row.id == "zones" and _are_zones_open():
 		return ZONES_OPEN_TEXT
+	if row.id == "place" and _smelters().is_empty() and not _can_pay_for_practice():
+		return REFUND_TEXT  # something else was built with the materials
+	if row.id == "place" and building == Player.BuildState.PLACING and _player.placing_id != PRACTICE_BUILDING:
+		return PUT_AWAY_TEXT
 	if row.id == "place" and building == Player.BuildState.NONE:
 		return _text_of("open_dock")
 	if row.id == "place" and building == Player.BuildState.PLACING:
@@ -225,6 +230,10 @@ func _cable_text(row: Dictionary) -> String:
 		Player.BuildState.PLACING:
 			return _wording(CABLE_LAYING) if _player.placing_id == Buildings.CABLE else CABLE_PUT_AWAY_TEXT
 	return _wording(row)
+
+
+func _can_pay_for_practice() -> bool:
+	return Buildings.can_afford(PRACTICE_BUILDING, _player.inventory, _player.count_sources())
 
 
 func _smelters() -> Array:

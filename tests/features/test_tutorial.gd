@@ -23,6 +23,7 @@ func run() -> bool:
 	await _test_tutorial_hidden_after_playing()
 	await _test_tutorial_offered_without_playtime()
 	await _test_tutorial_teaches_controls()
+	await _test_tutorial_places_smelter_only()
 	await _test_tutorial_names_bound_controls()
 	await _test_tutorial_leaves_no_save()
 	await _test_tutorial_hides_save_tip()
@@ -297,6 +298,35 @@ func _test_tutorial_teaches_controls() -> void:
 	check(no_cable and no_ore and no_plate and p.inventory.count("iron_plate") == 1,
 		"tutorial: the smelter steps finish on cabling it to the pod, loading ore and collecting the plate (%s)" % [
 		{"no_cable": no_cable, "no_ore": no_ore, "no_plate": no_plate, "plates": p.inventory.count("iron_plate")}])
+	main.free()
+	PowerGrid.new_world_legacy = legacy
+	_reset_session()
+
+
+## A crate spends rock the smelter needs, so the step stays and says how to get it back.
+func _test_tutorial_places_smelter_only() -> void:
+	var legacy := PowerGrid.new_world_legacy
+	PowerGrid.new_world_legacy = false  # or the cable step passes at once
+	var main := await _tutorial_run()
+	var level: Tutorial = main.tutorial
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	var site := _find_block(world, world.cell_of(p.global_position), 3, 3) + Vector2i.RIGHT
+	level.step = 6
+	p.start_placing("crate")
+	await _click_cell(p, site)
+	var built_crate := world.building_at(site) != null and world.building_at(site).id == "crate"
+	await _key("p1_cancel")
+	var after_crate := level.step
+	var says_remove := InputSetup.key_name("p1_demolish") in level.instruction()
+	await _key("p1_demolish")
+	await _key("p1_use")  # yes, remove it
+	var removed := world.building_at(site) == null
+	p.start_placing(Tutorial.PRACTICE_BUILDING)
+	await _click_cell(p, site)
+	check(built_crate and after_crate == 6 and says_remove and removed and level.step == 7,
+		"tutorial: a crate does not finish the place step and can be removed for its materials, a smelter finishes it (%s)" % [
+		{"crate": built_crate, "step_after_crate": after_crate, "says_remove": says_remove, "removed": removed, "step": level.step}])
 	main.free()
 	PowerGrid.new_world_legacy = legacy
 	_reset_session()
