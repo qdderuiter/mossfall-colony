@@ -61,9 +61,22 @@ var facing := Vector2.DOWN
 var target_cell := Vector2i.ZERO
 var mine_progress := 0.0  # 0..1 for the current hit
 var build_state := BuildState.NONE
-var placing_id := ""
-var placing_from_menu := false  # picked in the build bar: cancel goes back to it
-var placing_rot := 0  # quarter turns of the building being placed
+var placing := BuildPlacing.new(self)
+var placing_id: String:  # the building being placed, see BuildPlacing
+	get:
+		return placing.id
+	set(id):
+		placing.id = id
+var placing_rot: int:
+	get:
+		return placing.rot
+	set(turns):
+		placing.rot = turns
+var cursor_cell: Vector2i:
+	get:
+		return placing.cell
+	set(cell):
+		placing.cell = cell
 var payment := BuildPayment.new(self)
 var undo := BuildUndo.new(self)
 var cable := CableLaying.new(self)
@@ -89,7 +102,6 @@ var paste_pieces: Array[Dictionary]:  # the copied layout being pasted
 	get:
 		return layouts.pieces
 var _pointer_at := NO_POINTER  # where the mouse last moved on screen; Q then means the building under it
-var cursor_cell := Vector2i.ZERO  # the cell the placement cursor is on (mouse or facing)
 var menu: BuildMenu  # set by the HUD
 var _taken_from: Building  # what this player last took output from...
 var _taken_ago := INF  # ...and how many real seconds ago
@@ -782,9 +794,9 @@ func open_panel(m: Machine) -> void:
 func close_build() -> void:
 	build_state = BuildState.NONE
 	placing_id = ""
-	placing_from_menu = false
+	placing.from_menu = false
 	layouts.select_from = NO_CELL
-	_update_zone_hint()
+	placing.update_zone_hint()
 
 
 ## Cancel first drops the picked start of a cable, then goes back to the build bar the building came from, or leaves
@@ -792,25 +804,16 @@ func close_build() -> void:
 func _cancel_placing() -> void:
 	if cable.start != NO_CELL:
 		cable.start = NO_CELL
-	elif build_state == BuildState.PLACING and placing_from_menu:
+	elif build_state == BuildState.PLACING and placing.from_menu:
 		placing_id = ""
-		_update_zone_hint()
+		placing.update_zone_hint()
 		open_menu()
 	else:
 		close_build()
 
 
-## Starts placing `id`. `from_menu`: picked in the build bar, so cancel goes back there.
 func start_placing(id: String, from_menu := false) -> void:
-	if rover.is_driving():
-		return
-	placing_id = id
-	placing_from_menu = from_menu
-	placing_rot = 0
-	cable.start = NO_CELL
-	build_state = BuildState.PLACING
-	mine_progress = 0.0
-	_update_zone_hint()
+	placing.start(id, from_menu)
 
 
 func start_painting(hex: String) -> void:
@@ -837,27 +840,6 @@ func paste_origin() -> Vector2i:
 ## Host: the paste a co-op client asked for, its pieces already checked.
 func paste_for_client(pieces: Array[Dictionary], cell: Vector2i) -> void:
 	layouts.paste_for_client(pieces, cell)
-
-
-## How far past the faced cell the middle of a `size` footprint goes, so that it starts there instead of covering
-## the player.
-func cursor_lead(size: Vector2i) -> Vector2i:
-	var span := size - Vector2i.ONE
-	var near := span / 2  # cells from the middle back to the top-left edge
-	var far := span - near  # and on to the bottom-right edge
-	var ahead := Vector2i(facing.round())
-	var lead := Vector2i(near.x if ahead.x > 0 else -far.x if ahead.x < 0 else 0,
-		near.y if ahead.y > 0 else -far.y if ahead.y < 0 else 0)
-	return lead.clampi(-PASTE_LEAD_MAX, PASTE_LEAD_MAX)
-
-
-## Fades the zone overlay in while placing a building that cares about zones, and out again after.
-func _update_zone_hint() -> void:
-	if world == null or world.terrain_view == null:
-		return
-	var zoned: bool = placing_id != "" and (Buildings.place_rule(placing_id) == "zone_vein" \
-		or not Buildings.def(placing_id).get("zone_bonus", {}).is_empty())
-	world.terrain_view.zone_overlay_hint = zoned
 
 
 ## One frame of build input: B and cancel, the panel, placing and removing, or normal use and mining.
@@ -1183,17 +1165,17 @@ func _process_placing(delta: float) -> void:
 	if menu != null and menu.visible:  # the bar still shows its number keys
 		var picked := menu.pick_digit()
 		if picked != "" and picked != placing_id:
-			start_placing(picked, placing_from_menu)
+			start_placing(picked, placing.from_menu)
 	var aimed := pick_cursor(_input_frame.cursor_cell)
 	var step := int(_input_frame.pressed.has("item_next")) - int(_input_frame.pressed.has("item_prev"))
 	if step != 0:
-		cycle_placing(step)
+		placing.cycle(step)
 	if _input_frame.pressed.has("rotate"):
 		rotate_placing()
 	cursor_cell = aimed
 	# keyboard or pad: build ahead of the faced cell; an upgrade goes on the faced building itself
 	if aimed != _input_frame.cursor_cell and Buildings.upgrade_from(placing_id) == "":
-		cursor_cell += cursor_lead(Buildings.size_of(placing_id, placing_rot))
+		cursor_cell += placing.cursor_lead(Buildings.size_of(placing_id, placing_rot))
 	if _input_frame.pressed.has("demolish"):
 		removal.request(aimed)
 		if removal.is_asking():
@@ -1207,73 +1189,24 @@ func _process_placing(delta: float) -> void:
 		_end_stroke()
 
 
-## The mouse cell if it is on the map and within build range of the colonist, else the cell it faces.
 func pick_cursor(mouse: Vector2i) -> Vector2i:
-	if mouse != NO_CELL and world != null and Vector2(mouse - world.cell_of(global_position)).length() <= build_range():
-		return mouse
-	return target_cell
+	return placing.pick_cursor(mouse)
 
 
-## Switches the placement to the unlocked build dock card `step` places on, wrapping at both ends.
-func cycle_placing(step: int) -> void:
-	if menu == null:
-		return
-	var unlocked := menu.card_ids().filter(func(id: String) -> bool: return not menu.is_locked(id))
-	var at := unlocked.find(placing_id)
-	if at >= 0:
-		start_placing(unlocked[posmod(at + step, unlocked.size())], placing_from_menu)
-
-
-## A quarter turn of the building being placed. An upgrade card has no preview facing: the standing building keeps its own.
 func rotate_placing() -> void:
-	if placing_id != "" and Buildings.is_rotatable(placing_id) and Buildings.upgrade_from(placing_id) == "":
-		placing_rot = (placing_rot + 1) % 4
+	placing.rotate()
 
 
-## Top-left cell of the building being placed, so the cursor sits in the middle of its footprint.
 func ghost_anchor() -> Vector2i:
-	if placing_id != "" and world != null and Buildings.place_rule(placing_id) == "vent":
-		var vent: Variant = world.vents.anchor_at(cursor_cell)
-		if vent != null:
-			return vent  # a tap snaps onto the vent under the cursor
-	return cursor_cell - (Buildings.size_of(placing_id, placing_rot) - Vector2i.ONE) / 2
+	return placing.anchor()
 
 
-## Why the building can't go at the cursor ("" when it can): the placement rule, then the cost.
 func ghost_error() -> String:
-	if world == null or placing_id == "":
-		return "Nothing chosen"
-	if Buildings.upgrade_from(placing_id) != "":
-		return _upgrade_card_error()
-	var err := cable.route().error if placing_id == Buildings.CABLE \
-		else world.placement_error(placing_id, ghost_anchor(), placing_rot)
-	return err if err != "" else _cost_error()
+	return placing.error()
 
 
-## The cells the thing being placed covers: a footprint, or the route of a cable (the cursor until it has one).
 func ghost_cells() -> Array[Vector2i]:
-	if placing_id == Buildings.CABLE:
-		var cells := cable.route().cells
-		if cells.is_empty():
-			cells = [cursor_cell]
-		return cells
-	return Buildings.footprint(placing_id, ghost_anchor(), placing_rot)
-
-
-## What placing at the cursor costs: a cable is paid per cell of its route.
-func placing_cost() -> Dictionary:
-	if placing_id == Buildings.CABLE:
-		return Buildings.price({Buildings.CABLE: ghost_cells().size()})
-	return Buildings.cost_of(placing_id)
-
-
-## Why the chosen upgrade card does nothing at the cursor ("" when it can): it needs the building it grows from, then the cost.
-func _upgrade_card_error() -> String:
-	var base := Buildings.upgrade_from(placing_id)
-	var b := world.building_at(ghost_anchor())
-	if b == null or b.id != base:
-		return "Point at a %s to upgrade it" % Buildings.def(base).name.to_lower()
-	return _cost_error()
+	return placing.cells()
 
 
 ## The storages that may help pay for the chosen building at `anchor`, in paying order.
@@ -1290,34 +1223,16 @@ func count_sources() -> Array[Inventory]:
 	return payment.count_sources()
 
 
-## "Need 2 more Iron plate" for the first cost item the player and storage are short of,
-## "" when the chosen building can be paid for.
 func _cost_error() -> String:
-	return BuildPayment.short_text(placing_cost(), count_sources())
+	return placing.cost_error()
 
 
 func ghost_valid() -> bool:
-	return ghost_error() == ""
+	return placing.is_valid()
 
 
-## Can this one cell of the ghost's footprint hold the building (water, other buildings, deposits in the way)?
-## The ghost paints the blocked cells red, so the reason can be seen as well as read.
 func ghost_cell_ok(c: Vector2i) -> bool:
-	if world == null or placing_id == "":
-		return false
-	if placing_id == Roads.ID:
-		return world.roads.placement_error(c) == ""
-	if not world.gen.in_bounds(c) or world.gen.is_water(c) or world.building_at(c) != null:
-		return false
-	var rule := Buildings.place_rule(placing_id)
-	if world.forestry.saplings.has(c):
-		return false
-	if rule == "vent" or world.vents.covers(c):
-		return rule == "vent" and world.vents.covers(c)
-	if world.gen.deposits.has(c):
-		var tree := Items.is_tree(world.gen.deposits[c].type)
-		return rule == "deposit" and not tree or rule == "zone_vein" and not tree
-	return rule != "deposit"
+	return placing.cell_ok(c)
 
 
 func _toggle_log() -> void:

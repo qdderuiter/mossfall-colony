@@ -16,7 +16,7 @@ func start(hex: String) -> void:
 	player.placing_id = ""
 	player.build_state = Player.BuildState.PAINTING
 	player.mine_progress = 0.0
-	player._update_zone_hint()
+	player.placing.update_zone_hint()
 
 
 ## One frame of painting: the cursor follows the mouse or the faced cell, and use or a click paints there.

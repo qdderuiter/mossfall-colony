@@ -58,7 +58,7 @@ func _lay() -> void:
 	var world := player.world
 	var cells := route().cells
 	var storages := Logistics.build_storages(world, cells)
-	var shares := player.payment.take_cost(player.placing_cost(), storages)  # {} when building is free
+	var shares := player.payment.take_cost(player.placing.cost(), storages)  # {} when building is free
 	var laid := world.lay_cable(cells)
 	var next := 0
 	for share in shares:

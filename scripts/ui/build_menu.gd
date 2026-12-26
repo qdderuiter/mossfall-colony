@@ -103,7 +103,7 @@ func is_showing() -> bool:
 		Player.BuildState.MENU, Player.BuildState.PAINTING:
 			return true
 		Player.BuildState.PLACING:
-			return player.placing_from_menu and _is_card(player.placing_id, _asked_ids())
+			return player.placing.from_menu and _is_card(player.placing_id, _asked_ids())
 	return false
 
 
