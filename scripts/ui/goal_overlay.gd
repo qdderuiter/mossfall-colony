@@ -388,6 +388,8 @@ func _open_body(goal: Dictionary, paint: bool, head: float) -> float:
 	var waiting := waiting_note(tracker)
 	if waiting != "":
 		hint += ("\n" if hint != "" else "") + waiting
+	if tracker.world != null and not tracker.world.survey_map.has_map():
+		hint += ("\n" if hint != "" else "") + SurveyMap.HINT
 	if hint != "":
 		y += _paragraph(hint, Vector2(x, y), w, hint_font_size(), MenuTheme.TEXT, paint) + HINT_GAP
 	if paint:

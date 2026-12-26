@@ -363,7 +363,9 @@ import fishing_models
 import hand_scanner
 import vent_model
 import poi_ancient_models
+import survey_case_model
 
+ASSETS["survey_case"] = lambda: survey_case_model.export(_out("props", "survey_case"), _export_plain)
 for _fauna in fauna_models.FAUNA:
 	ASSETS[_fauna] = lambda n=_fauna: fauna_models.export(n, _out("fauna", n))
 

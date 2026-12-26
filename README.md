@@ -69,7 +69,7 @@ Each colonist has two perks that apply to the player who picked them: **Nova** m
 | Show or hide the help text (hidden by default) | H |
 | Show or hide the FPS and frame-time readout (hidden by default, bottom right) | F3 |
 | Dev chat to a T3 Code thread (debug builds with `user://dev_chat.cfg` only, see [docs/dev-chat.md](docs/dev-chat.md)) | F10 |
-| Open or close the world map | M, or gamepad d-pad up |
+| Open or close the world map (once you have found the survey case) | M, or gamepad d-pad up |
 | Open or close the recipe book | K |
 | Always show names on / off | N |
 | Bottleneck view: mark every stopped machine and work building with what it waits for; a full output gets a blue crate | O |
@@ -231,6 +231,10 @@ items instead of 1. A drill on it gets no bonus.
 spring** (Power tab) goes within 4 cells of a vent: settlers within 3 cells of it get a +2 mood thought, and you
 can sit in it. A vent you walk close to gets a pin on the maps and a line on the Colony log's Vents tab. Saves
 from before vents existed have none on their map; start a new colony to get them.
+
+**Survey map:** a new colony has no map. The survey case lies 8 to 16 cells from the crash pod, with a blinking lamp.
+Face it and press use: M then opens the world map and the minimap appears. Saves from before the case keep their map,
+a Creative run starts with it, and in co-op the whole colony shares it.
 
 **Points of interest:** 6 to 10 sites lie at least 40 cells from the crash pod: wrecked pods, old survey stations,
 ruin rings and glowing grottos, fixed by the world seed. Come within 12 cells and the site appears on the minimap and

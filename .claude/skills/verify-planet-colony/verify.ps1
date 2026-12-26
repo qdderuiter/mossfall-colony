@@ -6,10 +6,12 @@
 #                                                It skips the areas that already passed on the same files; -NoSkip runs them too
 #   -Affected (tests, suite) takes the areas from tools/affected_areas.py for what this checkout changed since origin/main
 #   verify.ps1 shot  -Name <label> [-ShotArgs "seed=42 mine=right ..."]   one rendered capture of the real game
+#   verify.ps1 watch                             how far every local job on this PC is, whoever started it; Ctrl+C stops
+# While a job runs, a terminal shows its area, percentage and time left; redirected output gets one line a minute.
 # Evidence (PNG + the Godot log copy) goes to %LOCALAPPDATA%\planet-colony-survivor\verify\<run>\ and is never cleaned up.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'suite', 'shot')][string]$Cmd,
+    [Parameter(Mandatory)][ValidateSet('doctor', 'tests', 'suite', 'shot', 'watch')][string]$Cmd,
     [string]$Areas = '',
     [string]$Tests = '',
     [switch]$Affected,
@@ -38,7 +40,11 @@ $UserDirRoot = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor\u'
 $UserDirKeepHours = 24               # longer than any run lasts, so an older folder is from a run stopped from outside
 $ShardMaxMinutes = 120               # one shard holding every area takes about an hour on the owner's PC
 $ShardWaitMinutes = 240              # on a PC short of RAM the shards run one after another
-$ShardPollSeconds = 2
+$PollSeconds = 1
+$WatchLabelWidth = 30
+$WaitingStep = 'waiting for room on this PC (jobs or free RAM)'
+$StateDir = Join-Path $env:LOCALAPPDATA 'planet-colony-survivor'  # local-compute.ps1 keeps its job records here
+. (Join-Path $Repo 'tools\job-progress.ps1')
 
 function Find-Godot {
     if ($env:GODOT_EXE) { return $env:GODOT_EXE }
@@ -65,12 +71,98 @@ function Save-PassedAreas([string]$GodotVersion, [string]$KeysFile, [object[]]$J
     if ($LASTEXITCODE -ne 0) { Write-Warning 'tools/area_keys.py could not store the passed areas; the next run repeats them.' }
 }
 
-function Invoke-Compute([string]$Label, [string]$GodotArgs, [string[]]$More = @()) {
-    $lines = & powershell -NoProfile -File $Compute -Label $Label -ImportFirst -Exe godot -ArgList $GodotArgs @More
-    $exit = $LASTEXITCODE
-    $lines | ForEach-Object { Write-Host $_ }
-    $logLine = $lines | Where-Object { $_ -like 'Log: *' } | Select-Object -First 1
-    return [pscustomobject]@{ Exit = $exit; Log = if ($logLine) { $logLine.Substring(5) } else { $null } }
+# Starts local-compute.ps1 and returns at once. $Title names the job in the output and its files in the evidence. $More
+# holds further arguments; Start-Process joins them with spaces, so the ones that hold a space carry their own quotes.
+function Start-ComputeJob([string]$Title, [string]$Label, [string]$GodotArgs, [string]$EvidenceDir, [string[]]$More) {
+    $key = ($Title -split '/')[0] -replace ' ', '-'
+    $out = Join-Path $EvidenceDir "$key.out"
+    $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"$Label`"", '-Exe', 'godot', '-ArgList', "`"$GodotArgs`"") + $More
+    $process = Start-Process powershell -ArgumentList $computeArgs -WorkingDirectory $Repo -NoNewWindow -PassThru `
+        -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
+    return [pscustomobject]@{ Title = $Title; Key = $key; Process = $process; Out = $out; UserDir = ''
+        Done = $false; Exit = -1; Passed = $false; FailedAreas = @() }
+}
+
+function Get-ComputeJobProgress([object]$Job) {
+    $out = Read-SharedText $Job.Out ([Console]::OutputEncoding)
+    if ($out -match '(?m)^Log: (.+?)\r?$') { return Get-JobProgress $Matches[1] }
+    $step = if ($out -match "(?m)^(Lane|Exclusive job) '") { $WaitingStep } else { 'starting' }
+    return [pscustomobject]@{ Step = $step; Fraction = $null; SecondsLeft = $null; Failed = 0 }
+}
+
+# Shows how far the open jobs are.
+function Show-JobsProgress([object[]]$Jobs, [object[]]$Open, [TimeSpan]$Elapsed) {
+    $states = @($Open | ForEach-Object { [pscustomobject]@{ Title = $_.Title; Progress = Get-ComputeJobProgress $_ } })
+    $summary = '{0:N1} min so far' -f $Elapsed.TotalMinutes
+    if ($Jobs.Count -gt 1) {
+        $summary += ", $($Jobs.Count - $Open.Count) of $($Jobs.Count) done"
+        # The parts run side by side, so the slowest one says how long the whole takes.
+        $left = @($states | Where-Object { $null -ne $_.Progress.SecondsLeft } | ForEach-Object { $_.Progress.SecondsLeft })
+        if ($left.Count -eq $Open.Count) { $summary += ', ' + (Format-TimeLeft ($left | Measure-Object -Maximum).Maximum) }
+    }
+    $rows = @($summary) + @($states | ForEach-Object { '  {0,-10} {1}' -f $_.Title, (Format-JobProgress $_.Progress) })
+    $line = "$summary | " + (@($states | ForEach-Object { "$($_.Title): $(Format-JobProgress $_.Progress -NoBar)" }) -join ' | ')
+    Show-Progress $rows $line
+}
+
+# Waits for the jobs, shows how far they are, and calls $OnDone with each one that finished; that sets its Done.
+function Wait-ComputeJobs([object[]]$Jobs, [scriptblock]$OnDone) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        foreach ($job in @($Jobs | Where-Object { -not $_.Done -and $_.Process.HasExited })) {
+            Clear-Progress
+            & $OnDone $job
+        }
+        $open = @($Jobs | Where-Object { -not $_.Done })
+        if (-not $open) { return }
+        # The display never stops a run, e.g. in a terminal that cannot move its cursor.
+        try { Show-JobsProgress $Jobs $open $watch.Elapsed } catch { Write-Verbose "no progress shown: $_" }
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+
+# Runs one job to its end, then prints everything it said.
+function Invoke-Compute([string]$Title, [string]$Label, [string]$GodotArgs, [string]$EvidenceDir, [string[]]$More = @()) {
+    $job = Start-ComputeJob $Title $Label $GodotArgs $EvidenceDir (@('-ImportFirst') + $More)
+    Wait-ComputeJobs @($job) { param($done) $done.Done = $true }
+    $said = Read-SharedText $job.Out ([Console]::OutputEncoding)
+    Write-Host $said.TrimEnd()
+    [Console]::Error.Write((Read-SharedText "$($job.Out).err" ([Console]::OutputEncoding)))
+    Remove-Item -LiteralPath $job.Out, "$($job.Out).err" -Force -ErrorAction SilentlyContinue
+    $log = if ($said -match '(?m)^Log: (.+?)\r?$') { $Matches[1] } else { $null }
+    return [pscustomobject]@{ Exit = $job.Process.ExitCode; Log = $log }
+}
+
+# The records of local-compute.ps1 in one folder whose process still runs. A job stopped from outside leaves its record,
+# and another process can get its id. A record can also be half-written; it is then left out.
+function Get-JobRecords([string]$Folder) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $StateDir $Folder) -Filter '*.json' -ErrorAction SilentlyContinue) {
+        try {
+            $record = Read-SharedText $file.FullName | ConvertFrom-Json
+            if ($record.state -eq 'idle') { continue }
+            $process = Get-Process -Id $record.pid
+            $same = if ($record.procStart) { [string]$process.StartTime.ToFileTimeUtc() -eq $record.procStart } else { $process.Path -eq $record.exe }
+            if ($same) { $record }
+        } catch { continue }
+    }
+}
+
+function Format-WatchRow([object]$Record, [string]$Since, [string]$State) {
+    $label = $Record.label
+    if ($label.Length -gt $WatchLabelWidth) { $label = $label.Substring(0, $WatchLabelWidth - 3) + '...' }
+    return "{0,-$WatchLabelWidth} {1,5:N1} min  {2}" -f $label, ((Get-Date) - [datetime]::Parse($Since)).TotalMinutes, $State
+}
+
+function Get-WatchRows([hashtable]$Checkouts) {
+    foreach ($record in Get-JobRecords 'slots') {
+        if (-not $Checkouts.ContainsKey($record.cwd)) {
+            $branch = git -C $record.cwd branch --show-current
+            $Checkouts[$record.cwd] = if ($branch) { $branch } else { Split-Path -Leaf $record.cwd }
+        }
+        Format-WatchRow $record $record.started "$(Format-JobProgress (Get-JobProgress $record.logPath))  ($($Checkouts[$record.cwd]))"
+    }
+    foreach ($record in Get-JobRecords 'waiting') { Format-WatchRow $record $record.queued $WaitingStep }
 }
 
 function New-EvidenceDir {
@@ -101,20 +193,12 @@ function Test-RunPassed([int]$Exit, [string]$Text) {
 # the PC is quiet, see local-compute.ps1.
 function Start-SuiteJob([string]$Title, [string]$Picks, [string]$EvidenceDir, [switch]$Quiet) {
     $userDir = New-UserDir
-    $godotArgs = "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks"
-    $key = ($Title -split '/')[0] -replace ' ', '-'
-    $label = "suite $($Title -replace '^shard ', '')"
-    $out = Join-Path $EvidenceDir "$key.out"
-    # Start-Process joins these with spaces, so the ones that hold a space carry their own quotes.
-    $computeArgs = @('-NoProfile', '-File', "`"$Compute`"", '-Label', "`"$label`"", '-Lane', 'suite',
-        '-UserDir', "`"$userDir`"", '-WaitMinutes', $ShardWaitMinutes, '-MaxMinutes', $ShardMaxMinutes,
-        '-Exe', 'godot', '-ArgList', "`"$godotArgs`"")
-    if ($Quiet) { $computeArgs += '-Quiet' }
-    $process = Start-Process powershell -ArgumentList $computeArgs -WorkingDirectory $Repo -NoNewWindow -PassThru `
-        -RedirectStandardOutput $out -RedirectStandardError "$out.err"
-    $null = $process.Handle  # Windows PowerShell only keeps the exit code of a process whose handle it has read
-    return [pscustomobject]@{ Title = $Title; Key = $key; Process = $process; Out = $out; UserDir = $userDir
-        Done = $false; Exit = -1; Passed = $false; FailedAreas = @() }
+    $more = @('-Lane', 'suite', '-UserDir', "`"$userDir`"", '-WaitMinutes', $ShardWaitMinutes, '-MaxMinutes', $ShardMaxMinutes)
+    if ($Quiet) { $more += '-Quiet' }
+    $job = Start-ComputeJob $Title "suite $($Title -replace '^shard ', '')" `
+        "--headless --path . res://tests/test_runner.tscn --fixed-fps 60 -- $Picks" $EvidenceDir $more
+    $job.UserDir = $userDir
+    return $job
 }
 
 # Takes in a finished job: copies its log to the evidence, says how it went and removes what only the run needed.
@@ -143,14 +227,6 @@ function Complete-SuiteJob([object]$Job, [string]$EvidenceDir) {
     Remove-Item -LiteralPath $Job.Out, "$($Job.Out).err" -Force -ErrorAction SilentlyContinue
 }
 
-# Waits for the jobs of a suite run and takes each one in as it finishes.
-function Wait-SuiteJobs([object[]]$Jobs, [string]$EvidenceDir) {
-    while ($Jobs | Where-Object { -not $_.Done }) {
-        $Jobs | Where-Object { -not $_.Done -and $_.Process.HasExited } | ForEach-Object { Complete-SuiteJob $_ $EvidenceDir }
-        Start-Sleep -Seconds $ShardPollSeconds
-    }
-}
-
 if ($Affected) {
     if ($Areas -or $Tests) { throw '-Affected picks the areas itself; drop -Areas and -Tests.' }
     if ($Cmd -notin 'tests', 'suite') { throw '-Affected goes with -Cmd tests or suite.' }
@@ -170,6 +246,14 @@ switch ($Cmd) {
         Write-Host "imported: $(Test-Path (Join-Path $Repo '.godot\imported'))  (false: the first run imports, about a minute)"
         & powershell -NoProfile -File $Compute -Status
     }
+    'watch' {
+        $checkouts = @{}
+        do {
+            $rows = @(Get-WatchRows $checkouts)
+            if (-not $rows) { $rows = @('No local job is running.') }
+            if ($IsTerminal) { Show-Progress $rows; Start-Sleep -Seconds $PollSeconds } else { $rows | ForEach-Object { Write-Host $_ } }
+        } while ($IsTerminal)
+    }
     'tests' {
         if (-not $PSBoundParameters.ContainsKey('Name')) { $Name = 'tests' }
         $dir = New-EvidenceDir
@@ -178,7 +262,7 @@ switch ($Cmd) {
         if ($Tests) { $picks += "test=$Tests" }
         $areaArg = if ($picks) { " -- $picks" } else { '' }
         $userDir = New-UserDir
-        $run = Invoke-Compute "verify tests $Areas$Tests" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg" @('-UserDir', $userDir)
+        $run = Invoke-Compute 'tests' "verify tests $Areas$Tests" "--headless --path . res://tests/test_runner.tscn --fixed-fps 60$areaArg" $dir @('-UserDir', "`"$userDir`"")
         Remove-Item -LiteralPath $userDir -Recurse -Force -ErrorAction SilentlyContinue
         if ($run.Log) { Copy-Item $run.Log (Join-Path $dir 'tests.log') }
         $text = if ($run.Log) { Get-Content $run.Log -Raw } else { '' }
@@ -200,7 +284,7 @@ switch ($Cmd) {
         if ($toRun) {
             # One import before the shards: they share .godot, and two imports at once would damage it. `--version` is the
             # cheapest thing to run after it.
-            $import = Invoke-Compute 'suite import' '--version' @('-Lane', 'fast')
+            $import = Invoke-Compute 'import' 'suite import' '--version' $dir @('-Lane', 'fast')
             if ($import.Exit -ne 0) {
                 Write-Host "RESULT: FAIL (import, exit $($import.Exit))"
                 exit $(if ($import.Exit -eq $SlotBusyExit) { $SlotBusyExit } else { 1 })
@@ -218,7 +302,7 @@ switch ($Cmd) {
         $Shards = [Math]::Max(1, [Math]::Min($Shards, ($toRun -split ',').Count - 1))  # smoke runs in every shard
         $jobs = @(foreach ($index in 1..$Shards) { Start-SuiteJob "shard $index/$Shards" "$picks shard=$index/$Shards" $dir })
         Write-Host "suite: $Shards shards ($picks) started; a shard waits while the PC is full (jobs or free RAM)"
-        Wait-SuiteJobs $jobs $dir
+        Wait-ComputeJobs $jobs { param($done) Complete-SuiteJob $done $dir }
         Save-PassedAreas $godotVersion $keysFile $jobs $dir
         $failedJobs = @($jobs | Where-Object { -not $_.Passed })
         $retried = @()
@@ -228,7 +312,7 @@ switch ($Cmd) {
             $retried = @($failedJobs | ForEach-Object { $_.FailedAreas } | Select-Object -Unique)
             Write-Host "retry: $($retried -join ',') once more, when at most 2 other jobs run"
             $jobs = @(Start-SuiteJob 'retry' "tier=$Tier area=$($retried -join ',')" $dir -Quiet)
-            Wait-SuiteJobs $jobs $dir
+            Wait-ComputeJobs $jobs { param($done) Complete-SuiteJob $done $dir }
             Save-PassedAreas $godotVersion $keysFile $jobs $dir
         }
         Write-Host ("suite: {0:N1} min" -f $watch.Elapsed.TotalMinutes)
@@ -244,7 +328,7 @@ switch ($Cmd) {
         $png = Join-Path $dir "$Name.png"
         $argText = $ShotArgs
         # A rendered window is needed: headless Godot writes no pixels. fixed-fps keeps frame counts reproducible.
-        $run = Invoke-Compute "verify shot $Name" "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=$png $argText"
+        $run = Invoke-Compute 'shot' "verify shot $Name" "--path . --resolution 1600x900 --fixed-fps 60 res://tests/screenshot.tscn -- out=$png $argText" $dir
         if ($run.Log) { Copy-Item $run.Log (Join-Path $dir 'shot.log') }
         $text = if ($run.Log) { Get-Content $run.Log -Raw } else { '' }
         $made = Test-Path $png

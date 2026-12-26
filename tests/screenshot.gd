@@ -280,6 +280,12 @@ func _ready() -> void:
 		main.get_node("Logic/Objects/Player1").global_position = main.world.center_of(Vector2i(int(xy[0]), int(xy[1])))
 	if args.has("rare"):
 		stand_by_rare_vein(main, str(args.rare))
+	# The colony has its survey map unless case= is set: 1 stands beside the case (#476), m presses M there, take picks
+	# it up, open picks it up and opens the map.
+	var survey_case := str(args.get("case", ""))
+	main.world.survey_map.from_save(survey_case == "")
+	if survey_case != "":
+		await _survey_case(main, survey_case)
 	if args.get("picked", "0") == "1":
 		_pick_nearby(main)
 	if args.get("vein", "0") == "1":  # vein=1: a vein extractor in the nearest iron vein
@@ -320,7 +326,7 @@ func _ready() -> void:
 		Input.action_press("p1_use")
 	elif args.has("walk"):  # walk=right, walk=down ... holds that direction
 		Input.action_press("p1_" + args.walk)
-	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag") or args.has("smelter"):
+	elif args.get("build_menu", "0") == "1" or args.has("ghost") or args.has("pickups") or args.has("at") or args.has("rare") or args.has("split") or args.has("restock") or args.has("remove") or args.has("vent") or args.has("plot") or args.has("pod") or args.has("spire_parts") or args.has("stopped_base") or args.has("hub") or args.has("trunk") or args.has("buddy_bag") or args.has("smelter") or args.has("case"):
 		pass  # no input: the panel, ghost or pickup scatter is set up below
 	else:
 		Input.action_press("p1_use")
@@ -2297,6 +2303,26 @@ static func stand_by_rare_vein(main: Node, want: String) -> void:
 	player.global_position = world.center_of(best + Vector2i.LEFT)
 	player.facing = Vector2.RIGHT
 	main.camera.snap_to_target()
+
+
+## Stands player 1 just left of the survey case, facing it, and does what `what` asks (see case= above).
+func _survey_case(main: Node, what: String) -> void:
+	var world: World = main.world
+	var player: Player = main.get_node("Logic/Objects/Player1")
+	player.global_position = world.center_of(world.survey_map.cell + Vector2i.LEFT)
+	player.facing = Vector2.RIGHT
+	main.camera.snap_to_target()
+	print("survey case at %s" % world.survey_map.cell)
+	if what == "m":
+		main.hud.world_map.toggle()
+	if what in ["take", "open"]:
+		var press := PlayerInput.new()
+		press.pressed.append("use")
+		player.inject_input(press)
+		for i in 3:
+			await get_tree().physics_frame
+	if what == "open":
+		main.hud.world_map.toggle()
 
 
 ## Moves player 1 to the open cell of a region with the most deposits around it.

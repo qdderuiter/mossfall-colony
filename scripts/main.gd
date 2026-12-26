@@ -32,6 +32,7 @@ var footprints: FootprintView
 var forage_view: ForageView
 var finds_view: FindsView
 var poi_view: PoiView
+var survey_case_view: SurveyCaseView
 var vent_view: VentView
 var sky_drops_view: SkyDropsView
 var forestry_view: ForestryView
@@ -284,6 +285,9 @@ func _build_map_views() -> bool:
 	add_child(poi_view)
 	poi_view.setup(world, world.terrain_view)
 	BootClock.step("site view")
+	survey_case_view = SurveyCaseView.new()
+	add_child(survey_case_view)
+	survey_case_view.setup(world, world.terrain_view)
 	vent_view = VentView.new()
 	add_child(vent_view)
 	vent_view.setup(world, world.terrain_view)

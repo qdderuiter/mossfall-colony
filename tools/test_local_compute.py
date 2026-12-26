@@ -27,7 +27,8 @@ class LocalComputeWaitingTests(unittest.TestCase):
         script = (TOOLS / "local-compute.ps1").read_text(encoding="utf-8")
         own = script.replace("PlanetColonySurvivorLocalCompute", f"LocalComputeTest{uuid.uuid4().hex}")
         (tools / "local-compute.ps1").write_text(own, encoding="utf-8")
-        shutil.copy(TOOLS / "lane-slots.ps1", tools)
+        for name in ("job-affinity.ps1", "lane-slots.ps1"):
+            shutil.copy(TOOLS / name, tools)
         (tools / "seed-godot-cache.ps1").write_text("", encoding="utf-8")
         self.state = self.temp / "planet-colony-survivor"
         self.hold = self.temp / "hold.py"

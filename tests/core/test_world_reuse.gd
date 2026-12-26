@@ -416,7 +416,7 @@ func _test_boot_steps() -> void:
 ## A boot builds the steps it is asked for (#1057).
 func _test_build_only() -> void:
 	const ORDER: Array[String] = ["WorldLight", "AutoQuality", "StopgapViews", "RoadView", "TruckView",
-		"TradeShipView", "CableView", "MeadowScatter", "ShoreScatter", "FootprintView", "ForageView", "FindsView", "PoiView",
+		"TradeShipView", "CableView", "MeadowScatter", "ShoreScatter", "FootprintView", "ForageView", "FindsView", "PoiView", "SurveyCaseView",
 		"VentView", "SkyDropsView", "ForestryView", "FaunaView", "MilestoneDecor", "Juice", "VeinSparkle", "Player", "Stats",
 		"GoalTracker", "NightSleep", "CameraRig", "StatusLamps", "SettlerBubbles", "WeatherFx", "BeaconFade", "Ambience",
 		"Music", "PauseMenu", "Coop", "SleepFade", "DawnCard", "CreativePanel", "TuningPanel", "PhotoMode"]
