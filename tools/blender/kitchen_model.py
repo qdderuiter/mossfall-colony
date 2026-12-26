@@ -256,10 +256,13 @@ def _grid(x, y, columns, rows, step):
 def _berry_crate(k, f, x, y, floor):
 	_crate(k, f, x, y, floor, 0.42, 0.40, MOSS_BERRY)
 	z = floor + CRATE_HEIGHT
-	for i, (px, py) in enumerate(_grid(x, y, 4, 4, 0.082)):
-		k.sphere("berry", 0.047, (px, py, z - 0.012 + 0.008 * (i * 5 % 3)), f.berry, seg=8)
-	for px, py in _grid(x, y, 2, 2, 0.095):
-		k.sphere("berry", 0.047, (px, py, z + 0.054), f.berry, seg=8)
+	spots = [(px, py, z - 0.012 + 0.008 * (i * 5 % 3)) for i, (px, py) in enumerate(_grid(x, y, 4, 4, 0.082))]
+	spots += [(px, py, z + 0.054) for px, py in _grid(x, y, 2, 2, 0.095)]
+	for i, spot in enumerate(spots):
+		# Turned each its own way: two berries with parallel facets would flicker where they touch.
+		berry = k.sphere("berry", 0.047, (0, 0, 0), f.berry, seg=8)
+		berry.rotation_euler = (0, 0, i * GOLDEN_ANGLE)
+		berry.location = spot
 	for px, py, yaw in ((0.05, 0.04, 0.5), (-0.10, 0.10, 2.2), (0.09, -0.10, -0.4), (-0.06, -0.08, 1.0)):
 		leaf = k.sphere("berry_leaf", 0.055, (0, 0, 0), f.leaf, scale=(1.3, 0.7, 0.25), seg=6)
 		leaf.rotation_euler = (0.2, 0, yaw)
