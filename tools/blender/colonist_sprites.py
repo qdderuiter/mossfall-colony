@@ -28,7 +28,6 @@ from mathutils import Vector, Euler
 
 SCENE = "ColonistSprites"
 CELL = 256
-DIRS = 8
 WALK_FRAMES = 8
 CAM_PITCH = 42.0  # degrees away from straight down
 ORTHO = 2.35      # metres visible across a cell

@@ -248,7 +248,7 @@ def _drone_hub(k):
 	k.empty("lamp_hub", (0, 0.1, 1.4))
 	for i, a in enumerate((0.9, 2.2, 3.5, 4.8)):  # four marker lights on the pad
 		k.sphere("pad_light%d" % i, 0.04, (math.cos(a) * 0.55, math.sin(a) * 0.55, 0.18), blue, seg=8)
-	dish = k.cyl("dish", 0.2, 0.05, (0.0, 0.3, 1.5), hull, rot=(0.7, 0, 0), seg=24, r2=0.05)
+	k.cyl("dish", 0.2, 0.05, (0.0, 0.3, 1.5), hull, rot=(0.7, 0, 0), seg=24, r2=0.05)
 
 
 def _solar(k):

@@ -59,11 +59,11 @@ func _test_confirm_and_paste() -> void:
 	GameSettings.confirm_remove = true
 	world.roads.lay(cell)
 	p.request_removal(cell)
-	var asked := world.roads.has(cell) and p.removal_cell == cell and p.removal_name() == "Road"
-	p.cancel_removal()
+	var asked := world.roads.has(cell) and p.removal_cell == cell and p.removal.asked_name() == "Road"
+	p.removal.cancel()
 	var kept := world.roads.has(cell)
 	p.request_removal(cell)
-	p.confirm_removal()
+	p.removal.confirm()
 	check(asked and kept and not world.roads.has(cell), "removing a road asks first: cancel keeps it, confirm removes it")
 	GameSettings.confirm_remove = asked_before
 	p.inventory = Inventory.new(Gear.BASE_SLOTS)

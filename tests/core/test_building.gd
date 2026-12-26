@@ -1418,7 +1418,7 @@ func _test_crafting_queue(main: Node) -> void:
 	world.power.ratio = 1.0
 	var spot := _open_block(world, Vector2i(3, 3), 2)
 	var m := world.place_building("smelter", spot) as Smelter
-	check(m.queue.is_empty() and m.queue_remaining() == 0 and MachinePage.queue_entries(m, p).is_empty(), "new machine starts with empty crafting queue")
+	check(m.queue.is_empty() and MachinePage.queue_entries(m, p).is_empty(), "new machine starts with empty crafting queue")
 
 	# 1. Queue of 10 iron plates completes 10 and stops.
 	check(m.queue_recipe("iron_plate", 10), "queued 10 iron_plate")

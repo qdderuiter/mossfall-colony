@@ -10,7 +10,7 @@ import random
 import bpy
 from mathutils import Matrix, Vector
 
-from building_models import BRUSHED, CHARCOAL, CYAN, IVORY, ORANGE, Kit
+from building_models import BRUSHED, CHARCOAL, CYAN, IVORY, Kit
 
 SOIL = (0.478, 0.353, 0.259)  # sRGB #7A5A42
 SOIL_DARK = (0.361, 0.263, 0.196)  # sRGB #5C4332
@@ -365,7 +365,7 @@ def _prism_at(k, name, outline, depth, mat, centre, basis):
 
 
 def _seat(k, m):
-	right, up, out = _tangent(DOOR)
+	right, _up, out = _tangent(DOOR)
 	flat_out = Vector((out.x, out.y, 0)).normalized()
 	side = Vector((0, 0, 1)).cross(flat_out).normalized()
 	side = side if side.dot(right) > 0 else -side

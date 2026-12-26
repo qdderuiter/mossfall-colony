@@ -522,7 +522,7 @@ func _test_storage_map_badges() -> void:
 	var wm: WorldMap = main.hud.world_map
 	var full_silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(5, 0)))
 	var near_crate := world.place_building("crate", _spot_near(world, "crate", world.gen.spawn_cell + Vector2i(-5, 0)))
-	var _empty_silo := world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(0, 6)))
+	world.place_building("silo", _spot_near(world, "silo", world.gen.spawn_cell + Vector2i(0, 6)))
 	_fill_full_stacks(full_silo.storage, "iron_ore", 24)
 	_fill_full_stacks(near_crate.storage, "regolith", 13)
 	wm.open(world, main.get_node("Logic/Objects/Player1"), mm.texture)

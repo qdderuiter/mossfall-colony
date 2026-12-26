@@ -209,8 +209,8 @@ func _test_remove_and_paste() -> void:
 	GameSettings.confirm_remove = true
 	var ore_before := _ore_in_world(world)
 	p.request_removal(cell)
-	var asked := world.building_at(cell) == a and p.removal_cell == cell and p.removal_name() == "Depot"
-	p.confirm_removal()
+	var asked := world.building_at(cell) == a and p.removal_cell == cell and p.removal.asked_name() == "Depot"
+	p.removal.confirm()
 	world.haul.update(0.0)
 	var gone := world.building_at(cell) == null and world.haul.trucks().is_empty() and ends[1].partner == Depot.NO_PARTNER
 	var kept := _ore_in_world(world) == ore_before

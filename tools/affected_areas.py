@@ -207,7 +207,6 @@ AREAS_BY_PATH = {
     "scripts/world/drone_range_view.gd": "blueprint drone_restock drones hud lod_switch photo_mode",
     "scripts/world/fauna_view.gd": "fauna",
     "scripts/world/finds_view.gd": "finds",
-    "scripts/world/fog.gd": "save",
     "scripts/world/footprint_view.gd": (
         "building building_stream colony first_minutes footprints forestry four_players gamepad gear labels "
         "mining_feel mover_stream pause paused_world prediction requests roads rover script_errors sky_drops tutorial"),

@@ -263,7 +263,6 @@ func _test_old_save() -> void:
 	_world.upgrade_building(_hub)
 	var cell := _hub.cell
 	var far_cell := far.cell
-	var crate_cell := crate.cell
 	var before_plate := _everywhere(PLATE)
 	var before_coal := _everywhere("coal")
 	var snap: Dictionary = JSON.parse_string(JSON.stringify(_world.snapshot()))
@@ -276,7 +275,6 @@ func _test_old_save() -> void:
 	var hub := _world.building_at(cell) as DroneHub
 	var dropped := get_tree().get_nodes_in_group("pickups").filter(func(p: Node) -> bool: return p.item_id == PLATE or p.item_id == "coal")
 	var beside := dropped.all(func(p: Node2D) -> bool: return p.global_position.distance_to(hub.global_position) < 3 * World.TILE)
-	var moved := _world.building_at(crate_cell).storage.count(PLATE) - (crate.storage.count(PLATE) if is_instance_valid(crate) else 0)
 	check(hub.storage == null and _everywhere(PLATE) == before_plate + 25 and _everywhere("coal") == before_coal + 7
 		and dropped.size() == 15 + 7 and beside and _world.building_at(far_cell).storage.count(PLATE) == 0
 		and not hub.to_save().has("restock_batches"),

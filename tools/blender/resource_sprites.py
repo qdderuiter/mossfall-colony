@@ -190,70 +190,6 @@ def _new_mat(name):
 
 # ================================================================ materials
 
-def mat_rock(name, c_dark, c_light, rough=0.82, dust=(0.62, 0.34, 0.22), dust_amt=0.55,
-             seed=0.0, crack=1.0, ore=None, strata=0.0, gloss=None):
-    """Weathered stone: two-tone noise, cracks, cavity darkening, settled dust on top.
-    ore: dict(color, color2, scale, cover, metal, rough, emit) paints mineral patches."""
-    m = _new_mat(name)
-    t = NT(m)
-    co = t.coord(seed)
-    big = t.noise(co, 2.2, 12, 0.62)
-    base = t.ramp(big.outputs["Fac"], [(0.3, c_dark), (0.7, c_light)])
-    if strata:
-        # Sedimentary banding, warped so it does not look ruled.
-        wco = t.coord(seed, (1, 1, 1))
-        wave = t.n("ShaderNodeTexWave", wave_type="BANDS", bands_direction="Z")
-        t.link(wco, wave.inputs["Vector"])
-        wave.inputs["Scale"].default_value = 3.0
-        wave.inputs["Distortion"].default_value = 6.0
-        wave.inputs["Detail"].default_value = 4.0
-        band = t.maprange(wave.outputs["Fac"], 0.2, 0.8, 1.0 - strata, 1.0)
-        base = _mul(t, base, band)
-    cracks = t.voronoi(t.coord(seed + 1.7), 5.0, "DISTANCE_TO_EDGE")
-    crack_m = t.maprange(cracks.outputs["Distance"], 0.0, 0.045)
-    base = _mul(t, base, t.maprange(crack_m, 0, 1, 1.0 - 0.55 * crack, 1.0))
-    fine = t.noise(co, 55.0, 14, 0.7)
-    # Lighter worn edges: makes fractured faces read crisp at small sizes.
-    geo = t.n("ShaderNodeNewGeometry")
-    edge = t.maprange(geo.outputs["Pointiness"], 0.52, 0.62, 0.0, 0.45)
-    base = t.mix(edge, base, tuple(min(1.0, c * 1.35 + 0.08) for c in c_light))
-    metal = 0.0
-    roughness = rough
-    if ore:
-        on = t.noise(t.coord(seed + 3.3), ore.get("scale", 4.0), 8, 0.65, ore.get("distort", 0.4))
-        cover = ore.get("cover", 0.5)
-        om = t.maprange(on.outputs["Fac"], 1.0 - cover, 1.0 - cover + 0.05)
-        ocol = t.ramp(t.noise(co, ore.get("detail_scale", 14.0), 6).outputs["Fac"],
-                      [(0.35, ore["color"]), (0.65, ore.get("color2", ore["color"]))])
-        base = t.mix(om, base, ocol)
-        metal = t.math("MULTIPLY", om, ore.get("metal", 0.0))
-        roughness = t.n("ShaderNodeMix", data_type="FLOAT")
-        _sock(roughness.inputs, "A_Float").default_value = rough
-        _sock(roughness.inputs, "B_Float").default_value = ore.get("rough", 0.4)
-        t.link(om, _sock(roughness.inputs, "Factor_Float"))
-        roughness = _sock(roughness.outputs, "Result_Float")
-        if ore.get("emit"):
-            S.setdefault("emit_masks", {})[name] = True
-    if dust_amt:
-        dn = t.noise(t.coord(seed + 9.1), 6.0, 6)
-        dm = t.math("MULTIPLY", t.up_facing(0.45, 0.92), t.maprange(dn.outputs["Fac"], 0.35, 0.65, 0.3, dust_amt))
-        base = t.mix(dm, base, dust)
-    base = _mul(t, base, t.maprange(t.ao(0.15), 0.0, 1.0, 0.45, 1.0))
-    height = t.math("ADD", t.math("MULTIPLY", fine.outputs["Fac"], 0.6), t.math("MULTIPLY", crack_m, 0.5 * crack))
-    nrm = t.bump(height, 0.4, 0.012)
-    kw = dict(**{"Base Color": base, "Roughness": roughness, "Metallic": metal, "Normal": nrm})
-    if gloss:
-        kw["Coat Weight"] = gloss
-        kw["Coat Roughness"] = 0.25
-    p = t.principled(**kw)
-    if ore and ore.get("emit"):
-        _sock(p.inputs, "Emission Color").default_value = (*_lin(ore["color2"]), 1)
-        em = t.math("MULTIPLY", om, ore["emit"])
-        t.link(em, _sock(p.inputs, "Emission Strength"))
-    t.output(p)
-    return m
-
-
 def _mul(t, col, fac):
     return t.mix(1.0, col, fac, "MULTIPLY") if not isinstance(fac, (int, float)) else t.mix(1.0, col, (fac, fac, fac), "MULTIPLY")
 
@@ -354,43 +290,6 @@ def _obj(name, bm, mats, smooth=True, attrs=None):
 
 def _fbm(p, octaves=5):
     return noise.fractal(p, 0.5, 2.0, octaves, noise_basis="PERLIN_NEW")
-
-
-def rock_mesh(rng, size=(0.6, 0.5, 0.42), cuts=7, bumpy=0.22, sink=0.12, sub=7, flat_top=0.0):
-    """Fractured boulder: noisy ellipsoid, sliced by random planes for crisp faces."""
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
-    off = Vector((rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-50, 50)))
-    planes = []
-    for _ in range(cuts):
-        n = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 1.0))).normalized()
-        planes.append((n, rng.uniform(0.55, 0.85)))
-    if flat_top:
-        planes.append((Vector((0, 0, 1)), flat_top))
-    for v in bm.verts:
-        d = v.co.normalized()
-        r = 1.0 + bumpy * _fbm(d * 1.3 + off, 4)
-        p = d * r
-        for n, k in planes:
-            e = p.dot(n) - k
-            if e > 0:
-                p = p - n * e * 0.96
-        p += d * (0.02 * _fbm(d * 3.0 + off, 2) + 0.01 * _fbm(d * 11.0 + off, 2))
-        p = Vector((p.x * size[0], p.y * size[1], p.z * size[2]))
-        p.z = max(p.z, -sink * 0.5)
-        v.co = p
-    zmin = min(v.co.z for v in bm.verts)
-    for v in bm.verts:
-        v.co.z -= zmin + sink * 0.5
-    return bm
-
-
-def add_rock(name, mat, rng, loc=(0, 0, 0), rot_z=None, **kw):
-    bm = rock_mesh(rng, **kw)
-    ob = _obj(name, bm, [mat])
-    ob.location = loc
-    ob.rotation_euler.z = rng.uniform(0, math.tau) if rot_z is None else rot_z
-    return ob
 
 
 def crystal_bm(bm, base, axis, length, radius, sides=6, tip=0.35, rng=None, taper=0.9):
@@ -597,7 +496,6 @@ def leaf_cloud(leaves, rng, center, radii, count, size, shape="ellipse", up=0.55
 
 SOIL = (0.30, 0.24, 0.18)       # same as the terrain patch
 MOSS = (0.36, 0.50, 0.26)
-SAGE = (0.55, 0.62, 0.48)
 
 
 def _softmax0(e, k):

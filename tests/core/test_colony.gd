@@ -292,7 +292,7 @@ func _test_colony() -> void:
 
 	print("Drones feed the colony")
 	hab.pantry = 0
-	var hub: DroneHub = world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
+	world.place_building("drone_hub", _spot_near(world, "drone_hub", hab.cell + Vector2i(-3, 0)))
 	var stock := world.place_building("crate", _spot_near(world, "crate", hab.cell + Vector2i(-2, 3)))
 	stock.storage.add("biomass", 20)
 	GameClock.elapsed = GameClock.DAY_LENGTH * (10.0 / 24.0 - GameClock.START_TIME)

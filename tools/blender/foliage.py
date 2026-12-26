@@ -8,7 +8,6 @@ with normals bent outward (crowns shade like soft balls) and vertex colour AO (i
 import bpy
 import bmesh
 import math
-import os
 import random
 from mathutils import Vector
 

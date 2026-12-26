@@ -65,7 +65,6 @@ func _test_corner_minimap() -> void:
 	var main := await _fresh_run()
 	var hud: Node = main.hud
 	var world: World = main.world
-	var p: Player = main.get_node("Logic/Objects/Player1")
 	var mm: Minimap = hud.minimap
 	check(mm != null and mm.visible, "corner minimap is mounted in the HUD")
 	while not mm.is_ready():
