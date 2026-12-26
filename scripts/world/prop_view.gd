@@ -180,7 +180,7 @@ static func _with_new_materials(models: Dictionary) -> Dictionary:
 func _prop_inputs() -> Array:
 	var gen := world.gen
 	var covered := gen.deposits.keys().filter(func(c: Vector2i) -> bool: return world.building_at(c) != null)
-	return [gen.seed_value, gen.grid, hash(gen.regions), hash(gen.deposits), terrain.height_hash(), covered,
+	return [gen.seed_value, gen.grid, hash(gen.regions), hash(gen.deposits), hash(gen.framing_palms), terrain.height_hash(), covered,
 		_view_ppm, _view_fwd]
 
 
@@ -207,7 +207,8 @@ func refresh_prop(cell: Vector2i) -> void:
 		_free_prop(cell)
 		return
 	var type: String = world.gen.deposits[cell].type
-	var path := _model_path_for(cell, type)
+	var framing: Dictionary = world.gen.framing_palms
+	var path: String = PALM_MODEL % framing[cell] if framing.has(cell) else _model_path_for(cell, type)
 	if path != "":
 		_free_sprite(cell)
 		_set_model(cell, path)
