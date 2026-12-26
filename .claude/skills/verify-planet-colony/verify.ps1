@@ -132,7 +132,7 @@ function Complete-SuiteJob([object]$Job, [string]$EvidenceDir) {
     if (-not $Job.Passed -and $text) {
         $lines = $text -split "`n"
         $failed = @($lines | Where-Object { $_ -match $FailLine })
-        if ($Job.Exit -eq $ChecksFailedExit -and $text -match $FailedAreasLine) { $Job.FailedAreas = $Matches[1] -split ',' }
+        if ($Job.Exit -eq $ChecksFailedExit -and -not $text.Contains($ScriptErrorMarker) -and $text -match $FailedAreasLine) { $Job.FailedAreas = $Matches[1] -split ',' }
         # Without a failed check the end of the log says why, e.g. a parse error or an unknown area.
         if (-not $failed) { $failed = @($text.TrimEnd() -split "`n" | Select-Object -Last 5) }
         $failed | ForEach-Object { Write-Host "  $($_.TrimEnd())" }
