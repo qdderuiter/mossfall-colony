@@ -43,10 +43,10 @@ Keep **at most 4 open PRs**, not counting the bot's `chore/changelog` and draft 
 
 ## Backlog
 
-- **Auto-discovered bugs (owner, 2026-12-26):** When an agent or coordinator uncovers a real, reproducible bug or test-isolation defect (including an unrelated CI failure), do not wait to ask the owner:
+- **Auto-discovered bugs (owner, 2026-12-26):** When a coordinator uncovers a real, reproducible bug or test-isolation defect (including an unrelated CI failure), do not wait to ask the owner (delegates and reviewers stay within their brief and report unrelated bugs back to the coordinator):
   1. Check open issues for duplicates, then file a small bug ticket from the matching [issue template](../.github/ISSUE_TEMPLATE) (`bug`, routing labels, exact files, ≤3 acceptance checks).
-  2. Implement the fix right away on its own `fix/<issue>-<slug>` branch and worktree (respecting the provider delegate cap and 4-open-PR cap; ask the owner first only when the fix requires a product or design decision).
-  3. Finish it through the normal loop: verify locally with `verify.ps1 -Cmd suite -Affected`, open the PR with `Closes #<N>` and evidence, dispatch review (`claude-sonnet-5-6` low), enable squash auto-merge, and remove `status:review` and worktrees after merge.
+  2. Dispatch the fix on its own `fix/<issue>-<slug>` branch and worktree following normal [dispatch order](#dispatch-order), provider delegate caps, and the 4-open-PR cap (ask the owner first only when the fix requires a product or design decision).
+  3. Finish it through the normal loop: verify locally with `verify.ps1 -Cmd suite -Affected`, open the PR with `Closes #<N>` and evidence, follow [Review dispatch](#review-dispatch) (including second approval for save-format, co-op networking, and release-pipeline changes), enable squash auto-merge, and remove `status:review` and worktrees after merge.
 - When an owner question implies a nontrivial feature or change (not a clear bug), offer to draft a ticket from the matching [issue template](../.github/ISSUE_TEMPLATE). Check priority, dependencies, routing and existing issues for duplicates before posting.
 - **Oversized stories:** have Haiku draft small children from the issue text, check that each stands alone, post each with `Split from #N`, then close the parent with the links.
 - Keep issue titles, routing labels and trackers #97 and #183 in sync. For a routing overview, run `python tools/routing_manifest.py` (prints a Markdown table from live issues); it is not committed, so it can't go stale.
