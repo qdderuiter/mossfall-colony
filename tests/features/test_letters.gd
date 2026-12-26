@@ -90,8 +90,7 @@ func _check_delivery_and_save() -> void:
 	world.letters.update()
 	check(world.find_building(Letters.MAILBOX_ID) != null and world.letters.delivered.size() == 3,
 		"letters: legacy save spawns mailbox and delivers due postcards")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _check_gift_once() -> void:
@@ -111,8 +110,7 @@ func _check_gift_once() -> void:
 	var after_second := _pod_total(world)
 	check(not first.is_empty() and after_first == before + expected and second.is_empty() and after_second == after_first,
 		"letters: enclosed gift is given once")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _check_mail_flag() -> void:
@@ -136,8 +134,7 @@ func _check_mail_flag() -> void:
 	check(box.has_mail_flag() and flag.visible, "letters: mail flag rises again when a new day delivers mail")
 
 	model.queue_free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## What floats above the mailbox (#969).
@@ -193,8 +190,7 @@ func _check_mail_marker() -> void:
 	check(states == [[false, false], [true, false], [false, false]],
 		"mail marker: nothing floats with nothing to read or claim, and the red flag still follows unread mail only (%s)" % [states])
 	model.queue_free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The marker's row as [item id, count] per slot ("" for an icon alone); the overflow slot is just its text.
@@ -240,8 +236,7 @@ func _check_log_and_dialog() -> void:
 	for _i in 2:
 		await get_tree().process_frame
 	check(not p.mailbox_open and not dialog.visible, "letters: closing hides the paper UI")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _check_one_screen() -> void:
@@ -266,15 +261,15 @@ func _check_one_screen() -> void:
 	p.screen.close()
 
 	var states: Array[bool] = [p.mailbox_open]
-	await _press(p, "use")
+	await _press_player(p, "use")
 	states.append(p.mailbox_open)
 	var kept := world.letters.has_unclaimed_gift(id)
-	var stood := await _walked(p, Vector2(side)) == 0.0
-	await _press(p, "use")
+	var stood := await _walk_player(p, Vector2(side)) == 0.0
+	await _press_player(p, "use")
 	var claimed := world.letters.is_gift_claimed(id)
-	await _press(p, "cancel")
+	await _press_player(p, "cancel")
 	states.append(p.mailbox_open)
-	var walks_again := await _walked(p, Vector2(side)) > 0.0
+	var walks_again := await _walk_player(p, Vector2(side)) > 0.0
 	check(states == ([false, true, false] as Array[bool]) and kept and stood and claimed and walks_again,
 		"letters: one cancel press closes the mailbox, a held direction moves nobody while it is open, and the opening press claims no gift but the next one does (%s)"
 		% [[states, kept, stood, claimed, walks_again]])
@@ -294,26 +289,4 @@ func _check_one_screen() -> void:
 		if from < 0 or body.containsn("mailbox"):
 			named.append(function)
 	check(named.is_empty(), "letters: no branch of the player's frame loop names the mailbox %s" % [named])
-	main.queue_free()
-	await get_tree().process_frame
-
-
-## One frame with `key` pressed for `p`, as the keyboard gives it.
-func _press(p: Player, key: String) -> void:
-	var frame := PlayerInput.new()
-	frame.pressed.append(key)
-	frame.held.append(key)
-	p.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-
-
-## How far a frame with `direction` held moves `p`.
-func _walked(p: Player, direction: Vector2) -> float:
-	var from := p.global_position
-	var frame := PlayerInput.new()
-	frame.direction = direction
-	p.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	return from.distance_to(p.global_position)
+	await _free_run(main)

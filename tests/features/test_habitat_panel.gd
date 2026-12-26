@@ -11,16 +11,7 @@ var _home: Habitat
 
 func run() -> bool:
 	print("Habitat panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	await _test_use_opens()
 	await _test_beds()
 	await _test_sleep()
@@ -30,8 +21,7 @@ func run() -> bool:
 	await _test_warning_sign()
 	await _test_card_gone()
 	await _test_home_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

@@ -60,8 +60,7 @@ func _test_silo_pays_anywhere() -> void:
 	p.recent_buildings.clear()
 	world.remove_building(site)  # before its test def goes, or the yard cannot size it
 	Buildings.test_defs.erase("_c438")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #439: loading a machine draws on the inventory first, then crates and silos anywhere.
@@ -102,8 +101,7 @@ func _test_load_from_storage() -> void:
 	sm.interact(p)
 	check(p.inventory.count("iron_plate") == 2 and near.storage.count("iron_plate") + far.storage.count("iron_plate") == 0,
 		tag + "machine output still goes to the player")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #441: Space takes output only, the load key puts inputs in only.
@@ -194,8 +192,7 @@ func _test_take_and_load() -> void:
 	check(spire.delivered.get("frame", 0) == STOCK and p.inventory.count("frame") == 0,
 		tag + "Space still loads the Signal spire, as the README says")
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Stands player `p` in the cell left of `b`, facing it.
@@ -275,8 +272,7 @@ func _test_build_from_storage() -> void:
 	p.close_build()  # the ghost must not outlive the test building
 	p.recent_buildings.clear()  # nor may the hotbar
 	Buildings.test_defs.erase("_c10")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #389: quick-stack moves only matching item types into crates and silos within 3 cells.
@@ -344,8 +340,7 @@ func _test_quick_stack() -> void:
 	silo_edge.storage.clear()
 	var none := p.quick_stack()
 	check(none == 0 and p.inventory.count("regolith") == 8, tag + "empty nearby storage takes nothing")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Fills `slots` slots of `inv` with full stacks of `item_id`.
@@ -425,8 +420,7 @@ func _test_storage_full_lamp_state() -> void:
 	lamps.refresh()
 	check(lamps.lamp_state_for(far_silo) == Building.State.STORAGE_FULL and lamps.batch_node().visible,
 		tag + "full silo 24 cells away stays visible at far zoom %.2f" % GameSettings.CAMERA_ZOOM_MIN)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #612 bullet 2: 80% nearly-full threshold and distinct shapes/colours for both storage states.
@@ -467,8 +461,7 @@ func _test_storage_nearly_full_threshold_and_shapes() -> void:
 	check(full_col.r > full_col.b and full_col.r > full_col.g, tag + "STORAGE_FULL uses coral colour")
 	check(near_col.r > near_col.b and near_col.g > near_col.b, tag + "STORAGE_NEARLY_FULL uses amber colour")
 	check(StatusLamps.build_atlas_image().get_width() == StatusLamps.ATLAS_TILE_PX * 7, tag + "atlas holds 7 tiles")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #612 bullet 3: live clear when space frees up and zero node growth across frames.
@@ -509,8 +502,7 @@ func _test_storage_lamp_clears_live_no_alloc() -> void:
 	check(main.get_tree().get_node_count() == tree_nodes_before,
 		tag + "tree node count does not grow across lamp updates (%d -> %d)" % [tree_nodes_before, main.get_tree().get_node_count()])
 	GameClock.set_speed_index(saved_speed)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #612 bullet 4: minimap and world map both show storage fullness badges.
@@ -542,8 +534,7 @@ func _test_storage_map_badges() -> void:
 	check(int(wm_counts.storage_full) == 0 and int(wm_counts.storage_nearly_full) == 2,
 		tag + "freeing space updates world map badges immediately")
 	wm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #612 bullet 5: derived from building state (co-op safe, old saves load unchanged).
@@ -566,5 +557,4 @@ func _test_storage_lamp_save_compat_and_coop() -> void:
 	check(silo.status_state() == Building.State.STORAGE_FULL, tag + "old save with 24 full stacks derives STORAGE_FULL on load")
 	silo.storage.remove("iron_ore", 5)
 	check(silo.status_state() == Building.State.STORAGE_NEARLY_FULL, tag + "derived state updates directly for every viewer (co-op)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

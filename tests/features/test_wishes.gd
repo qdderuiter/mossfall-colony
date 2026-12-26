@@ -116,8 +116,7 @@ func _test_wishes() -> void:
 	# Hearts: a fixed on-screen size large enough to read at the 1.25 zoom.
 	check(SettlerBubbles.HEART_PX >= MIN_HEART_PX, "wish hearts are at least %d px wide (%.1f)" % [MIN_HEART_PX, SettlerBubbles.HEART_PX])
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #929: the wish goal never gets stuck.
@@ -149,8 +148,7 @@ func _test_wish_goal() -> void:
 	tracker.refresh()
 	check(before_chapter == "" and again != "" and open and unmet.is_empty() and tracker.is_done("first_wish") and not tracker.is_medal_done("first_wish"),
 		"a lapsed wish is asked again while the goal is open, and the goal finishes with no wish left to ask (asked %s, unmet %d)" % [again, unmet.size()])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## name -> [wish, wishes_used, wish_mood, wish_until] for every settler, to compare across a save.

@@ -64,8 +64,7 @@ func _test_new_building_talk() -> void:
 	check(kept < Barks.NEW_BUILDING_HOURS and kept > 0.0 and third_smelter > Barks.NEW_BUILDING_HOURS and world.hours_since_first_built("refinery") == 0.0,
 		"what is new survives save and load; in an older save only a type it did not have yet is new (%.1f h)" % kept)
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_barks() -> void:
@@ -207,5 +206,4 @@ func _test_barks() -> void:
 	check(triggered_doomed and before_free_count == 1 and freed_layout_empty and pruned_after_free,
 		"freed settlers are ignored in layout and pruned cleanly from active bubbles")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

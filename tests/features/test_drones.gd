@@ -65,8 +65,7 @@ func _test_cargo_is_kept() -> void:
 	check(carried == 10 and stowed == total and claims == 0 and dropped == carried,
 		"removing a hub mid-trip puts the %d carried plates in storage, or on the ground when it is full, and releases the claims (%d of %d, %d claimed, %d dropped)"
 		% [carried, stowed, total, claims, dropped])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 	main = await _fresh_run()
 	world = main.world
@@ -85,8 +84,7 @@ func _test_cargo_is_kept() -> void:
 	var old_hub := world.building_at(hub.cell) as DroneHub
 	check(live == 10 and loaded == 10 and kept == total and shapes and old_hub != null and old_hub.active_drones() == 0,
 		"saving and loading mid-trip keeps every plate, saving leaves the drone flying, and an old save still loads (%d of %d, %d carried)" % [kept, total, loaded])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Drone logistics controls (#180): filters, requests, priorities, hub card, determinism, saves.
@@ -130,8 +128,7 @@ func _test_drone_range_overlay() -> void:
 	ranges._process(0.0)
 	check(tv.material.get_shader_parameter("range_overlay") == 0.0 and tint.call(near) == null and outline > fill,
 		"Z off hides the range overlay, also while placing; with it on, an outline stays visible inside an overlapping range")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_drone_controls() -> void:

@@ -860,8 +860,7 @@ func _test_frame_rate_limits() -> void:
 	check(absf(big - 0.577) < 0.01 and absf(huge - 0.333) < 0.01 and small == GameSettings.render_scale and unlimited == GameSettings.render_scale,
 		"a 5120x2160 window renders the 3D view at %.2f, 7680x4320 at %.2f, 2560x1440 and the setting off keep %.2f" % [big, huge, unlimited])
 	GameSettings.machine_lamps = lamps
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A toggled button under the mouse draws its "hover_pressed" box: with another inset its text jumps.

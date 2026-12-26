@@ -72,5 +72,4 @@ func _test_dead_ends() -> void:
 	# chapter waiting hint: a crate built early waits for chapter 1 to finish
 	world.place_building("crate", _spot_near(world, "crate", pod.cell + Vector2i(-5, 3)))
 	check(GoalOverlay.waiting_note(main.goals).contains("waiting on this chapter"), tag + "a later-chapter building says it is waiting (%s)" % GoalOverlay.waiting_note(main.goals))
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

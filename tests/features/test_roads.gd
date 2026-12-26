@@ -44,8 +44,7 @@ func _test_place_and_remove() -> void:
 	check(world.roads.mask_at(start + Vector2i(1, 0)) == 1 << Roads.ARMS.find(Vector2i.RIGHT)
 		and world.roads.mask_at(start + Vector2i(2, 0)) == (1 << Roads.ARMS.find(Vector2i.RIGHT)) | (1 << Roads.ARMS.find(Vector2i.LEFT)),
 		"a road joins its road neighbours: an end has one arm, a straight two")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Removing a road asks like any structure (#743), and a layout can't smuggle a road into a paste (#760).
@@ -73,8 +72,7 @@ func _test_confirm_and_paste() -> void:
 	p.paste_for_client(clean, cell)
 	check(not Blueprint.can_copy(Roads.ID) and clean.is_empty() and p.inventory.count("regolith") == 5,
 		"a pasted road piece is rejected and takes no rock")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_walk_speed() -> void:
@@ -92,8 +90,7 @@ func _test_walk_speed() -> void:
 	var road_settler := _followed(world, settler, start)
 	check(absf(road_player / bare_player - 1.3) < RATIO_TOLERANCE and absf(road_settler / bare_settler - 1.3) < RATIO_TOLERANCE,
 		"walking on road is 1.3x: player %.3f, settler %.3f" % [road_player / bare_player, road_settler / bare_settler])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_settler_paths() -> void:
@@ -111,8 +108,7 @@ func _test_settler_paths() -> void:
 	var on_road := by_road.filter(world.roads.has).size()
 	check(straight.size() == 11 and by_road.size() == 13 and on_road == 11,
 		"a road route 20%% longer is preferred: %d steps straight, %d by road" % [straight.size() - 1, by_road.size() - 1])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_never_blocks_and_saves() -> void:
@@ -139,8 +135,7 @@ func _test_never_blocks_and_saves() -> void:
 	world.restore(JSON.parse_string(JSON.stringify(old)))
 	check(open and built and came_back and world.roads.cells.is_empty() and not world.buildings.is_empty(),
 		"a road blocks no building or path, is saved as a cell set, and a save without roads loads")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Stands `p` in a fresh open block, out of the way of the test row; returns the block's top-left cell.

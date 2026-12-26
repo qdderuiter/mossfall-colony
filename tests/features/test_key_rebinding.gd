@@ -147,8 +147,7 @@ func _test_key_hints() -> void:
 		"the goal auto-pause banner names the bound zones key (%s)" % banner)
 	GameClock.resume_from_pause()
 	GameSettings.auto_pause_goal = saved_goal_pause
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	InputSetup.reset_key_bindings()
 	GameSettings.key_bindings = saved_bindings
 	InputSetup.apply_key_bindings()

@@ -169,8 +169,7 @@ func _test_fishing() -> void:
 	check(p.inventory.count("water") >= 1 and not p.fishing.is_active(), "holding use with a rod still fills water")
 	await _tap_use()
 	check(p.fishing.is_active() and p.fishing.cell == spot[1], "a quick tap of use at the shore casts")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()
 
 
@@ -210,8 +209,7 @@ func _test_fish_windows() -> void:
 	var again := card.lines() == PackedStringArray(["Amber perch", "21 cm"])
 	p.fish_caught.emit("reed_minnow", 9, true)
 	check(rare and again and card.lines()[0] == "New!", "a first catch in a narrow window is announced as a rare catch")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The open windows follow the running game's own clock and weather.

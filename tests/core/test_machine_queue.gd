@@ -27,8 +27,7 @@ func run() -> bool:
 	_test_removal()
 	_test_contents_come_back()
 	_test_drones_supply_the_queue()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

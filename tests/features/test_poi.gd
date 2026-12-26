@@ -100,5 +100,4 @@ func _test_poi() -> void:
 			% [meshes, world.poi.spots.size(), see_usec, place_msec])
 	for c: Vector2i in world.poi.spots:
 		print("  site %s %s" % [world.poi.spots[c], c])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

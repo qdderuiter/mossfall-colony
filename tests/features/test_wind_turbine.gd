@@ -51,5 +51,4 @@ func _test_wind_turbine() -> void:
 	world.weather_started.emit("dust_storm")
 	world.weather_ended.emit("dust_storm")
 	check(int(main.goals.progress.get("turbine_storm", 0)) == before + 1, "a turbine standing through a dust storm counts toward its goal")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

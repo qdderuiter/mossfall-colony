@@ -53,5 +53,4 @@ func _test_finds() -> void:
 	saved.erase("finds")
 	world.restore(saved)
 	check(world.finds.is_visible_at(spot), "an old save loads with every find in place")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

@@ -25,10 +25,10 @@ func _test_sleep() -> void:
 	# 1. The window, the fade, 8x and waking at 06:00.
 	var window := NightSleep.is_bedtime(20 * 60) and NightSleep.is_bedtime(4 * 60) \
 		and not NightSleep.is_bedtime(20 * 60 - 1) and not NightSleep.is_bedtime(4 * 60 + 1)
-	_set_hour(1, 19.9)
+	_set_day_hour(1, 19.9)
 	GameClock.set_speed_index(1)
 	var too_early := sleep.try_sleep(p, habitat) == "" and not sleep.is_active()
-	_set_hour(1, BEDTIME)
+	_set_day_hour(1, BEDTIME)
 	for i in habitat.beds():
 		habitat.residents.append(null)
 	var full_house := sleep.try_sleep(p, habitat) == "" and not sleep.is_active()
@@ -55,7 +55,7 @@ func _test_sleep() -> void:
 	for i in 2:
 		world.place_building("wind_turbine", _spot_near(world, "wind_turbine", drill_cell + Vector2i(3, i * 3)))
 	var aurora := _night_of("aurora")
-	_set_hour(aurora, BEDTIME)
+	_set_day_hour(aurora, BEDTIME)
 	habitat.pantry = Habitat.PANTRY_MAX
 	var settler := world.colony.spawn_settler(habitat)
 	var settler_from := settler.global_position
@@ -88,7 +88,7 @@ func _test_sleep() -> void:
 		"the dawn card shows items, lowest power and arrivals, and any key skips it (%s)" % text.replace("\n", " | "))
 
 	# 4. A storm warning, moving or cancelling ends the sleep at once.
-	_set_hour(1, BEDTIME)
+	_set_day_hour(1, BEDTIME)
 	sleep.try_sleep(p, habitat)
 	var move := PlayerInput.new()
 	move.direction = Vector2.RIGHT
@@ -103,7 +103,7 @@ func _test_sleep() -> void:
 	var cancelled := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
 	var client_refused := sleep.try_sleep(_join_friend(main), habitat).begins_with("Only the host") and not sleep.is_active()
 	sleep.try_sleep(p, habitat)
-	_set_hour(_night_of("dust_storm") - 1, BEDTIME)
+	_set_day_hour(_night_of("dust_storm") - 1, BEDTIME)
 	await get_tree().process_frame
 	var stormed := not sleep.is_active() and is_equal_approx(GameClock.speed(), 1.0)
 	var refused := sleep.try_sleep(p, habitat).begins_with("Storm warning") and not sleep.is_active()
@@ -112,7 +112,7 @@ func _test_sleep() -> void:
 
 	# 5. The day rollover inside a slept night still autosaves exactly once.
 	SaveSystem.delete(SaveSystem.AUTOSAVE)
-	_set_hour(1, 23.8)
+	_set_day_hour(1, 23.8)
 	var rollovers: Array[int] = []
 	var count := func(day: int) -> void: rollovers.append(day)
 	GameClock.day_started.connect(count)
@@ -123,8 +123,7 @@ func _test_sleep() -> void:
 	check(rollovers.size() == 1 and not saved.is_empty() and GameClock.day_number() == 2,
 		"the autosave still fires exactly once over a slept night (rollovers=%d saved=%s)" % [rollovers.size(), not saved.is_empty()])
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_polish() -> void:
@@ -137,7 +136,7 @@ func _test_polish() -> void:
 	var habitat := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(3, 0))) as Habitat
 
 	# Esc while paused mid-sleep.
-	_set_hour(1, BEDTIME)
+	_set_day_hour(1, BEDTIME)
 	GameClock.set_speed_index(1)
 	sleep.try_sleep(p, habitat)
 	GameClock.set_speed_index(0)  # the pause key
@@ -154,7 +153,7 @@ func _test_polish() -> void:
 		while popup.is_open:
 			popup.dismiss()
 		world.weather_dialog_seen.clear()
-		_set_hour(_night_with_dawn_popup(), BEDTIME)
+		_set_day_hour(_night_with_dawn_popup(), BEDTIME)
 		if left_open:
 			popup.enqueue({"key": "test:left_open", "title": "Left open"})
 		GameClock.set_speed_index(1)
@@ -170,8 +169,7 @@ func _test_polish() -> void:
 		held.append(not under and first_key_to_card and popup.is_open and popup.visible)
 	check(held == [true, true], "the dawn card and weather popups never stack with the popup hidden underneath (left open=%s due at dawn=%s)" % held)
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_keys() -> void:
@@ -182,7 +180,7 @@ func _test_keys() -> void:
 	var card := main.get_node("DawnCard") as DawnCard
 	var habitat := world.place_building("habitat", _spot_near(world, "habitat", world.gen.spawn_cell + Vector2i(3, 0))) as Habitat
 
-	_set_hour(1, BEDTIME)
+	_set_day_hour(1, BEDTIME)
 	GameClock.set_speed_index(1)
 	world.sleep.try_sleep(p, habitat)
 	await _sleep_out(world.sleep)
@@ -201,8 +199,7 @@ func _test_keys() -> void:
 	check(sat and main.pause_menu.is_open, "Esc while paused and sitting opens the pause menu (sat=%s menu=%s)" % [sat, main.pause_menu.is_open])
 	main.pause_menu.close()
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _press(key: Key) -> void:
@@ -237,8 +234,3 @@ func _night_of(id: String) -> int:
 				and (id == "dust_storm" or not Weather.is_on_day(Weather.world_seed, "dust_storm", day + 1)):
 			return day
 	return 0
-
-
-func _set_hour(day: int, hour: float) -> void:
-	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	GameClock.sync_day()

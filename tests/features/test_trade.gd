@@ -68,7 +68,7 @@ func _test_unlock() -> void:
 	var second := world.placement_error("trade_pad", _find_block(world, at + Vector2i(-30, 0), 4, 4))
 	check(locked == "Send the signal to unlock" and open == "" and pad != null and pad.size == Vector2i(4, 4) and second != "",
 		"the pad unlocks once the Signal spire has sent its signal, and only one can stand (%s)" % second)
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_visits_and_offers() -> void:
@@ -92,7 +92,7 @@ func _test_visits_and_offers() -> void:
 	other.setup(world)
 	check(first == again and other.offers() == trade.offers() and counts.keys().all(func(n: int) -> bool: return n == 4 or n == 5),
 		"each visit has 3 or 4 offers and one from the ship only, the same for a day and seed (%s)" % [counts.keys()])
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_trading() -> void:
@@ -138,7 +138,7 @@ func _test_trading() -> void:
 	player.screen.process(PlayerInput.new())
 	check(not player.trade_open and trade.accept(index, player.inventory) == "The trade ship has left",
 		"the screen closes when the ship leaves and nothing can be taken")
-	await _end(main)
+	await _free_run(main)
 
 
 func _test_one_screen() -> void:
@@ -155,14 +155,14 @@ func _test_one_screen() -> void:
 	player.global_position = world.center_of(trade.pad().cell + Vector2i.LEFT)
 	player.facing = Vector2.RIGHT
 	var states: Array[bool] = [player.trade_open, player.screen is TradeScreen]
-	await _press(player, "use")
+	await _press_player(player, "use")
 	states.append_array([player.trade_open, player.screen is TradeScreen])
 	var opened := player.trade_open and not trade.is_taken(first.id) and str(player.inventory.to_save()) == bag
-	var stood := await _walked(player) == 0.0
-	await _press(player, "cancel")
+	var stood := await _walk_player(player, Vector2.LEFT) == 0.0
+	await _press_player(player, "cancel")
 	states.append_array([player.trade_open, player.screen is TradeScreen])
 	var closed := not player.trade_open
-	var walks_again := await _walked(player) > 0.0
+	var walks_again := await _walk_player(player, Vector2.LEFT) > 0.0
 	check(opened and stood and closed and walks_again,
 		"one cancel press closes the offers, a held direction moves nobody while they are open, and the opening press accepts nothing (%s)"
 		% [[opened, stood, closed, walks_again]])
@@ -176,28 +176,7 @@ func _test_one_screen() -> void:
 	check(states == ([false, false, true, true, false, false] as Array[bool]) and named.is_empty(),
 		"trade_open is true exactly while the one field holds the trade screen %s, and no branch of the frame loop names it %s"
 		% [states, named])
-	await _end(main)
-
-
-## One frame with `key` pressed for `player`, as the keyboard gives it.
-func _press(player: Player, key: String) -> void:
-	var frame := PlayerInput.new()
-	frame.pressed.append(key)
-	frame.held.append(key)
-	player.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-
-
-## How far a frame with left held moves `player`.
-func _walked(player: Player) -> float:
-	var from := player.global_position
-	var frame := PlayerInput.new()
-	frame.direction = Vector2.LEFT
-	player.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	return from.distance_to(player.global_position)
+	await _free_run(main)
 
 
 func _test_upgrade_and_save() -> void:
@@ -223,9 +202,4 @@ func _test_upgrade_and_save() -> void:
 	var offered_again := trade.offers().any(func(o: Dictionary) -> bool: return o.has("upgrade"))
 	check(before == 1.0 and is_equal_approx(world.trade.drone_speed_mult(), 1.2) and not offered_again,
 		"the drone upgrade saves, speeds drones by 20% and is not offered again")
-	await _end(main)
-
-
-func _end(main: Node) -> void:
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

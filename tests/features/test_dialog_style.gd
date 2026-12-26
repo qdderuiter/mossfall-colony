@@ -13,8 +13,7 @@ func run() -> bool:
 	_test_dialog_glass(hud)
 	_test_dialog_colours(hud)
 	await _test_dialog_fit(hud, player)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

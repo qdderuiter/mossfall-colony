@@ -70,8 +70,7 @@ func _test_first_minutes() -> void:
 	p.place_here()
 	check(not told.is_empty() and "Power is short" in told.back(), "placing the drone hub on a pod-only grid warns about power (%s)" % str(told.back() if not told.is_empty() else ""))
 	p.close_build()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	var sim := PlaytestSim.new()
 	sim.autorun = false
 	add_child(sim)
@@ -103,8 +102,7 @@ func _test_slow_start() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(world.snapshot()))
 	world.restore(saved)
 	check(world.buildings.size() == count and p.inventory.count("regolith") == 40 and p.inventory.count("iron_plate") == 40, "a loaded save keeps its buildings and charges nothing")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _nearest_of(world: World, type: String) -> Vector2i:

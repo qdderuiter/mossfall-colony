@@ -38,8 +38,7 @@ func run() -> bool:
 	await _test_hand_off(main)
 	print("Crafting queue (#224)")
 	_test_crafting_queue(main)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	await _test_part_blocks()
 	return true
 
@@ -1530,8 +1529,7 @@ func _test_part_blocks() -> void:
 	check(blocking.size() == 6 and "SkyDrops" in names and named.is_empty(),
 		"placement_error and upgrade_error name none of the %d parts that block building (named: %s)" % [blocking.size(), named])
 	World.part_roots = own_roots
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Puts an animal, a site, a vent, a sapling and a sky drop on open ground, alone and all on one cell.

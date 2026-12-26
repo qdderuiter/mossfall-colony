@@ -274,8 +274,7 @@ func _test_old_saves() -> void:
 	var old_world: Dictionary = main.world.snapshot()
 	old_world.erase("rules")
 	SaveSystem.write(1, {"world": old_world})
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset("challenge")  # left over from another run; the old save must not inherit it
 	var data := SaveSystem.read(1)
 	var loaded := await _load_run(data)
@@ -289,8 +288,7 @@ func _test_old_saves() -> void:
 		main = await _fresh_run(["world", "players", "goals"])
 		var pin := {"cell": [main.world.gen.spawn_cell.x + 1, main.world.gen.spawn_cell.y], "name": "Camp"}
 		SaveSystem.write(1, {"world": main.world.snapshot(), "map_pins": [pin]})
-		main.queue_free()
-		await get_tree().process_frame
+		await _free_run(main)
 		GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 		var saved := SaveSystem.read(1)
 		loaded = await _load_run(saved)

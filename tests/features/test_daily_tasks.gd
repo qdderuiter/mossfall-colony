@@ -115,8 +115,7 @@ func _check_daily_claims() -> void:
 	_set_day_hour(3, 8.0)
 	world.daily.update()
 	check(world.daily.tasks.size() == 6 and world.daily.tasks.all(func(t: Dictionary) -> bool: return t.day >= 2), "daily tasks: after 2 days they are gone")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Finishes and claims the first task of `day`, and returns the thank-you.
@@ -143,8 +142,7 @@ func _check_daily_streak() -> void:
 	check(world.find_building("crash_pod").storage.count("crystal") >= crystals, "daily tasks: a missed day loses nothing")
 	check(not "streak" in _claim_on_day(world, 5), "daily tasks: no bonus on the second day")
 	check("3 day streak" in _claim_on_day(world, 6), "daily tasks: the third day in a row gives the bonus item")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _tap(action: String) -> void:
@@ -182,8 +180,7 @@ func _check_board_controls() -> void:
 	await get_tree().process_frame
 	check(not p.board_open and not p.log_open and not log_panel.visible and p.build_state == Player.BuildState.NONE, "daily tasks: the board closes from the keyboard")
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _check_one_screen() -> void:
@@ -197,14 +194,14 @@ func _check_one_screen() -> void:
 	var board := world.find_building(DailyTasks.BOARD_ID)
 	p.global_position = world.center_of(board.cell + Vector2i.DOWN)
 	p.facing = Vector2.UP
-	await _press(p, "use")
+	await _press_player(p, "use")
 	var opened: bool = p.board_open and claimed.call() == 0
-	var stood := await _walked(p, Vector2.DOWN) == 0.0
-	await _press(p, "use")
+	var stood := await _walk_player(p, Vector2.DOWN) == 0.0
+	await _press_player(p, "use")
 	var claims: bool = claimed.call() == 1
-	await _press(p, "cancel")
+	await _press_player(p, "cancel")
 	var closed := not p.board_open and not p.log_open
-	var walks_again := await _walked(p, Vector2.DOWN) > 0.0
+	var walks_again := await _walk_player(p, Vector2.DOWN) > 0.0
 	check(opened and stood and claims and closed and walks_again,
 		"daily tasks: one cancel press closes the board, a held direction moves nobody while it is open, and the opening press claims no task but the next one does (%s)"
 		% [[opened, stood, claims, closed, walks_again]])
@@ -228,8 +225,7 @@ func _check_one_screen() -> void:
 			named.append(function)
 	check(named.is_empty(), "daily tasks: no branch of the player's frame loop names the board or the open log %s" % [named])
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The rewards that float above the board (#968).
@@ -284,8 +280,7 @@ func _check_reward_marker() -> void:
 	check(inside and sizes[0] == sizes[1] and not away and back and not marker.card.visible,
 		"reward marker: same size and on screen at both zoom limits, hidden with the board off screen and once all is claimed (%s)"
 		% [[inside, sizes, away, back, marker.card.visible]])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The marker's row as [item id, count] per slot; the overflow slot is just its text.
@@ -304,30 +299,3 @@ func _marker_row(marker: RewardMarker) -> Array:
 func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
-
-
-## One frame with `key` pressed for `p`, as the keyboard gives it.
-func _press(p: Player, key: String) -> void:
-	var frame := PlayerInput.new()
-	frame.pressed.append(key)
-	frame.held.append(key)
-	p.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-
-
-## How far a frame with `direction` held moves `p`.
-func _walked(p: Player, direction: Vector2) -> float:
-	var from := p.global_position
-	var frame := PlayerInput.new()
-	frame.direction = direction
-	p.inject_input(frame)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	return from.distance_to(p.global_position)
-
-
-## Sets the clock to `hour` o'clock on day `day` (paused: tests step it by hand).
-func _set_day_hour(day: int, hour: float) -> void:
-	GameClock.elapsed = (day - 1 + hour / 24.0 - GameClock.START_TIME) * GameClock.DAY_LENGTH
-	GameClock.sync_day()

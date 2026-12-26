@@ -52,5 +52,4 @@ func _test_drone_rotors() -> void:
 	check(crate.storage.count("iron_plate") == FLEET_SIZE * Drone.CARRY, "both drones delivered")
 	await _check_rotor_motion(rotors, "return")
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

@@ -47,8 +47,7 @@ func _test_solo_run_adds_nobody() -> void:
 	check(labels.has("RESUME") and not labels.any(func(text: String) -> bool:
 		return text.contains("JOIN") or text.contains("PLAYER") or text == "LEAVE"),
 		"the pause menu has no join or leave entry for a second player (%s)" % [labels])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_friend_in_the_run() -> void:
@@ -130,8 +129,7 @@ func _test_friend_in_the_run() -> void:
 	check(moved.x > 0.0 and absf(moved.y) < 0.01,
 		"an injected map-space direction stays fixed after the camera turns (%s)" % moved)
 	GameSettings.camera_screen_relative_move = was_screen_relative
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_leave_while_seated() -> void:
@@ -146,8 +144,7 @@ func _test_leave_while_seated() -> void:
 	main.coop.leave(friend.player_index)
 	check(is_equal_approx(seated, Player.SIT_TIME_SCALE) and main.coop.players().size() == 1 and is_equal_approx(GameClock.speed(), 1.0),
 		"a friend leaving while seated at 18:00 puts time back at 1x (seated=%.1f left=%.1f)" % [seated, GameClock.speed()])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_pad_drops_out() -> void:
@@ -174,8 +171,7 @@ func _test_pad_drops_out() -> void:
 	check(walked and banner_up and released and still and not coop.overlay.banner.visible and not main.pause_menu.is_open
 		and coop.owner_of(InputSetup.pad_device(PAD)) == 1,
 		"a pad disconnect shows the reconnect banner and pauses, and the pad is theirs again when it is back")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _key(key: Key, down := true) -> InputEventKey:

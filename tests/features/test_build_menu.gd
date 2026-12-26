@@ -110,8 +110,7 @@ func _test_goal_buildings() -> void:
 		and overlay.icons == main.hud.icons and chip_height >= GoalOverlay.BUILD_ICON and lodge == ["frame 6", "circuit 4", "glass 6", "iron_plate 10"],
 		"the goal line shows the asked building's icon and have/need costs (%s; lodge %s)" % [chip_text, lodge])
 	check(unasked.is_empty() and not battery_after, "buildings no open goal names stay hidden, and the battery hides again once its goal is done (%s)" % [unasked])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Finishes every goal of the chapters before `chapter`, so that one is the open one.
@@ -160,8 +159,7 @@ func _test_storage_costs() -> void:
 	check(p.menu.entries()[index].affordable and friend._cost_error() != "", "each player's cost check counts only their own bag")
 	silo.storage.add("regolith", 8)
 	check(friend._cost_error() == "", "shared silo stock counts for a friend's cost too")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The HUD cost line and quick hotbar count the player's own bag plus every crate and silo (#630).
@@ -198,8 +196,7 @@ func _test_hud_storage_costs() -> void:
 	var stocked_look: bool = hotbar._look()[4]
 	p.use_hotbar(0)
 	check(not short_look and stocked_look and messages == (["Need 7 more Rock"] as Array[String]), "the quick hotbar affordability and message count the own bag plus shared storage (#630)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Quick-build hotbar (#159): most-recent order, keys 1..5, missing-cost message, save round trip.
@@ -244,8 +241,7 @@ func _test_quick_hotbar() -> void:
 	check(p.recent_buildings.is_empty(), "a save without the field loads with an empty hotbar")
 	await _test_hotbar_clicks(main.hud.hotbar, p, messages)
 	await _test_dock_ctrl_digits(p)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Real left clicks, routed by the viewport to the hotbar, on an affordable and an unaffordable slot.
@@ -422,8 +418,7 @@ func _test_build_bar() -> void:
 	var bad := _dock_overlaps(main, views)
 	check(before and during and after and bad.is_empty(),
 		"the open bar hides the bag bar and hotbar, clears the other HUD, slots stay 40 px or more (%s %s %s %s)" % [before, during, after, bad])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #1010: the bar stays while placing from it, digits and clicks switch, cancel returns; hotbar placing just ends.
@@ -455,8 +450,7 @@ func _test_bar_placing() -> void:
 	var ended := p.build_state == Player.BuildState.NONE
 	check(clicked and by_digit and by_click and back and from_hotbar and ended,
 		"placing from the bar keeps it and cancel returns to it; hotbar placing just ends (%s %s %s %s %s %s)" % [clicked, by_digit, by_click, back, from_hotbar, ended])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #1010: Paint is the last group, reached with next, its swatches moved over with right and picked with use.
@@ -473,8 +467,7 @@ func _test_bar_paint() -> void:
 	await _tap_key(KEY_SPACE)
 	check(on_paint and p.build_state == Player.BuildState.PAINTING and p.paint_color == String(ModelLoader.PAINT_PALETTE[1]["hex"]) and menu.visible,
 		"Paint is the last group and picking its second swatch starts painting (%s %d '%s')" % [on_paint, p.build_state, p.paint_color])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #1177: the open bar works its building list out when something changes, not on every frame.
@@ -514,8 +507,7 @@ func _test_bar_reads_on_change() -> void:
 	await get_tree().create_timer(0.2).timeout
 	var paid: bool = not BuildMenu.is_dimmed(crate.call()) and menu._now().card.costs[0].ok
 	check(short and paid, "picked-up rock shows on the crate's card and icon within 0.2 s (%s %s)" % [short, paid])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _click_bar(menu: BuildMenu, slot: int) -> void:
@@ -686,8 +678,7 @@ func _test_drag_undo() -> void:
 	p.close_build()
 	check(not InputMap.action_get_events("p1_undo").is_empty(), tag + "undo is bound")
 	check(main.hud.help_text().contains("Undo"), tag + "the help text mentions undo")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_build_ghost_cost() -> void:

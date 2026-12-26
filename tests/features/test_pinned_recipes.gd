@@ -79,8 +79,7 @@ func _test_raw_needs_and_held_counts() -> void:
 		"regolith sums player bag (2) + crate storage (3) = 5/4 met")
 	check(int(by_id["copper_ore"].have) == 0 and int(by_id["copper_ore"].need) == 2 and not bool(by_id["copper_ore"].met),
 		"copper_ore 0/2 is marked unmet")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_recipe_book_pin_button() -> void:
@@ -152,8 +151,7 @@ func _test_hud_non_overlap_1600x900() -> void:
 		"pinned checklist (%s) does not overlap alert strip (%s)" % [p_rect, alert_rect])
 
 	vp.size = orig_size
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _find_button_with_prefix(node: Node, prefix: String) -> Button:

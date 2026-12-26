@@ -31,7 +31,7 @@ func _test_spire_from_the_start() -> void:
 	var asked := spire.link_text()
 	spire.repaired = true
 	check(asked == "" and spire.link_text() == Building.NO_LINK_TEXT, "it asks for a power link only once its base is repaired")
-	await _leave(main)
+	await _free_run(main)
 
 
 ## The step that used to build the spire repairs its base, for the same price.
@@ -53,7 +53,7 @@ func _test_spire_base_repair() -> void:
 	spire.interact(p)
 	check(spire.repaired and cost.keys().all(func(item: String) -> bool: return p.inventory.count(item) == 0) and spire.wants() == SignalSpire.NEEDS
 		and main.goals.progress_of(goal) == 1, "the build cost repairs it, which ticks the goal, and then it asks for all its parts")
-	await _leave(main)
+	await _free_run(main)
 
 
 func _test_spire_hud_line() -> void:
@@ -79,7 +79,7 @@ func _test_spire_hud_line() -> void:
 	drone.global_position = spire.global_position + Vector2(0, -30)  # where it hovers to unload
 	drone._deliver(0.1)
 	check(overlay.spire_text() == "Signal: 5/33 parts" and drone.cargo == 0, "3 circuits by drone: \"%s\"" % overlay.spire_text())
-	await _leave(main)
+	await _free_run(main)
 
 
 func _test_spire_looks() -> void:
@@ -99,7 +99,7 @@ func _test_spire_looks() -> void:
 	check(not broken.is_empty() and broken != looks[0] and looks.size() == 34 and grows,
 		"the spire looks broken at first, whole at the base once repaired, and bigger with each of the 33 parts (%d to %d pieces)"
 		% [looks[0].size(), looks[-1].size()])
-	await _leave(main)
+	await _free_run(main)
 
 
 func _test_spire_charges_and_sends() -> void:
@@ -120,7 +120,7 @@ func _test_spire_charges_and_sends() -> void:
 	spire._tick(half_time)
 	check(half == "Signal: 33/33 parts, charging 50%" and spire.signal_sent and world.colony.signal_sent and main.hud.goal_overlay.spire_text() == "",
 		"a full charge sends the signal (halfway: \"%s\")" % half)
-	await _leave(main)
+	await _free_run(main)
 
 
 func _test_spire_save_load() -> void:
@@ -133,16 +133,16 @@ func _test_spire_save_load() -> void:
 		spire.deliver(item, HALF_FILLED[item])
 	var cell := spire.cell
 	var filled: Dictionary = main.save_data()
-	await _leave(main)
+	await _free_run(main)
 
 	main = await _loaded_run(fresh)
 	check(not _spire(main).repaired and _spire(main).cell == cell, "a broken spire is still broken after loading")
-	await _leave(main)
+	await _free_run(main)
 	main = await _loaded_run(filled)
 	spire = _spire(main)
 	check(spire.repaired and spire.delivered == HALF_FILLED and spire.cell == cell and main.hud.goal_overlay.spire_text() == "Signal: 14/33 parts",
 		"14 parts are still in after loading (\"%s\")" % main.hud.goal_overlay.spire_text())
-	await _leave(main)
+	await _free_run(main)
 
 
 ## Saves from before #854: their spire record has no `repaired`, or there is no spire at all.
@@ -151,19 +151,19 @@ func _test_spire_old_saves() -> void:
 	var main := await _fresh_run()
 	var data: Dictionary = main.save_data()
 	var count: int = main.world.buildings.size()
-	await _leave(main)
+	await _free_run(main)
 
 	main = await _loaded_run(_with_spire(data, {}))
 	var spire := _spire(main)
 	check(spire != null and not spire.repaired and main.world.buildings.size() == count and main.hud.goal_overlay.spire_text() == "Signal: 0/33 parts",
 		"a save with no spire gets the broken one")
-	await _leave(main)
+	await _free_run(main)
 
 	main = await _loaded_run(_with_spire(data, {"delivered": HALF_FILLED, "charge": 0.0, "signal_sent": false}))
 	spire = _spire(main)
 	check(spire.repaired and spire.delivered == HALF_FILLED and main.hud.goal_overlay.spire_text() == "Signal: 14/33 parts",
 		"a half-filled spire keeps its 14 parts")
-	await _leave(main)
+	await _free_run(main)
 
 	var sent := {"delivered": SignalSpire.NEEDS, "charge": SignalSpire.CHARGE_DAYS * GameClock.DAY_LENGTH, "signal_sent": true}
 	var sent_data := _with_spire(data, sent)
@@ -172,7 +172,7 @@ func _test_spire_old_saves() -> void:
 	spire = _spire(main)
 	check(spire.signal_sent and spire.is_full() and main.world.colony.signal_sent and main.hud.goal_overlay.spire_text() == "",
 		"a sent signal is still sent")
-	await _leave(main)
+	await _free_run(main)
 
 	var demolished := _with_spire(data, {})
 	demolished.world.colony.signal_sent = true
@@ -180,7 +180,7 @@ func _test_spire_old_saves() -> void:
 	spire = _spire(main)
 	check(spire != null and spire.repaired and spire.is_full() and spire.signal_sent and main.hud.goal_overlay.spire_text() == "",
 		"a sent signal whose spire was demolished loads with a sent spire (\"%s\")" % main.hud.goal_overlay.spire_text())
-	await _leave(main)
+	await _free_run(main)
 
 
 ## `data` as an older version wrote it: its spire holds only `fields`, or is missing when there are none.
@@ -202,11 +202,6 @@ func _spire(main: Node) -> SignalSpire:
 func _loaded_run(data: Dictionary) -> Node:
 	GameSession.pending_load = JSON.parse_string(JSON.stringify(data))
 	return await _fresh_run()
-
-
-func _leave(main: Node) -> void:
-	main.queue_free()
-	await get_tree().process_frame
 
 
 ## The meshes of `model` that show.
@@ -348,5 +343,4 @@ func _test_after_spire() -> void:
 	drone._deliver(0.1)
 	check(not got.is_empty() and got[0][1] == 5, "fresh output hauled from a machine does")
 	GameClock.elapsed = 0.0
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

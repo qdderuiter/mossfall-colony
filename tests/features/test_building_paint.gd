@@ -182,5 +182,4 @@ func _test_shift_paint_save_and_undo() -> void:
 		and said.has("Power cable can't be painted"),
 		"a power cable is not offered for painting: click and Shift+click say so and leave it unpainted")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

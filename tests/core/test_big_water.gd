@@ -26,13 +26,11 @@ func _test_old_save() -> void:
 	var seed_value: int = main.world.gen.seed_value
 	var world: Dictionary = main.world.snapshot()
 	check(main.world.gen.version == WorldGen.VERSION and int(world.gen_version) == WorldGen.VERSION, "a new run uses the newest generator and its save says so")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	world.erase("gen_version")
 	GameSession.pending_load = {"world": world}
 	main = await _fresh_run(["world", "players", "goals"])
 	var old := WorldGen.new().generate(seed_value, main.world.gen.map_size, 1.0, WorldGen.FIRST_VERSION)
 	check(main.world.gen.regions == old.regions and int(main.world.snapshot().gen_version) == WorldGen.FIRST_VERSION,
 		"a save without a generator number loads on its old map and keeps it when saved again")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

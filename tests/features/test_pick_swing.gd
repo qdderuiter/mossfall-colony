@@ -81,5 +81,4 @@ func _test_strike_lands_with_the_resource() -> void:
 	check(phases.size() >= 2 and phases.all(func(at: float) -> bool: return absf(at - PickSwing.IMPACT) <= frame),
 		"mining iron in the game grants each ore as the pick strikes %s" % [phases])
 	GameClock.set_speed_index(0)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

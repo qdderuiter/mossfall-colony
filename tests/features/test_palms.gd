@@ -23,13 +23,11 @@ func run() -> bool:
 		_test_tree_rules(main, s)
 		_test_framing_wood(main, s)
 		_test_after_framing(main, s)
-		main.queue_free()
-		await get_tree().process_frame
+		await _free_run(main)
 		main = await _boot_old(s)
 		_test_old_scenery(main, s)
 		_test_clear_colony(main, s)
-		main.queue_free()
-		await get_tree().process_frame
+		await _free_run(main)
 	await _test_poi_clear()
 	return true
 
@@ -66,8 +64,7 @@ func _test_poi_clear() -> void:
 					if _in_clearance(palm, site):
 						var key := "seed %d, generator %d" % [s, main.world.gen.version]
 						hiding[key] = int(hiding.get(key, 0)) + 1
-			main.queue_free()
-			await get_tree().process_frame
+			await _free_run(main)
 	check(sites > 0 and hiding.is_empty(),
 		"seeds %s, new and old worlds: no framing palm on, beside or in front of any of the %d points of interest (%s)" % [POI_SEEDS, sites, hiding])
 

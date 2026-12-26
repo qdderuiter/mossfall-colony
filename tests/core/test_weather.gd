@@ -79,8 +79,7 @@ func _test_sky_events() -> void:
 		"an old save loads unchanged and keeps its storm days (%s)" % [storm_days])
 	GameClock.elapsed = 0.0
 	_clear_test_saves()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The first dust storm waits for three goals (#932): one check per acceptance bullet.
@@ -177,8 +176,7 @@ func _test_first_storm() -> void:
 	Weather.called = calls_before.duplicate()
 	GameClock.elapsed = 0.0
 	_clear_test_saves()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _storm_days() -> Array:
@@ -382,5 +380,4 @@ func _test_weather() -> void:
 	world.restore(old)
 	check(world.weather_seen.is_empty() and world.buildings.size() == parsed.buildings.size(), "a version 2 save without weather still loads")
 	check(solar != null and battery != null, "weather test buildings were placed")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

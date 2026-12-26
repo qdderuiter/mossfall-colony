@@ -27,8 +27,7 @@ func run() -> bool:
 func _done(main: Node) -> void:
 	Tuning.forget()
 	DirAccess.remove_absolute(FILE)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## What the game reads for each setting, from the script that owns it.
@@ -140,8 +139,7 @@ func _test_tuning_lowered_limits() -> void:
 	bag.sort()
 	var save: Dictionary = JSON.parse_string(JSON.stringify(main.save_data()))
 	var other_count := other.count("iron_ore")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.pending_load = save
 	main = await _fresh_run()
 	var loaded: Building = main.world.building_at(cell)

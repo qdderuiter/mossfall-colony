@@ -124,6 +124,5 @@ func _test_forage() -> void:
 	saved.erase("forage")
 	world.restore(saved)
 	check(world.forage.can_pick(spot) and view.shows_ripe(spot), "an old save loads with fresh plants")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(1)

@@ -119,8 +119,7 @@ func _test_power_poles() -> void:
 	check(grid.legacy_shared_grid and lone.power_ratio() > 0.0 and lone.link_text() == "", "an old save loads with legacy_shared_grid and its machines still run")
 	world.place_building("power_pole", at.call(12, 4))
 	check(not grid.legacy_shared_grid and lone.power_ratio() == 0.0, "placing the first pole clears legacy_shared_grid")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #861: power from a generator travels only by cable (or pole).
@@ -160,8 +159,7 @@ func _test_cables_required() -> void:
 		"solar panels and wind turbines go anywhere they fit, to be cabled afterwards")
 	check(grid.preview("drone_hub", at.call(12, 12), 0).hint == "No power: run a cable to it from a generator or the crash pod",
 		"a structure with nothing to connect to says what to do")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #525: a network asks only the members that can make, draw or store power, so none may be missed.
@@ -204,8 +202,7 @@ func _test_sums_count_every_building() -> void:
 	check(used > 0.0 and is_equal_approx(world.power.demand, used), "demand counts everything that draws power (%.1f of %.1f)" % [world.power.demand, used])
 	check(held > 0.0 and is_equal_approx(world.power.capacity, held), "capacity counts every battery (%.0f of %.0f)" % [world.power.capacity, held])
 	check(consumers == world.power.net_of(pod).consumers, "every running consumer is counted (%d)" % consumers)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The networks are found by looking round each building (#525). They must be the ones `connects` gives when it is asked
@@ -246,8 +243,7 @@ func _test_networks_follow_connects() -> void:
 			wrong += 1
 	check(expected > SCATTER_MIN_NETS and world.power.nets.size() == expected and wrong == 0,
 		"%d scattered buildings form the %d networks `connects` gives (%d wrong)" % [world.buildings.size(), expected, wrong])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #860: spare power charges the spire up to twice as fast.
@@ -320,5 +316,4 @@ func _test_spare_power_charges_spire() -> void:
 	var loaded := world.find_building("signal_spire") as SignalSpire
 	check(is_equal_approx(client_speed, host_speed) and is_equal_approx(client_gain, host_speed * BOOST_STEP) and is_equal_approx(loaded.charge, saved_charge),
 		"a co-op client charges at the host's speed (%.2f, %.2f) and a save keeps the charge" % [client_speed, host_speed])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

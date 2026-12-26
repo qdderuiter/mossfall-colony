@@ -148,8 +148,7 @@ func _test_fauna() -> void:
 	_test_fauna_interrupted(world, p)
 
 	GameClock.set_speed_index(1)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A step that was under way when something interrupted the walk.

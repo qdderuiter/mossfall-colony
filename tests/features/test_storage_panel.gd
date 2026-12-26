@@ -12,17 +12,8 @@ var _crate: StorageScreen.CRATE
 
 func run() -> bool:
 	print("Storage panel")
-	_main = await _fresh_run()
+	await _start_panel_run()
 	ControlHints.pad_in_use = false  # an earlier area's pad presses would turn the key caps into button names
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
 	_crate = _place("crate") as StorageScreen.CRATE
 	GameClock.set_speed_index(1)
 	await _test_opens()
@@ -36,8 +27,7 @@ func run() -> bool:
 	await _test_pod_panel()
 	await _test_inputs()
 	await _test_keys_and_pause()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

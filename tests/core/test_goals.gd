@@ -44,8 +44,7 @@ func _test_goals_checked_when_reached() -> void:
 	tracker._on_made("iron_plate", 1)
 	check(tracker.refreshes == 1, "plates nobody counts any more check nothing")
 	tracker.queue_free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #929: chapter 5 asks for one granted wish, and its hint says whose.
@@ -77,8 +76,7 @@ func _test_first_wish() -> void:
 	check(goal.chapter == 5 and not Goals.is_optional(goal) and goal.title == "Do something a settler asked for"
 		and named.begins_with("%s asks for a bench by the door. " % second.settler_name) and same_in_any_order and open and tracker.is_done("first_wish"),
 		"the required chapter 5 goal ticks on a granted wish, and its hint names the settler and the wish (%s)" % named)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #929: a save that already granted a wish (the "Wishmaker" medal) has done the goal.
@@ -90,8 +88,7 @@ func _test_wishmaker_save() -> void:
 	tracker.from_save({"medals_done": {"first_wish": 2.5}})
 	check(Medals.row("first_wish").name == "Wishmaker" and not without and tracker.is_done("first_wish") and tracker.day_done("first_wish") == 2,
 		"a save with the Wishmaker medal gets the goal ticked on load")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #927: a colony in chapter 7 stays there when a goal it has never done turns up in chapter 2.
@@ -127,8 +124,7 @@ func _test_chapters_stay_finished() -> void:
 	check(tracker.current_chapter() == 6 and not tracker.chapters_closed.has("6"), "a chapter an old save had not finished stays open")
 	tracker.from_save({})
 	check(tracker.chapters_closed.is_empty(), "an empty log has no finished chapters")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #928: goals that wait for random weather or a calendar day never hold a chapter back. One check per acceptance bullet.
@@ -161,8 +157,7 @@ func _test_waiting_goals_are_optional() -> void:
 		and _required(7) == ["six_settlers"] and _required(8) == ["raise_lodge"],
 		"the plate stockpile goal is gone, a save that finished it loads, and chapters 7 and 8 still require 6 settlers and a Lodge")
 	check(_required(3) == ["build_solar", "build_battery", "night_power", "storm_survived"], "surviving a dust storm stays required")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #931: cabling the smelter is its own step of chapter 1.
@@ -187,8 +182,7 @@ func _test_cable_goal() -> void:
 	var wire_hint: String = Goals.row("wire_smelter").hint
 	check(not smelter_hint.to_lower().contains("cable") and wire_hint.contains("Power cable") and wire_hint.contains("crash pod"),
 		"the cable is explained by the cable goal's hint, no longer by the smelter's")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #1178: the first goals say what the ore and the wood are for, with the real costs.
@@ -321,8 +315,7 @@ func _test_hands_off() -> void:
 	check(missed.is_empty() and kept == 5 and world.building_at(smelter.cell) == null and (goal.hint as String).contains("by hand sets the count back to 0"),
 		"loading or emptying a drill or machine by hand, by any player, resets the count, and the hint says so (missed: %s, kept %d)" % [missed, kept])
 	requests.free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A drone of `hub` puts down `count` of `item`, picked up at `source`, in `dest`.
@@ -521,6 +514,5 @@ func _test_goals() -> void:
 	p._unhandled_input(lkey)
 	p._unhandled_input(lkey)
 	check(not p.log_open, "L again closes the colony log")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()

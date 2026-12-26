@@ -17,8 +17,7 @@ func run() -> bool:
 	_test_faced_or_open_drill_gets_no_badge(main)
 	_test_cost_goes_under_the_deposit(main)
 	await _test_no_overlap_with_hud_strips(main)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	return true
 
 

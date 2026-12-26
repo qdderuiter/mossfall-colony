@@ -12,16 +12,7 @@ var _origin: Vector2i
 
 func run() -> bool:
 	print("Beacon panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	_origin = _open_block(_world, POLE_BLOCK, 8)
 	check(_origin.x >= 0, "beacon panel: found open ground for the beacons")
 	if _origin.x >= 0:
@@ -33,8 +24,7 @@ func run() -> bool:
 		await _test_only_beacon()
 		await _test_rename()
 		await _test_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

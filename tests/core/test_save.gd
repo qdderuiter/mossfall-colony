@@ -119,8 +119,7 @@ func _test_save() -> void:
 		and (world.find_building("habitat") as Habitat).residents.size() == 1 and world.colony.settlers[0].at_home, "the settler comes back asleep in its habitat, still hungry")
 	check(Characters.settler_model(world.colony.settlers[0].settler_name) == appearance, "settler species survives JSON round-trip")
 	check(world.colony.settlers[0].suit_color.to_html(false) == Characters.SETTLER_TINTS[0].suit.to_html(false), "the settler keeps its tint (8-bit)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## A save with a format field reads back as written; one without it (older build) reads as layout 1.
@@ -229,8 +228,7 @@ func _test_save_deposits() -> void:
 	var snap := world.snapshot()
 	var parsed = JSON.parse_string(JSON.stringify(snap))
 	check(parsed.version == World.SAVE_VERSION and parsed.deposits.size() == 2, "snapshot lists the two changed deposits")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	var fresh := await _fresh_run()
 	var w2: World = fresh.world
 	check(not w2.deposit_at(emptied).is_empty(), "a fresh world still has the deposit that was used up")
@@ -283,8 +281,7 @@ func _test_world_parts() -> void:
 		return fields[i] != world.part(PART_KEYS[i]) or fields[i].get_script().WORLD_PART.key != PART_KEYS[i])
 	check(fields.size() == PART_KEYS.size() and wrong.is_empty(),
 		"each of the %d typed fields is the instance its row saves (wrong: %s)" % [fields.size(), wrong])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_stub_world_parts() -> void:
@@ -308,8 +305,7 @@ func _test_stub_world_parts() -> void:
 		"loading %d buildings: a part before them sees %d, one after them %d" \
 		% [saved, early.buildings_at_load, late.buildings_at_load])
 	World.part_roots = own_roots
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## `build` sets the parts up by their rows (#1052). It gets the frames of a loading screen here, so that `_fill_map`
@@ -384,5 +380,4 @@ func _test_part_tick() -> void:
 	check("_tick_parts" in body and "haul" in names and named.is_empty(),
 		"_process names none of the %d parts that have a tick in their row (named: %s)" % [ticking.size(), named])
 	World.part_roots = own_roots
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

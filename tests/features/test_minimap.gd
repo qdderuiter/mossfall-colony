@@ -107,8 +107,7 @@ func _test_corner_minimap() -> void:
 	check(delta_ms <= 0.5, "minimap frame cost delta <= 0.5 ms (on %.3f ms, off %.3f ms, delta %.3f ms)" % [on_ms, off_ms, delta_ms])
 
 	await _test_minimap_base(world, mm)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Terrain and building dots are drawn again only after a building was placed or removed (#525).
@@ -176,8 +175,7 @@ func _test_world_map() -> void:
 	hud._unhandled_input(esc_ev)
 	check(not wm.is_open and not GameSession.map_open and not main.pause_menu.is_open, "Esc closes WorldMap, unlocks movement, and does not open PauseMenu")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Saved world map pins (#373): up to 12 pins, 6 icons, rename, delete, SaveSystem round trip, legacy save.
@@ -237,8 +235,7 @@ func _test_world_map_pins() -> void:
 	wm.close()
 	check(not GameSession.typing, "closing WorldMap leaves GameSession.typing false")
 	_clear_test_saves()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Click-to-centre (#374): minimap click, pin click, WorldMap click/drag, and return-to-follow on move.
@@ -360,5 +357,4 @@ func _test_minimap_camera_jump() -> void:
 	check(wm_jumped.size() == 2 and wm_jumped[1] == empty_cell, "clicking WorldMap canvas jumps camera to clicked cell")
 
 	wm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

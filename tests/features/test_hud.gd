@@ -23,8 +23,7 @@ func run() -> bool:
 	_test_panel_actions(main)
 	await _test_card_leaves_cancel_to_player(main)
 	_test_panel_per_player(main)  # last: it leaves a second player on this HUD
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	InputMap.erase_action(STUB_ACTION)
 	await _test_log_column()
 	await _test_goal_line()
@@ -381,8 +380,7 @@ func _test_log_column() -> void:
 	chip.pressed.emit()
 	check(hidden_before and chip.visible and chip.tooltip_text == "Morning fog approaching" and chip.text == "☁" and hud.event_dialog.is_open,
 		"the chip still hides until an event, shows its icon and title, and reopens it on click")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #988: the goal is one line in the top left and the status stands on the minimap. One check per acceptance bullet.
@@ -480,8 +478,7 @@ func _test_goal_line() -> void:
 	check(still_covered.is_empty() and overlay.self_modulate.a == 1.0,
 		"the line hides and its notice waits under the recipe book, world map, stats panel and help screen (%s)" % [still_covered])
 	overlay.toasts.clear()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## What breaks the #988 layout on a `view` with the goal line `open` or folded: every HUD corner at its largest.
@@ -910,8 +907,7 @@ func _test_beacons() -> void:
 	for i in 6:
 		world.place_building("beacon", block + Vector2i(2 + i, 6))
 	check(Beacon.all(world).size() == 8 and world.placement_error("beacon", block + Vector2i(10, 6)) == "Only 8 of these can stand", "no more than 8 beacons")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()
 
 
@@ -1418,8 +1414,7 @@ func _test_online_own_colonist() -> void:
 	_press_key(KEY_L)
 	check(opened and closed and paused and by_key and not p2.log_open,
 		"a client closes the log it opened with Esc or L, and Esc then opens the pause menu")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _press_key(code: Key) -> void:

@@ -26,8 +26,7 @@ func _test_rules_line() -> void:
 	GameSession.set_rules({"id": "cozy", "storm_frequency": 0.3, "map_size": 128})
 	var main := await _fresh_run(["world", "players", "goals"])
 	SaveSystem.write(1, {"world": main.world.snapshot()})
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)  # only the save still knows the choice
 	GameSession.pending_load = SaveSystem.read(1)
 	main = await _fresh_run()
@@ -37,8 +36,7 @@ func _test_rules_line() -> void:
 	check(line != null and line.is_visible_in_tree() and text == "COZY  ·  RES 1.5x  ·  STORMS 0.3x  ·  MAP SMALLEST",
 		"the chosen rules are saved with the world and shown on the pause menu (\"%s\")" % text)
 	main.pause_menu.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 	SaveSystem.delete(1)
 
@@ -227,8 +225,7 @@ func _test_pause_menu() -> void:
 	pm._unhandled_input(esc)
 	check(pm.is_open and pm._page == "main", "Esc in the slot list steps back to the main page")
 	pm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 
@@ -249,8 +246,7 @@ func _test_esc_on_postcard() -> void:
 	await _send_key_tap(KEY_ESCAPE)
 	check(pm.is_open, "a second Esc opens the pause menu")
 	pm.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 
@@ -312,8 +308,7 @@ func _test_pause_banner() -> void:
 	await get_tree().process_frame
 	check(GameClock.speed_index == 0 and GameClock.pause_reason == "" and not hud.pause_banner.visible, "dismissing event dialog opened during manual pause keeps game paused without stale banner")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 
@@ -380,8 +375,7 @@ func _test_speed_keys() -> void:
 	await _send_key_tap(KEY_3, true)
 	check(GameClock.speed_index == 3 and p.build_state == Player.BuildState.MENU, "Ctrl+3 sets 3x with the build dock open")
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)
 
 

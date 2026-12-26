@@ -10,16 +10,7 @@ var _spot: Vector2i
 
 func run() -> bool:
 	print("Drill panel")
-	_main = await _fresh_run()
-	_world = _main.world
-	_player = _main.get_node("Logic/Objects/Player1")
-	_panel = _player.building_panel
-	_main.coop.pads.assign([PAD])
-	_main.coop.devices.erase(1)
-	_main.coop.adopt(_player)
-	_player.message.connect(func(text: String) -> void: _said.append(text))
-	for item: String in Items.ITEMS:
-		_world.note_item(item)
+	await _start_panel_run()
 	_world.power.legacy_shared_grid = true  # everything is linked
 	for i in 3:
 		_place("solar")
@@ -32,8 +23,7 @@ func run() -> bool:
 	await _test_drill_page()
 	await _test_upgrade()
 	await _test_drill_inputs()
-	_main.queue_free()
-	await get_tree().process_frame
+	await _free_run(_main)
 	return true
 
 

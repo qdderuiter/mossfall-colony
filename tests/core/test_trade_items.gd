@@ -19,8 +19,7 @@ func run() -> bool:
 	_test_one_item_a_visit(world)
 	_test_chart(world, player)
 	_test_saved(world, player)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.elapsed = elapsed_before
 	_clear_test_saves()  # the day jumps autosaved, which the menu tests must not see
 	return true

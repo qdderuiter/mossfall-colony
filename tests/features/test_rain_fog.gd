@@ -29,8 +29,7 @@ func _test_rain_and_fog() -> void:
 	var main := await _fresh_run(["world", "players", "goals"])
 	for id: String in ids:
 		first_run[id] = _event_days(Weather.world_seed, id)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	main = await _fresh_run()
 	for id: String in ids:
 		check(not first_run[id].is_empty() and _event_days(Weather.world_seed, id) == first_run[id],
@@ -140,5 +139,4 @@ func _test_rain_and_fog() -> void:
 	var count := world.buildings.size()
 	world.restore(old)
 	check(world.weather_seen.is_empty() and world.buildings.size() == count, "an old save without weather loads")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

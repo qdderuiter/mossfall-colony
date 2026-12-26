@@ -141,6 +141,5 @@ func _test_paused_world() -> void:
 	await get_tree().process_frame
 	check(main.camera.zoom > zoom, "the camera still zooms while paused")
 	main.pause_menu.close()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameClock.set_speed_index(0)

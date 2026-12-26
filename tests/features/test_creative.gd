@@ -68,8 +68,7 @@ func _test_creative_mode() -> void:
 	check(not tip_text.contains("dim solar") and not plot_text.contains("pause"),
 		"Creative: neither the storm tip nor the garden plot claims storm harm (%s | %s)" % [tip_text, plot_text])
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 
 
@@ -153,8 +152,7 @@ func _test_creative_tools() -> void:
 	GameSession.set_rules(saved.get("rules", {}))
 	check(GameRules.is_creative(GameSession.rules) and not GameRules.has_goal_rewards(GameSession.rules),
 		"Creative tools: the save is marked Creative, so goal rewards stay off")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 	GameSession.apply_preset(GameRules.DEFAULT_PRESET)
 	main = await _fresh_run()
@@ -166,5 +164,4 @@ func _test_creative_tools() -> void:
 	check(not panel.is_open and not panel.spawn_item("circuit", 1) and not panel.set_time(12.0) and not panel.reveal_map()
 		and bag.count("circuit") == 0 and GameClock.elapsed == before,
 		"Creative tools: a Standard save has no panel and no tools")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

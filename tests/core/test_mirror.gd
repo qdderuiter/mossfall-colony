@@ -48,8 +48,7 @@ func _test_frozen_colony() -> void:
 		and settler.global_position == settler_position and world.fauna.position_of(animal) == animal_position,
 		"mirror keeps a drill, smelter, hub, settler and animal unchanged for 60 s of frames except elapsed")
 	sim.free()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_mining_and_saves() -> void:
@@ -90,8 +89,7 @@ func _test_mining_and_saves() -> void:
 		and main.stats.to_save() == stats_before and main.stats._made_now == made_before \
 		and main.stats._used_now == used_before and FileAccess.get_file_as_string(path) == saved,
 		"mirror mining updates map and views without counts, and dawn, F5 and quit do not save")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _test_collisions() -> void:
@@ -117,5 +115,4 @@ func _test_collisions() -> void:
 	query.position = world.center_of(Vector2i.ZERO)
 	var water_hit := not space.intersect_point(query).is_empty()
 	check(building_hit and deposit_hit and water_hit, "buildings, deposits and water still collide in mirror mode")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)

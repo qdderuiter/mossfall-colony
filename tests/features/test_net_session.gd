@@ -541,8 +541,7 @@ func _free_tcp_port() -> int:
 
 func _end_run(main: Node) -> void:
 	_kill_clients()
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _hash_of(world_seed: int) -> String:

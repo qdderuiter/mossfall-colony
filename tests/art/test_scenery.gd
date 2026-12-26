@@ -48,8 +48,7 @@ func _test_terrain_shader() -> void:
 		var texel := Vector2i(posmod(point.x, GroundNoise.SIZE), posmod(point.y, GroundNoise.SIZE))
 		var baked := roundi(noise.get_pixelv(texel).r * 255.0)
 		check(baked == GROUND_HASHES[point], "baked ground noise at %s is the shader's hash (%d)" % [point, baked])
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The materials a mesh or batch is drawn with, without the alpha-blended ones (those are drawn after all opaque ones).
@@ -87,8 +86,7 @@ func _test_colony_capture() -> void:
 	check(counts.get("drone_hub", 0) == 1, "colony layout places the drone hub")
 	var silo: Building = main.world.find_building("silo")
 	check(silo != null and player.global_position.x < silo.global_position.x, "the player stands left of the silo")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The shared colony yard: soil under and between buildings, none on water, identical after rebuild, remove, load.
@@ -142,8 +140,7 @@ func _test_colony_yard() -> void:
 				if world.gen.in_bounds(c) and world.gen.is_water(c) and yard.soil_at(c) > 0.0:
 					painted_water += 1
 	check(painted_water == 0, "no soil on water cells")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Building must not stall a frame (#525): the soil textures are joined on another thread. The old soil shows until then,
@@ -256,8 +253,7 @@ func _test_meadow_scatter() -> void:
 		for m: MultiMeshInstance3D in chunk:
 			unshadowed = unshadowed and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	check(unshadowed, "no meadow plant casts a shadow (#498)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Deposits are lit glTF models grounded on the terrain; mining, covering and restoring leave no residue.
@@ -346,8 +342,7 @@ func _test_player_visibility() -> void:
 			with_overlay += 1
 	check(with_overlay > 0, "the player model has the see-through outline overlay")
 	check(StopgapViews.XRAY_SHADER.code.contains("hint_depth_texture"), "outline shader reads the depth texture")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #107: small stones and wildflowers along the yard rim and grass patch borders.
@@ -440,8 +435,7 @@ func _test_edge_cover() -> void:
 			if m.name.ends_with("_blossom"):
 				blossoms_unshadowed = blossoms_unshadowed and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	check(blossoms_unshadowed, "edge blossoms cast no shadow (#498)")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 func _near_any(c: Vector2i, spots: Array[Vector2i], r: int) -> bool:
@@ -502,8 +496,7 @@ func _test_yard_trails() -> void:
 				near = true
 		far += 0 if near else 1
 	check(far > 0, "trails run out past the packed yard")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #359: meadow cluster density bounds, intra-cell hash spread, and tightened colony yard/stone sizing.
@@ -551,8 +544,7 @@ func _test_meadow_and_yard_bounds() -> void:
 			var by := int(scatter._hash01(sample_cell, k + 1) * 16.0)
 			unique_buckets[Vector2i(bx, by)] = true
 		check(unique_buckets.size() >= 7, "seed %d scatter hash spreads plants across the cell (%d/10 buckets)" % [s, unique_buckets.size()])
-		main.queue_free()
-		await get_tree().process_frame
+		await _free_run(main)
 
 
 ## #360: highlands use clustered jittered pebbles and sparse flora with keep-out and determinism.
@@ -620,8 +612,7 @@ func _test_highlands_scatter() -> void:
 			"placing a building clears surrounding highland scatter")
 		world.remove_building(build_spot)
 		check(scatter.highland_hash() == h0, "removing the building restores highland scatter exactly")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #337: reeds, cattails and lily pads along the coast, without touching what can be walked on.
@@ -690,8 +681,7 @@ func _test_shore_scatter() -> void:
 	world.remove_building(spot)
 	check(crate != null and near == 0 and hash(scatter.items()) == hash(items),
 		"a building on the shore clears the plants beside it (%d left) and removing it brings them back" % near)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## #955: no plant grows on or beside a vent, and a map without vents keeps every plant.
@@ -741,8 +731,7 @@ func _test_plants_off_vents() -> void:
 	world.vents.from_save(null)
 	check(hash(shore.items()) == hash(bare_shore) and meadow.planted_cells().size() == bare_meadow.size()
 		and hash(meadow.highland_items()) == hash(bare_highland), "loading a save from before vents brings every plant back")
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## The first of the planted `cells` where a vent fits on open ground, or (-1, -1).

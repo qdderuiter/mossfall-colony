@@ -29,8 +29,7 @@ func _test_streak_chime() -> void:
 	check(on_effects, "the chime follows the effects volume")
 	var held := p.inventory.count("iron_ore")
 	check(held == 11, "a streak of 11 pickups still gives 11 items (%d)" % held)
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 
 
 ## Issue #211 (trimmed deterministic checks): chime pitch rules, chunk lifetime/pooling,
@@ -109,6 +108,5 @@ func _test_mining_juice() -> void:
 	check(juice.floating_count() == 0, tag + "Floating numbers off suppresses new labels")
 	GameSettings.floating_numbers = true
 
-	main.queue_free()
-	await get_tree().process_frame
+	await _free_run(main)
 	_clear_test_saves()
