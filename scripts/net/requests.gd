@@ -9,8 +9,8 @@ extends Node
 enum Act { ACCEPT_VISITOR, WAIT_VISITOR, AUTO_JOBS, JOB, ROUTE, RENAME_SETTLER, MOVE_STACK, SORT_BAG, EQUIP, HOTBAR,
 	CLAIM_TASK, CLAIM_GIFT, IDENTITY, PLACE, PRESS, RECIPE, PAUSE, KEYS, PLACE_ROW, DEMOLISH, UNDO, PAINT, QUICK_STACK,
 	QUEUE, CLEAR_QUEUE, CRYSTAL, READ_LETTER, DRAG_STACK, NAME_BUILDING, PASTE, TRADE, TAKE, LOAD_STACK,
-	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT }
-enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT }  # what the host has a client open for its player
+	TAKE_ALL, STORE_MATCHING, CRATE_STACK, CRATE_PRIORITY, CRATE_FILTER, CRATE_LABEL, PLANT, TRAVEL }
+enum View { RECIPES, BOARD, MAILBOX, SCAN, NAME, TRADE, STORAGE, DRILL, HUB, GARDEN, HABITAT, BEACON }  # what the host has a client open for its player
 
 const NODE_NAME := "Requests"
 ## How far past BUILD_RANGE a cell may lie: the client's colonist walks ahead of the host's copy (#598), so its screen
@@ -66,6 +66,7 @@ var _handlers := {
 	Act.CRATE_PRIORITY: [_crate_priority, [TYPE_VECTOR2I, TYPE_INT]],
 	Act.CRATE_FILTER: [_crate_filter, [TYPE_VECTOR2I, TYPE_STRING]],
 	Act.CRATE_LABEL: [_crate_label, [TYPE_VECTOR2I, TYPE_STRING]],
+	Act.TRAVEL: [_travel, [TYPE_VECTOR2I, TYPE_VECTOR2I]],
 }
 @onready var _session := get_parent() as NetSession
 
@@ -133,6 +134,8 @@ func watch() -> void:
 	player.settler_card_requested.connect(_show_card.bind(id))
 	player.fish_caught.connect(_show_catch.bind(id))
 	player.screen_requested.connect(_show_view.bind(id))
+	player.travel.arrived.connect(_tell_recharge.bind(player, id))
+	_tell_recharge(player, id)  # a trip made before this side loaded
 
 
 ## Client to host: `act` for the player in slot `index`, which must be the sender's own.
@@ -154,6 +157,14 @@ func told(text: String) -> void:
 	var player := _own_player()
 	if player != null:
 		player.message.emit(text)
+
+
+## Host to client: its player's beacons recharge for `seconds` more.
+@rpc("authority", "call_remote", "reliable")
+func recharging(seconds: float) -> void:
+	var player := _own_player()
+	if player != null:
+		player.travel.cooldown_left = seconds
 
 
 ## Host to client: its hotbar request is fine, `id` is being placed.
@@ -200,6 +211,10 @@ func opened(view: int, cell: Vector2i) -> void:
 		var home := player.world.building_at(cell) as Habitat
 		if home != null:
 			HabitatScreen.open(player, home)
+	elif view == View.BEACON:
+		var beacon := player.world.building_at(cell) as Beacon
+		if beacon != null:
+			BeaconScreen.open(player, beacon)
 	elif view == View.STORAGE:
 		var building := player.world.building_at(cell)
 		if StorageScreen.opens(building):
@@ -251,6 +266,11 @@ func _player_of(peer: int) -> Player:
 func _tell(text: String, peer: int) -> void:
 	if multiplayer.get_peers().has(peer):
 		told.rpc_id(peer, text)
+
+
+func _tell_recharge(player: Player, peer: int) -> void:
+	if multiplayer.get_peers().has(peer):
+		recharging.rpc_id(peer, player.travel.cooldown_left)
 
 
 func _show_view(view: View, cell: Vector2i, peer: int) -> void:
@@ -584,6 +604,16 @@ func _crate_label(player: Player, cell: Vector2i, label: String) -> void:
 	var crate := _usable_storage(player, cell)
 	if crate != null and crate.label_choices().has(label):
 		StorageScreen.set_label(player, crate, label)
+
+
+## From the beacon on `cell` to the one on `to_cell`. BeaconTravel checks power, cells, room and the recharge.
+func _travel(player: Player, cell: Vector2i, to_cell: Vector2i) -> void:
+	if GameClock.is_paused():
+		return
+	var from := _building_in_reach(player, cell) as Beacon
+	var to := player.world.building_at(to_cell) as Beacon
+	if from != null and to != null and from != to:
+		player.message.emit(player.travel.start(player, from, to))
 
 
 ## `index`: which of today's offers. The host checks the reach, the visit and the bag.
