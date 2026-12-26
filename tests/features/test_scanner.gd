@@ -4,7 +4,156 @@ extends "res://tests/test_base.gd"
 
 func run() -> bool:
 	await _test_scanner()
+	await _test_ore_choice()
 	return true
+
+
+## A short real press of `event`: down for two physics ticks, then up.
+func _push(event: InputEvent) -> void:
+	for down: bool in [true, false]:
+		if event is InputEventJoypadMotion:
+			event.axis_value = 1.0 if down else 0.0
+		else:
+			event.set("pressed", down)
+		Input.parse_input_event(event.duplicate())
+		for i in 2:
+			await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+func _tap_key(code: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	await _push(event)
+
+
+func _tap_button(button: JoyButton) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = 0
+	event.button_index = button
+	await _push(event)
+
+
+func _tap_stick(axis: JoyAxis) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = 0
+	event.axis = axis
+	await _push(event)
+
+
+## A click on the middle of `control`, or of its part `at`.
+func _click_on(control: Control, at := Rect2()) -> void:
+	var part := at if at.size != Vector2.ZERO else Rect2(Vector2.ZERO, control.size)
+	_click(control.get_global_transform_with_canvas() * part.get_center())
+	for i in 2:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+
+
+## #1009: the player picks a mineral in the scanner's list and the arrow points to the nearest deposit of it.
+func _test_ore_choice() -> void:
+	print("Scanner ore choice (#1009)")
+	var tag := "ore choice: "
+	GameSession.set_character(1, "kael")
+	var main := await _fresh_run()
+	var world: World = main.world
+	var p: Player = main.get_node("Logic/Objects/Player1")
+	GameClock.set_speed_index(1)
+	p.inventory.clear()
+	p.inventory.add(Scanner.ITEM, 1)
+	world.seen_items.clear()
+	for i in 3:
+		await get_tree().process_frame
+	var picker: OrePicker = main.hud.get_node("OrePicker1")
+	var minerals := OreScreen.minerals_of(world)
+
+	# Keyboard: I opens, WASD and the arrows move, Space chooses and closes; Automatic is no choice.
+	await _tap_key(KEY_I)
+	var opened := p.screen is OreScreen and picker.visible and picker.cells.size() == minerals.size() + 1
+	await _tap_key(KEY_S)
+	await _tap_key(KEY_RIGHT)
+	await _tap_key(KEY_SPACE)
+	var by_keys := p.screen == null and p.scanner.choice == minerals[1]
+	await _tap_key(KEY_I)
+	await _tap_key(KEY_UP)
+	await _tap_key(KEY_SPACE)
+	var back_by_keys := p.screen == null and p.scanner.choice == ""
+	# Mouse: a click on the scanner slot opens, a click on a row chooses, Close keeps the choice.
+	var bar: InventoryBar = main.hud.bars[0]
+	await _click_on(bar, bar.slot_rect(0))
+	var clicked_open := p.screen is OreScreen and picker.visible
+	await _click_on(picker.cells[3])
+	var by_mouse := p.screen == null and p.scanner.choice == minerals[2]
+	await _click_on(bar, bar.slot_rect(0))
+	await _click_on(picker.close_button)
+	var closed_by_button := p.screen == null and p.scanner.choice == minerals[2]
+	await _click_on(bar, bar.slot_rect(0))
+	await _click_on(picker.cells[0])
+	var back_by_mouse := p.scanner.choice == ""
+	# Controller: View opens, the d-pad and the stick move, A chooses, B closes.
+	InputSetup.bind_player(1, [InputSetup.KEYS_LEFT, InputSetup.pad_device(0)])  # no pad is plugged in here
+	await _tap_button(JOY_BUTTON_BACK)
+	var pad_open := p.screen is OreScreen
+	await _tap_button(JOY_BUTTON_DPAD_DOWN)  # minerals[0]
+	await _tap_stick(JOY_AXIS_LEFT_Y)  # minerals[2]
+	await _tap_stick(JOY_AXIS_LEFT_X)  # minerals[3]
+	await _tap_button(JOY_BUTTON_DPAD_LEFT)
+	await _tap_button(JOY_BUTTON_DPAD_RIGHT)
+	await _tap_button(JOY_BUTTON_A)
+	var by_pad: bool = p.screen == null and p.scanner.choice == minerals[3] and not p.log_open and not main.hud.world_map.visible
+	await _tap_button(JOY_BUTTON_BACK)
+	await _tap_button(JOY_BUTTON_B)
+	var b_keeps := p.screen == null and p.scanner.choice == minerals[3]
+	await _tap_button(JOY_BUTTON_BACK)
+	for i in 3:
+		await _tap_button(JOY_BUTTON_DPAD_UP)
+	await _tap_button(JOY_BUTTON_A)
+	var back_by_pad := p.scanner.choice == ""
+	InputSetup.reset_bindings()
+	var steps := {"opened": opened, "keys": by_keys, "keys_back": back_by_keys, "click_open": clicked_open, "mouse": by_mouse,
+		"close": closed_by_button, "mouse_back": back_by_mouse, "pad_open": pad_open, "pad": by_pad, "b": b_keeps, "pad_back": back_by_pad}
+	check(not steps.values().has(false), tag + "keyboard, mouse and controller choose a mineral and go back to no choice %s" % steps)
+
+	# A pulse with a mineral chosen: the arrow takes the nearest deposit of it, however far, and marks it.
+	var origin := world.cell_of(p.global_position)
+	var type := ""
+	var target := Scanner.NO_CELL
+	for mineral: String in minerals:  # the one that lies farthest off
+		var near := Scanner.nearest_of(world, origin, mineral)
+		if target == Scanner.NO_CELL or (near - origin).length_squared() > (target - origin).length_squared():
+			type = mineral
+			target = near
+	var nearest := true
+	for c: Vector2i in world.gen.deposits:
+		if world.gen.deposits[c].type == type:
+			nearest = nearest and (target - origin).length_squared() <= (c - origin).length_squared()
+	p.scanner.choice = type
+	world.prospected.clear()
+	world.prospected[target] = type  # marked long ago: the pulse moves it to the head of the list
+	var said: Array[String] = []
+	p.message.connect(func(text: String) -> void: said.append(text))
+	p.scanner.cooldown_left = 0.0
+	p.trigger_scan()
+	main.hud.deposit_list.refresh()
+	var line := DepositList.mark_text(world, target)
+	var far := (target - origin).length()
+	check(far > Scanner.LENS_RANGE and nearest and p.scanner.arrow_target == target and p.scanner.arrow_time_left > 0.0
+		and world.prospected.get(target, "") == type and DepositList.marked_cells(world)[0] == target
+		and main.hud.deposit_list.lines().has(line) and said.has(line),
+		tag + "after a pulse the arrow points to the nearest %s %d cells off, marked on the map and in the deposit list" % [type, roundi(far)])
+
+	var step: Array = Tutorial.STEPS.filter(func(row: Dictionary) -> bool: return row.id == "scan")
+	var tip: Array = Tips.TIPS.filter(func(row: Dictionary) -> bool: return row.id == "scanner")
+	var step_text := InputSetup.with_keys(str(step[0].text))
+	var tip_text := InputSetup.with_keys(str(tip[0].text))
+	check("Press I to choose one ore" in step_text and "Press I to choose one ore" in tip_text,
+		tag + "the tutorial's scan step and the scanner tip say how to choose an ore (%s / %s)" % [step_text, tip_text])
+
+	main.queue_free()
+	GameSession.character_ids.clear()
+	await get_tree().process_frame
+	_clear_test_saves()
 
 
 ## Scanner pulse (#223): fabricator recipe, exact 30-cell reveal on seed 42, 6 s cooldown, 45-cell focus lens

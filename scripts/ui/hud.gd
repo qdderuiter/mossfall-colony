@@ -1025,7 +1025,7 @@ func _bar_looks() -> Array:
 	var out := []
 	for bar in bars:
 		var p := bar.player
-		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left,
+		out.append([bar.visible, p.accent_color, p.inventory.slots.duplicate(true), p.gear.duplicate(), p.scanner.upgraded, p.scanner.cooldown_left, p.scanner.choice,
 			bar.position, bar.slot_size, bar.rows, bar.columns, _sort_hovered(bar, mouse), _focused_slot(p)])
 	return out
 
@@ -1065,6 +1065,8 @@ func _draw_inventory(bar: InventoryBar, font: Font, mouse: Vector2) -> void:
 		_bar_canvas.draw_texture_rect(icons.icon_for(s.id), icon_at, false)
 		if s.id == Scanner.ITEM:
 			ScannerHud.draw_slot_overlay(_bar_canvas, icon_at.get_center(), p.scanner.upgraded, p.scanner.cooldown_left / Scanner.COOLDOWN)
+			if p.scanner.choice != "":
+				_bar_canvas.draw_texture_rect(icons.icon_for(Items.DEPOSITS[p.scanner.choice].item), ScannerHud.slot_choice_rect(r), false)
 		_bar_canvas.draw_string_outline(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
 			HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 8, 14, 4, Color(0, 0, 0, 0.8))
 		_bar_canvas.draw_string(font, r.position + Vector2(4, r.size.y - 5), str(s.count),
