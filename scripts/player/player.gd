@@ -68,6 +68,7 @@ var paint_color := ""  # active paint swatch hex without '#', or "" to reset to 
 var recent_buildings: Array[String] = []  # building ids placed, newest first, no duplicates
 var payment := BuildPayment.new(self)
 var undo := BuildUndo.new(self)
+var cable := CableLaying.new(self)
 var removal := BuildRemoval.new(self)
 var removal_cell: Vector2i:  # the cell whose removal waits for an answer, NO_CELL when nothing is asked
 	get:
@@ -129,9 +130,6 @@ var _mouse_age := MOUSE_IDLE  # seconds since the mouse last moved
 var _steps: Footsteps
 var _scan_ping: ScannerPing
 var _stroke_open := false  # a drag-place stroke is going on (the place key or button is held)
-var cable_from := NO_CELL  # the structure the cable being laid starts at, NO_CELL until one is picked
-var _route: CableRoute  # the route to the cursor, planned again when _route_key changes
-var _route_key := []
 var _drag_cell := NO_CELL  # the cursor cell the stroke has handled up to
 
 
@@ -769,8 +767,8 @@ func close_build() -> void:
 ## Cancel first drops the picked start of a cable, then goes back to the build bar the building came from, or leaves
 ## build mode.
 func _cancel_placing() -> void:
-	if cable_from != NO_CELL:
-		cable_from = NO_CELL
+	if cable.start != NO_CELL:
+		cable.start = NO_CELL
 	elif build_state == BuildState.PLACING and placing_from_menu:
 		placing_id = ""
 		_update_zone_hint()
@@ -786,7 +784,7 @@ func start_placing(id: String, from_menu := false) -> void:
 	placing_id = id
 	placing_from_menu = from_menu
 	placing_rot = 0
-	cable_from = NO_CELL
+	cable.start = NO_CELL
 	build_state = BuildState.PLACING
 	mine_progress = 0.0
 	_update_zone_hint()
@@ -1286,7 +1284,7 @@ func ghost_error() -> String:
 		return "Nothing chosen"
 	if Buildings.upgrade_from(placing_id) != "":
 		return _upgrade_card_error()
-	var err := cable_route().error if placing_id == Buildings.CABLE \
+	var err := cable.route().error if placing_id == Buildings.CABLE \
 		else world.placement_error(placing_id, ghost_anchor(), placing_rot)
 	return err if err != "" else _cost_error()
 
@@ -1294,7 +1292,7 @@ func ghost_error() -> String:
 ## The cells the thing being placed covers: a footprint, or the route of a cable (the cursor until it has one).
 func ghost_cells() -> Array[Vector2i]:
 	if placing_id == Buildings.CABLE:
-		var cells := cable_route().cells
+		var cells := cable.route().cells
 		if cells.is_empty():
 			cells = [cursor_cell]
 		return cells
@@ -1470,7 +1468,7 @@ func demolish_at(cell: Vector2i) -> void:
 ## Pressing starts a drag stroke: holding and moving then lays more of the same.
 func place_here() -> void:
 	if placing_id == Buildings.CABLE:
-		_press_cable()
+		cable.press()
 		return
 	_stroke_open = true
 	_drag_cell = cursor_cell
@@ -1489,7 +1487,7 @@ func place_here() -> void:
 
 ## What the host needs to know of a press of the place key: what, where the cursor is, and where a cable starts.
 func _place_args() -> Array:
-	return [placing_id, cursor_cell, placing_rot, cable_from]
+	return [placing_id, cursor_cell, placing_rot, cable.start]
 
 
 ## Host: the press of the place key a co-op client sent (`_place_args`). On this side its colonist is not placing.
@@ -1497,7 +1495,7 @@ func place_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> v
 	placing_id = id
 	cursor_cell = cell
 	placing_rot = rot
-	cable_from = from
+	cable.start = from
 	place_here()
 	_forget_client_placing()
 
@@ -1518,7 +1516,7 @@ func drag_for_client(id: String, cell: Vector2i, rot: int, from: Vector2i) -> bo
 func _forget_client_placing() -> void:
 	placing_id = ""
 	placing_rot = 0
-	cable_from = NO_CELL
+	cable.start = NO_CELL
 	_stroke_open = false
 
 
@@ -1548,69 +1546,17 @@ func _place_at(anchor: Vector2i, new_step: bool) -> PlaceResult:
 	return PlaceResult.PLACED
 
 
-## The route of the cable being laid, from the picked start to the cursor.
-func cable_route() -> CableRoute:
-	var key := [cable_from, cursor_cell, world.buildings.size(), world.gen.deposits.size(), world.forestry.saplings.size()]
-	if _route == null or key != _route_key:
-		_route_key = key
-		_route = CableRoute.plan(world, world.building_at(cable_from), cursor_cell)
-	return _route
-
-
-## The place key on a cable: the first press picks the structure to start at, the next one lays the route.
-func _press_cable() -> void:
-	if world.building_at(cable_from) != null:
-		_lay_cable()
-		return
-	var err := ghost_error()
-	if err == "":
-		cable_from = cursor_cell
-		_stroke_open = true
-	message.emit(err if err != "" else "Now pick what to connect it to")
-
-
-## The place key or button was let go. A cable dragged onto another structure is laid; after a plain click the
-## start stays picked and waits for the second click.
+## The place key or button was let go.
 func _end_stroke() -> void:
 	var was_open := _stroke_open
 	_stroke_open = false
-	if was_open and placing_id == Buildings.CABLE and cable_from != NO_CELL:
-		var over := world.building_at(cursor_cell)
-		if over != null and over != world.building_at(cable_from):
-			_lay_cable()
+	if was_open and placing_id == Buildings.CABLE:
+		cable.release()
 
 
 ## Ends the stroke without laying the cable being dragged.
 func drop_stroke() -> void:
 	_stroke_open = false
-
-
-## Pays for the planned route and lays it as one undo step. Cables that are short are made by hand on the spot.
-func _lay_cable() -> void:
-	if ask_host(Requests.Act.PLACE, _place_args()):
-		cable_from = NO_CELL
-		return
-	_route = null  # plan again: an animal may have moved since
-	var err := ghost_error()
-	if err != "":
-		message.emit(err)
-		return
-	var cells := cable_route().cells
-	var storages := Logistics.build_storages(world, cells)
-	var shares := payment.take_cost(placing_cost(), storages)  # {} when building is free
-	var laid := world.lay_cable(cells)
-	var next := 0
-	for share in shares:
-		for i: int in share.count:
-			if share.cell != NO_CELL:
-				laid[next].drawn.append({"cell": share.cell, "item": share.item, "count": 1})
-			next += 1
-	cable_from = NO_CELL
-	remember_building(Buildings.CABLE)
-	GameSettings.buildings_placed += 1
-	undo.record(BuildUndo.Kind.PLACE, cells.map(func(c: Vector2i) -> Dictionary: return {"id": Buildings.CABLE, "anchor": c, "rot": 0}))
-	PlacePulse.spawn(world, laid.back())
-	_announce_built(cells.size())
 
 
 func _announce_built(count: int) -> void:
