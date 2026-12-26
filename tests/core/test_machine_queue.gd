@@ -23,6 +23,7 @@ func run() -> bool:
 	_test_load_for_the_queue()
 	_test_nonstop_to_queue()
 	_test_queue_done_and_saves()
+	_test_load_by_hand()
 	_test_clear()
 	_test_removal()
 	_test_contents_come_back()
@@ -145,6 +146,53 @@ func _test_queue_done_and_saves() -> void:
 	copy.queue_recipe(PLATE, 1)
 	check(stopped and _queue_of(copy) == ["iron_plate 1/1"] and copy.working(),
 		"the machine stops when the queue is done, and a stopped machine starts on a new queue at once")
+
+
+## A load by hand puts the ore to work or says why not, in every state of the smelter (#1261).
+func _test_load_by_hand() -> void:
+	var made := []
+	for from_bag: bool in [false, true]:
+		var m := _smelter()
+		m.queue_recipe(PLATE, 1)
+		m.inputs = {IRON: 1}
+		_run_batches(m, 1)
+		_player.inventory.add(IRON, 4)
+		if from_bag:
+			MachineScreen.load_stack(_player, m, 0)
+		else:
+			m.load_interact(_player)
+		_run_batches(m, 4)
+		made.append(m.storage.count(PLATE))
+	check(made == [5, 5], "a smelter whose queue is done smelts what the load key or a bag stack puts in (%s plates)" % [made])
+
+	var said := {}
+	var lost: Array[String] = []
+	for state: String in ["empty", "full", "wire recipe", "glass queued", "no power", "queue done and full"]:
+		var m := _smelter()
+		match state:
+			"full":
+				m.inputs = {IRON: 10}
+			"wire recipe":
+				m.set_recipe(WIRE)
+			"glass queued":
+				m.queue_recipe("glass", 1)
+			"no power":
+				_world.power.ratio = 0.0
+			"queue done and full":
+				m.queue_recipe(PLATE, 1)
+				m.inputs = {IRON: 1}
+				_run_batches(m, 1)
+				m.inputs = {IRON: 10}
+		_player.inventory.add(IRON, 20)
+		var total := 20 + int(m.inputs.get(IRON, 0))
+		said[state] = m.load_interact(_player)
+		if _player.inventory.count(IRON) + int(m.inputs.get(IRON, 0)) != total:
+			lost.append(state)
+		_world.power.ratio = 1.0
+	var expected := {"empty": "Loaded 10 Iron ore", "full": "Everything is loaded", "wire recipe": "No copper ore in your bag or crates",
+		"glass queued": "No rock in your bag or crates", "no power": "Loaded 10 Iron ore",
+		"queue done and full": "The queue is done. Queue more to go on"}
+	check(said == expected and lost.is_empty(), "the load key loads or says why not, and no ore is lost or doubled (%s, %s)" % [said, lost])
 
 
 func _test_clear() -> void:

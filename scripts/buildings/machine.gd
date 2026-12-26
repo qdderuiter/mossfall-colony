@@ -663,7 +663,8 @@ func take_output(player: Player) -> String:
 	return " / ".join(msgs)
 
 
-## Loads the inputs of the recipe, or of the whole queue, carried first, then from crates and silos.
+## Loads the inputs of the recipe, or of the whole queue, carried first, then from crates and silos. What goes in by hand
+## starts a machine whose queue is done again, on its current recipe.
 func load_interact(player: Player) -> String:
 	var msgs: PackedStringArray = []
 	var sources := player.stock_sources(cells())
@@ -673,12 +674,27 @@ func load_interact(player: Player) -> String:
 		inputs[item] = inputs.get(item, 0) + n
 		msgs.append("Loaded %d %s" % [n, Items.item_name(item)])
 		note_hand_work()
-	return " / ".join(msgs) if not msgs.is_empty() else "Nothing to load"
+	if msgs.is_empty():
+		return load_problem(player)
+	_queue_stopped = false
+	return " / ".join(msgs)
 
 
 ## What the load key would put in now: inputs `player` carries or has in storage, as far as there is room.
 func loadable(player: Player) -> Array[String]:
 	return _loadable(player.count_sources())
+
+
+## Why the load key puts nothing in for `player`, "" when it does.
+func load_problem(player: Player) -> String:
+	if not loadable(player).is_empty():
+		return ""
+	if _queue_stopped and has_inputs():
+		return "The queue is done. Queue more to go on"
+	for item: String in input_caps():
+		if accepts_delivery(item):
+			return "No %s in your bag or crates" % Items.item_name(item).to_lower()
+	return "Everything is loaded"
 
 
 ## Loads slot `slot` of the bag `from`, as much as there is room for, or slots it when it is a crystal. Says what it did.
@@ -695,6 +711,7 @@ func load_stack(from: Inventory, slot: int) -> String:
 		return "No room for more %s" % label.to_lower()
 	from.remove(item, loaded)
 	note_hand_work()
+	_queue_stopped = false
 	return "Loaded %d %s" % [loaded, label]
 
 

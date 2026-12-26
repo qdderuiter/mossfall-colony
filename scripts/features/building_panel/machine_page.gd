@@ -150,19 +150,10 @@ func _refresh_goods() -> void:
 		if stack != null and stack.id != _product():
 			ready += ", %d %s" % [stack.count, Items.item_name(stack.id).to_lower()]
 	_output.show_count(ready)
-	load_button.why = BuildingScreen.PAUSED if GameClock.is_paused() else _load_problem()
+	load_button.why = BuildingScreen.PAUSED if GameClock.is_paused() else machine.load_problem(player)
 	take_button.why = BuildingScreen.PAUSED if GameClock.is_paused() else "" if machine.has_output() else NOTHING_READY
 	take_button.kind = PanelButton.Kind.MAIN
 	load_button.kind = PanelButton.Kind.PLAIN if take_button.why == "" else PanelButton.Kind.MAIN
-
-
-func _load_problem() -> String:
-	if not machine.loadable(player).is_empty():
-		return ""
-	for item: String in machine.input_caps():
-		if machine.accepts_delivery(item):
-			return "No %s in your bag or crates" % Items.item_name(item).to_lower()
-	return "Everything is loaded"
 
 
 func _refresh_recipe() -> void:
