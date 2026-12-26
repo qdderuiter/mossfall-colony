@@ -19,7 +19,6 @@ const COLUMNS := [
 		[[["{toggle_goal}"], "Goal"], [["{toggle_recipe_book}"], "Recipes"]],
 		[[["{toggle_stats}"], "Stats"], [["{toggle_names}"], "Names"]],
 		[[["{toggle_world_map}"], "Map"], [["{toggle_zones}"], "Zones"]],
-		[[["{toggle_bottlenecks}"], "Bottlenecks"]],
 	]]],
 	[["SHORTCUTS", [
 		[[["Shift", "drag"], "Copy an area"]],
